@@ -196,7 +196,7 @@ function reportsRange(el) {
     ${all ? '' : `<div class="alert blue">${I(IC.user, 18)}<div>แสดงเฉพาะยอดขายของคุณ (${esc(S.user.name)})</div></div>`}
     <div id="rp"></div><div id="sf"></div><div id="pf"></div><div id="kpi"><div class="card center"><span class="spin dark"></span></div></div>
     <div class="card"><div class="row" style="margin-bottom:6px"><h3 class="grow" id="cht">ยอดขาย</h3></div><div id="chart"></div></div>
-    <div class="grid2" id="hl"></div>
+    <div class="grid2" id="hl"></div><div id="askr"></div>
     <div class="card"><div class="row" style="gap:8px;margin-bottom:10px"><div class="seg grow" id="tabs" style="overflow-x:auto">${[['day', 'ตามวัน'], ['prod', 'ตามสินค้า'], ['cat', 'ตามหมวดหมู่'], ['staff', 'ตามพนักงาน'], ['pay', 'ตามการชำระ']].map(([k, n]) => `<button data-t="${k}" class="${RS.tab === k ? 'on' : ''}" style="white-space:nowrap">${n}</button>`).join('')}</div><button class="btn ghost sm" id="ex">CSV</button>${all ? '<button class="btn ghost sm" id="exx">Excel</button>' : ''}</div><div id="tb"></div></div>
     <div class="row wrap" style="gap:8px"><button class="btn ghost grow" onclick="go('salesreceipts')">${I(IC.receipt, 18)} ใบเสร็จรับเงิน</button>${vc ? `<button class="btn ghost grow" onclick="go('stockvalue')">${I(IC.box, 18)} มูลค่าสต็อก</button>` : ''}${isOwner() ? `<button class="btn ghost grow" onclick="go('tax')">${I(IC.tax, 18)} ภาษี</button>` : ''}</div>`;
   let rows = [], prows = [], A = null, tableRows = [], imp = null, pimp = null, RV = [];
@@ -254,6 +254,7 @@ function reportsRange(el) {
       <div class="card"><h3>💳 ช่องทางชำระ</h3>${pays.length ? mixBar(pays) : '<div class="empty small">ไม่มีข้อมูล</div>'}${hrs.length ? `<div class="kv small" style="margin-top:10px;padding-top:8px;border-top:1px solid var(--line)"><span>⏰ ช่วงขายดีที่สุด</span><b>${hrs[0][0]}:00–${String(+hrs[0][0] + 1).padStart(2, '0')}:00 น.</b></div>` : ''}${A.bills ? `<div class="kv small"><span>🧾 สินค้าต่อบิล (เฉลี่ย)</span><b>${(R.filter(o => o.status !== 'refund').reduce((s, o) => s + num(o.itemCount), 0) / A.bills).toFixed(1)} ชิ้น</b></div>` : ''}</div>`;
     $('#morep', el).onclick = e => { e.preventDefault(); RS.tab = 'prod'; $$('#tabs button', el).forEach(x => x.classList.toggle('on', x.dataset.t === 'prod')); drawTab(); $('#tabs', el).scrollIntoView({ behavior: 'smooth', block: 'start' }); };
     const tb0 = $('#tabs [data-t="day"]', el); if (tb0) tb0.textContent = monthly() ? 'ตามเดือน' : 'ตามวัน';
+    if (isOwner() && window.Asks && Asks.on()) Asks.reportCard($('#askr', el), RS.from, RS.to);   // ของที่ลูกค้าถามหาในช่วงเดียวกัน
     drawTab();
   };
   const drawTab = () => {

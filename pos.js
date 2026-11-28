@@ -73,7 +73,11 @@ const ptsCfg = () => cfg('pointsCfg', PTSCFG_DEF);
 .pclock small{font-size:15px;font-weight:600;opacity:.85;margin-left:4px}
 @media (max-width:700px){.who2{font-size:14px;padding:4px 10px 4px 5px;gap:6px}.who2 b{max-width:90px}.who2 .ic{width:22px;height:22px}.pclock{font-size:24px;padding:2px 10px}}
 @media (max-width:520px),(max-height:480px){.pclock{display:none!important}}
-@media (max-width:520px){.pbar{grid-template-columns:auto 1fr auto!important}.pbar #psvc,.pbar .fsb,.pbar [data-fs]{display:none}.pbar .iconbtn{width:40px;min-width:40px}.pbar #pcam{background:#ffffff26;border-radius:10px}.pside.l .ttl{display:none}.who2 .ic{display:none}.who2{padding:4px 9px;margin:0 2px}.who2 b{max-width:70px}.pclock{font-size:20px;padding:1px 7px;margin:0 2px}.pclock small{display:none}}
+@media (max-width:520px){.pbar .who2{display:none}.pbar{grid-template-columns:auto 1fr auto!important}.pbar #psvc,.pbar .fsb,.pbar [data-fs]{display:none}.pbar .iconbtn{width:40px;min-width:40px}.pbar #pcam{background:#ffffff26;border-radius:10px}.pside.l .ttl{display:none}.who2 .ic{display:none}.who2{padding:4px 9px;margin:0 2px}.who2 b{max-width:70px}.pclock{font-size:20px;padding:1px 7px;margin:0 2px}.pclock small{display:none}}
+/* มือถือ: ปุ่มบนแถบเยอะ → ซ่อนปุ่มโทนสี (อยู่ใน ☰ แล้ว) และปุ่มลิ้นชักถ้าไม่ได้ต่อลิ้นชัก */
+@media (max-width:780px){.pbar .thm,.pbar .fsb,.pbar #pdrw.nodrw,.pbar .who2{display:none!important}}
+@media (max-width:700px){.pside.l .ttl{display:none}}
+@media (max-width:380px){.pbar .iconbtn{width:36px!important;min-width:36px!important}.pbar .plang{min-width:36px!important;padding:0 1px}.plang span{padding:5px 5px;font-size:12px}.pside.l{gap:0}}
 .pop{position:fixed;z-index:60;background:#fff;border-radius:12px;box-shadow:0 10px 30px rgba(0,0,0,.25);min-width:240px;max-width:min(320px,92vw);overflow:hidden;animation:fi .12s}
 .pop button{display:flex;width:100%;align-items:center;gap:12px;border:0;background:#fff;padding:0 18px;min-height:56px;font-size:17px;text-align:left;cursor:pointer;border-bottom:1px solid #F0F0F0}
 .pop button:last-child{border-bottom:0}.pop button:active{background:#F2F2F2}
@@ -129,6 +133,24 @@ const ptsCfg = () => cfg('pointsCfg', PTSCFG_DEF);
   .qcash{grid-template-columns:repeat(3,1fr)}
   .paytop{padding:8px 10px 2px}
   .qcash button{min-height:46px}
+}
+/* v2.7.11 มือถือแนวตั้ง: ปุ่มยอดด่วน 1 คอลัมน์ข้างแป้นตัวเลข (เดิมบีบ 3 คอลัมน์จนทับแป้น) · ย่อหัวยอด/ปุ่มประเภทให้พอดีจอ */
+@media (max-width:599px){
+  .paytop .amt{font-size:clamp(46px,8vh,68px)}
+  .paytop>.muted{font-size:15px}
+  .ptypes{gap:8px;padding:6px 12px}
+  .ptypes button{min-height:clamp(54px,7.2vh,70px);font-size:clamp(16px,2.3vh,19px);flex-direction:row;gap:8px}
+  .ptypes button svg{width:24px!important;height:24px!important}
+  .cashin{padding:6px 12px;gap:8px}
+  .cashin>span{display:flex;flex-direction:column;align-items:flex-start;flex:none;padding-bottom:4px!important}
+  .cashin>span .sndt,.cashin>span .vct{font-size:17px;padding:2px 6px}
+  .cashin input{font-size:clamp(30px,5vh,44px)}
+  #cok{min-width:0!important;padding:0 14px;font-size:clamp(19px,2.8vh,24px)!important}
+  .cashwrap{grid-template-columns:minmax(0,1fr) auto;gap:10px;padding:6px 12px}
+  .cashwrap .qcash{grid-template-columns:1fr;gap:8px;align-content:start}
+  .cashwrap .qcash button{min-height:min(84px,9vh,20vw);font-size:clamp(19px,5.4vw,26px);padding:0 4px;white-space:nowrap;overflow:hidden}
+  .cashwrap .qcash button:nth-child(n+5){display:none}
+  .cpad{--kk:min(84px,9vh,20vw);gap:8px}
 }`;
   document.head.appendChild(st);
 })();
@@ -182,13 +204,14 @@ const Sync = {
   get box() { return LS.get('outbox', []); },
   add(order) { const b = this.box; b.push(order); LS.set('outbox', b); this.badge(); this.flush(); },
   badge() {
-    let el = $('#obx'); const nb = this.box.length, nc = window.CustQ ? CustQ.list.length : 0, np = (window.ProdQ ? ProdQ.n() : 0) + (window.StkQ ? StkQ.n() : 0), n = nb + nc + np;
+    let el = $('#obx'); const nb = this.box.length, nc = window.CustQ ? CustQ.list.length : 0, na = window.ProdQ ? ProdQ.list.filter(x => x.k === 'tbl').length : 0, np = (window.ProdQ ? ProdQ.n() : 0) - na + (window.StkQ ? StkQ.n() : 0), n = nb + nc + np + na;
     if (!n) { el && el.remove(); return; }
     if (!el) { el = document.createElement('div'); el.id = 'obx'; el.className = 'outbox'; el.onclick = () => this.panel(); document.body.appendChild(el); }
-    el.textContent = 'รอส่ง ' + [nb && nb + ' บิล', nc && nc + ' รายการลูกค้า', np && np + ' รายการสินค้า'].filter(Boolean).join(' · ');
+    el.textContent = 'รอส่ง ' + [nb && nb + ' บิล', nc && nc + ' รายการลูกค้า', np && np + ' รายการสินค้า', na && na + ' รายการจด'].filter(Boolean).join(' · ');
   },
   async flush(manual) {
     if (window.Clock) Clock.flush().catch(() => { });
+    if (manual && window.ProdQ) ProdQ.tblWait = 0;
     if (window.ProdQ && ProdQ.n()) ProdQ.flush(); if (window.StkQ && StkQ.n()) StkQ.flush();
     if (this.busy || !S.user) { if (manual && this.busy) toast('กำลังส่งอยู่…'); return; } const b = this.box; if (!b.length) { await CustQ.flush(); if (manual) toast(CustQ.list.length ? `ส่งรายการลูกค้าไม่สำเร็จ — ค้าง ${CustQ.list.length} รายการ (ตรวจเน็ต)` : '✓ ไม่มีบิลค้าง ส่งครบแล้ว', CustQ.list.length ? 1 : 0); this.lastOk = Date.now(); this.lastErr = ''; this.ping(); return this.badge(); }
     this.busy = true;
@@ -215,7 +238,7 @@ const Sync = {
     const body = () => {
       const b = this.box, nc = (window.CustQ && CustQ.list.length) || 0, on = navigator.onLine;
       const st = this.busy ? `<span class="spin dark" style="width:14px;height:14px;vertical-align:-2px"></span> กำลังส่ง…` : this.lastErr ? `<span style="color:var(--red)">⚠ ${esc(this.lastErr)}</span>` : this.lastOk ? `✓ ส่งล่าสุด ${new Date(this.lastOk).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}` : '';
-      return `<div class="row" style="gap:10px;margin-bottom:10px"><div class="grow"><div style="font-size:22px;font-weight:700">${b.length ? `รอส่ง ${b.length} บิล` : '✓ ไม่มีบิลค้าง'}</div><div class="small muted">${nc ? `รายการลูกค้ารอส่ง ${nc} รายการ · ` : ''}${window.ProdQ && (ProdQ.n() + (window.StkQ ? StkQ.n() : 0)) ? `ข้อมูลสินค้ารอส่ง ${ProdQ.n() + (window.StkQ ? StkQ.n() : 0)} รายการ · ` : ''}เน็ต: ${on ? '<b style="color:var(--green)">เชื่อมต่อ</b>' : '<b style="color:var(--red)">ไม่มีเน็ต</b>'} · ระบบส่งเองทุก 20 วินาที</div><div class="small" style="margin-top:4px">${st}</div></div></div>
+      return `<div class="row" style="gap:10px;margin-bottom:10px"><div class="grow"><div style="font-size:22px;font-weight:700">${b.length ? `รอส่ง ${b.length} บิล` : '✓ ไม่มีบิลค้าง'}</div><div class="small muted">${nc ? `รายการลูกค้ารอส่ง ${nc} รายการ · ` : ''}${window.ProdQ && (ProdQ.n() + (window.StkQ ? StkQ.n() : 0)) ? `ข้อมูลรอส่ง ${ProdQ.n() + (window.StkQ ? StkQ.n() : 0)} รายการ · ` : ''}เน็ต: ${on ? '<b style="color:var(--green)">เชื่อมต่อ</b>' : '<b style="color:var(--red)">ไม่มีเน็ต</b>'} · ระบบส่งเองทุก 20 วินาที</div><div class="small" style="margin-top:4px">${st}</div>${window.ProdQ && ProdQ.tblWait > Date.now() && ProdQ.list.some(x => x.k === 'tbl') ? `<div class="small" style="margin-top:4px;color:#C25E00">⚠ รายการ "ลูกค้าถามหา" ยังส่งขึ้น Google ไม่ได้ (เก็บไว้ในเครื่องแล้ว): ${esc(ProdQ.tblErr || '')} — ถ้าขึ้นว่าไม่พบตาราง ให้เจ้าของร้านอัปเดต Apps Script</div>` : ''}</div></div>
         ${b.length ? `<div class="list">${b.slice().reverse().slice(0, 60).map(o => { const its = Logic.J(o.items, []); return `<div class="item" style="cursor:default"><div class="grow"><b>${esc(o.id)}</b><div class="small muted">${esc(String(o.date || '').replace('T', ' ').slice(0, 16))} · ${its.length} รายการ · ${esc(o.cashierName || o.cashier || '')}${its.some(i => i.job) ? ' · <span style="color:var(--amber,#e0a000)">มีงานโอน/บิล</span>' : ''}</div></div><b>${money(o.total)}</b></div>`; }).join('')}</div>` : '<div class="empty small">บิลทุกใบในเครื่องนี้ขึ้น Google แล้ว</div>'}
         <div class="tiny muted" style="margin-top:10px">⚠ อย่าล้างข้อมูลเบราว์เซอร์ (Clear data) ระหว่างที่ยังมีบิลรอส่ง บิลจะหายถาวร</div>`;
     };
@@ -502,6 +525,31 @@ const Calc = {
   }
 };
 window.Calc = Calc;
+/* v2.7.11 ป้ายภาษาแป้นพิมพ์จริง/เครื่องยิง (EN / ไทย) บนหน้าขาย
+   เว็บเปลี่ยนภาษาเครื่องเองไม่ได้ (Android ไม่อนุญาต) → แสดงสถานะ + วิธีสลับ + ช่องทดสอบยิง · ระบบแปลงรหัสจากแป้นไทยให้อยู่แล้ว */
+const KbLang = {
+  get() { return (window.Scanner && Scanner.lang) || LS.get('kbLang', ''); },
+  paint() { const b = $('#plang'); if (!b) return; const L = this.get(); b.className = 'iconbtn plang ' + (L || 'un'); b.innerHTML = `<span>${L === 'en' ? 'EN' : L === 'th' ? 'ไทย' : 'A/ก'}</span>`; b.title = L === 'en' ? 'เครื่องยิง/แป้นจริง: ภาษาอังกฤษ' : L === 'th' ? 'เครื่องยิง/แป้นจริง: ภาษาไทย (ระบบแปลงรหัสให้)' : 'ยังไม่ทราบภาษา — ยิงบาร์โค้ด 1 ครั้ง'; },
+  sheet() {
+    const L = this.get();
+    const ov = sheet('ภาษาเครื่องยิง / แป้นพิมพ์', `
+      <div class="card center" style="margin:0 0 10px"><div class="small muted">สถานะล่าสุด (จากการยิง/กดแป้นจริงครั้งล่าสุด)</div><div id="kls" style="font-size:30px;font-weight:800;margin-top:4px"></div></div>
+      <label class="f"><span>ทดสอบ: แตะช่องนี้แล้วยิงบาร์โค้ด/QR</span><input class="in" id="klt" placeholder="ยิงที่นี่" autocomplete="off" style="font-size:20px"></label>
+      <div id="klr" class="small" style="min-height:22px"></div>
+      <div class="small" style="margin-top:10px;line-height:1.7">
+        <b>ทำให้เครื่องยิงเป็นภาษาอังกฤษถาวร (แนะนำ · ทำครั้งเดียว)</b><br>
+        Samsung: การตั้งค่า › การจัดการทั่วไป › <b>แป้นพิมพ์จริง</b> (ขึ้นเมื่อเครื่องยิงเชื่อมต่ออยู่) › แตะชื่อเครื่องยิง › เลือก <b>English (US)</b> อย่างเดียว — แป้นพิมพ์บนจอยังพิมพ์ไทยได้ตามเดิม<br>
+        <b>สลับชั่วคราว:</b> แป้นพิมพ์บนจอ แตะปุ่ม 🌐 / ปัดแป้นเว้นวรรค · แป้นพิมพ์จริง กด <b>Shift + Space</b> (Samsung) หรือ <b>Ctrl + Space</b><br>
+        <span class="muted">หน้าเว็บสั่งเปลี่ยนภาษาของเครื่องเองไม่ได้ (Android ไม่อนุญาต) · ตอนอยู่หน้าขาย (ไม่ได้แตะช่องพิมพ์) ระบบแปลงรหัสจากแป้นไทยกลับเป็นตัวเลข/อังกฤษให้อัตโนมัติอยู่แล้ว · ปัญหามักเกิดเมื่อแตะช่องพิมพ์ค้างไว้แล้วแป้นบนจอเป็นภาษาไทย</span></div>`);
+    const show = () => { const x = this.get(), e = $('#kls', ov); if (e) e.innerHTML = x === 'en' ? '<span style="color:var(--green)">EN · ภาษาอังกฤษ ✓</span>' : x === 'th' ? '<span style="color:#E65100">ไทย</span> <span class="small muted">(ระบบแปลงให้)</span>' : '<span class="muted">ยังไม่ทราบ — ลองยิงในช่องด้านล่าง</span>'; };
+    show(); const h = () => { show(); this.paint(); }; document.addEventListener('mm:kblang', h);
+    const t = $('#klt', ov);
+    t.addEventListener('keydown', e => { if (e.key !== 'Enter') return; e.preventDefault(); const raw = t.value; if (!raw) return; const th = /[฀-๿]/.test(raw), conv = th && window.Scanner ? Scanner.thai2en(raw) : raw; $('#klr', ov).innerHTML = th ? `ได้ตัวอักษรไทย <b>${esc(raw)}</b> → แปลงเป็น <b style="color:var(--green)">${esc(conv)}</b> · แนะนำตั้งเครื่องยิงเป็น English (US)` : `อ่านได้: <b style="color:var(--green)">${esc(raw)}</b> ✓`; if (window.Scanner) { Scanner.lang = th ? 'th' : 'en'; LS.set('kbLang', Scanner.lang); } h(); t.value = ''; });
+    const iv = setInterval(() => { if (!ov.isConnected) { clearInterval(iv); document.removeEventListener('mm:kblang', h); } }, 500);
+  }
+};
+window.KbLang = KbLang;
+document.addEventListener('mm:kblang', () => KbLang.paint());
 (function () {
   const st = document.createElement('style');
   st.textContent = `.kpov{position:fixed;inset:0;z-index:80;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;padding:max(10px,2vh);animation:fi .1s;touch-action:none;user-select:none;-webkit-user-select:none}
@@ -517,6 +565,13 @@ window.Calc = Calc;
 .kpg button.dn,.kpg button:active{background:#DDE3EA}
 .kpg .kdel{grid-column:4;grid-row:1/span 2}.kpg .kok{grid-column:4;grid-row:3/span 2;color:#2E7D32;font-size:clamp(22px,4vh,32px)}
 @media (max-width:1440px){.pos .pside.r{gap:0!important}.pos .who2{margin:0;padding-left:4px;padding-right:4px}}
+/* แถบบนหน้าขาย: ปรับตามความกว้างจริงของฝั่งซ้าย (แท็บเล็ตที่มีตั๋วด้านขวา ฝั่งซ้ายแคบกว่าจอ) — ปุ่มไม่ถูกบัง */
+.pos-l{container:posl/inline-size}
+@container posl (max-width:830px){.pbar .thm,.pbar .fsb,.pbar #pdrw.nodrw,.pbar .who2{display:none!important}}
+@container posl (max-width:700px){.pbar .pside.l .ttl{display:none}}
+@container posl (max-width:620px){.pbar .pclock{display:none!important}.pbar{grid-template-columns:auto 1fr auto!important}}
+@container posl (max-width:440px){.pbar #psvc{display:none!important}}
+.plang{width:auto!important;min-width:40px;padding:0 4px}.plang span{display:inline-block;font:800 13px/1 var(--fh);padding:5px 7px;border-radius:8px;background:#ffffff2e;color:#fff;letter-spacing:.3px}.plang.en span{background:#2E7D32}.plang.th span{background:#F9A825;color:#3A2A00}
 .calc .cdsp{padding:10px 18px;border-bottom:1px solid #0001;text-align:right;min-height:clamp(84px,14vh,120px);display:flex;flex-direction:column;justify-content:flex-end}.calc .cex{font-size:clamp(16px,2.4vh,22px);opacity:.65;min-height:1.3em;word-break:break-all}.calc .cres{font-family:var(--fh);font-size:clamp(38px,7.5vh,64px);font-weight:700;font-variant-numeric:tabular-nums;line-height:1.1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .calc .kpbox{height:min(760px,100%)}.calc .cg{flex:1;display:grid;grid-template-columns:repeat(4,1fr);grid-template-rows:repeat(5,1fr);gap:1px;background:#0002;min-height:0}
 .calc .cg button{border:0;background:#fff;color:inherit;font-family:var(--fh);font-size:clamp(26px,4.6vh,40px);font-weight:600;cursor:pointer;touch-action:manipulation}.calc .cg button.dn,.calc .cg button:active{background:#DDE3EA}
@@ -630,13 +685,17 @@ const POS = {
         <div class="pclock" id="pclk" title="เวลา กรุงเทพฯ"></div>
         <div class="pside r"><div class="who2" title="แคชเชียร์"><span class="ic">${I(IC.user, 20)}</span><b>${esc(S.user.name)}</b></div>
         <button class="iconbtn" id="psvc" title="Services"${typeof svcList === 'function' && !svcList().length ? ' style="display:none"' : ''}>${I('<path d="M12 1v22M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/>', 22)}</button>
-        <button class="iconbtn" id="pcalc" title="เครื่องคิดเลข">${I('<rect x="4.5" y="2.5" width="15" height="19" rx="2"/><rect x="7.5" y="5.5" width="9" height="4" rx="1"/><path d="M8 13h.01M12 13h.01M16 13h.01M8 17h.01M12 17h.01M16 17h.01"/>', 22)}</button><button class="iconbtn" id="ps" title="Search">${I(IC.search, 22)}</button><button class="iconbtn" id="pcam" title="Camera scan">${I(IC.scan, 22)}</button>${Theme.btn('iconbtn')}${FS.btn()}<button class="iconbtn pdrw" id="pdrw" title="เปิดลิ้นชักเก็บเงิน">${I('<rect x="2.5" y="10" width="19" height="10" rx="1.5"/><path d="M4.5 10l2-5.5h11l2 5.5"/><path d="M9.5 15h5"/>', 22)}</button><button class="iconbtn tb" onclick="switchUser()" title="ออกจากระบบ">${I(IC.logout, 22)}</button></div></div>
+        <button class="iconbtn plang" id="plang" title="ภาษาแป้นพิมพ์/เครื่องยิง"></button>
+        <button class="iconbtn pask" id="pask" title="จดของที่ลูกค้าถามหา"${window.Asks && Asks.on() ? '' : ' style="display:none"'}>${I('<path d="M14.5 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8.5"/><path d="M8 9h4M8 13h6M8 17h3"/><path d="M18.4 2.6a2 2 0 0 1 2.9 2.9L15 11.8l-3.6.8.8-3.6z"/>', 22)}</button>
+        <button class="iconbtn" id="pcalc" title="เครื่องคิดเลข">${I('<rect x="4.5" y="2.5" width="15" height="19" rx="2"/><rect x="7.5" y="5.5" width="9" height="4" rx="1"/><path d="M8 13h.01M12 13h.01M16 13h.01M8 17h.01M12 17h.01M16 17h.01"/>', 22)}</button><button class="iconbtn" id="ps" title="Search">${I(IC.search, 22)}</button><button class="iconbtn" id="pcam" title="Camera scan">${I(IC.scan, 22)}</button>${Theme.btn('iconbtn')}${FS.btn()}<button class="iconbtn pdrw${pconn().drawer ? '' : ' nodrw'}" id="pdrw" title="เปิดลิ้นชักเก็บเงิน">${I('<rect x="2.5" y="10" width="19" height="10" rx="1.5"/><path d="M4.5 10l2-5.5h11l2 5.5"/><path d="M9.5 15h5"/>', 22)}</button><button class="iconbtn tb" onclick="switchUser()" title="ออกจากระบบ">${I(IC.logout, 22)}</button></div></div>
         <div id="pmain" style="flex:1;display:flex;flex-direction:column;min-height:0"></div>
         <div class="cartbar" id="cbar"></div></div>
       <div class="pos-r" id="pr"></div></div>`;
     $('#pm', el).onclick = () => this.menu();
     $('#psvc', el).onclick = () => svcMenu();
     $('#pcalc', el).onclick = () => Calc.open();
+    $('#pask', el).onclick = () => window.Asks && Asks.sheet();
+    KbLang.paint(); $('#plang', el).onclick = () => KbLang.sheet();
     $('#pdrw', el).onclick = () => { if (!pconn().drawer) return toast('ยังไม่ได้เปิดใช้ลิ้นชัก — ตั้งที่ ☰ › เครื่องพิมพ์ใบเสร็จ › ติ๊ก "เปิดลิ้นชักเก็บเงิน"', 1); RP.kick().then(() => toast('เปิดลิ้นชักแล้ว'), e => toast(e.message, 1)); };
     const tick = () => { const c = $('#pclk', el); if (c) c.innerHTML = new Date().toLocaleTimeString('th-TH', { timeZone: 'Asia/Bangkok', hour: '2-digit', minute: '2-digit', hour12: false }) + '<small>น.</small>'; };
     tick(); clearInterval(this.clk); this.clk = setInterval(tick, 10000);
@@ -1021,7 +1080,8 @@ const POS = {
   },
   search() {
     let q = '', pick = [];
-    const ov = sheet('ค้นหาสินค้า', `<div class="row" style="gap:8px"><input class="in grow" id="q" placeholder="ชื่อ / บาร์โค้ด / รหัส — สแกนแล้วแตะรูปเพื่อเพิ่มลงตั๋ว" inputmode="search">${this.vtogHTML()}</div><div id="sn" class="small" style="display:none;margin-top:8px;padding:8px 10px;border-radius:10px;background:rgba(46,125,50,.12)"></div><div id="l" style="margin-top:10px"></div>`);
+    const ov = sheet('ค้นหาสินค้า', `<div class="row" style="gap:8px"><input class="in grow" id="q" placeholder="ชื่อ / บาร์โค้ด / รหัส — สแกนแล้วแตะรูปเพื่อเพิ่มลงตั๋ว" inputmode="search">${this.vtogHTML()}</div><div id="sn" class="small" style="display:none;margin-top:8px;padding:8px 10px;border-radius:10px;background:rgba(46,125,50,.12)"></div><button id="ska" style="display:none;margin-top:8px"></button><div id="l" style="margin-top:10px"></div>`);
+    $('#ska', ov).onclick = () => { const t = q.trim(); ov.remove(); Asks.sheet(t); };
     const sb = $('.sb', ov) || $('#l', ov).parentNode; sb.setAttribute('data-scroll', '');
     const all = () => S.products.filter(p => p.available !== 'N').sort((a, b) => String(a.name).localeCompare(String(b.name), 'th'));
     const dr = () => {
@@ -1029,6 +1089,9 @@ const POS = {
       if (pick.length) list = pick.concat(list.filter(p => !pick.includes(p)));
       const n = $('#sn', ov); n.style.display = pick.length ? '' : 'none'; n.innerHTML = pick.length > 1 ? `<b>พบ ${pick.length} รายการที่บาร์โค้ดซ้ำกัน</b> — แตะรูปเพื่อเลือกเข้าตั๋ว` : 'แตะรูปเพื่อเพิ่มลงตั๋ว';
       this.itemsInto($('#l', ov), list, { hl: pick.map(p => p.sku), cols: Math.max(2, Math.min(6, Math.round(($('#l', ov).clientWidth || 600) / 160))), onPick: p => { this.add(p); toast('เพิ่ม ' + p.name); } });
+      // ค้นไม่เจอ / ไม่ใช่ที่ลูกค้าต้องการ → จดว่าลูกค้าถามหา (ฟีเจอร์ askfor)
+      const ak = $('#ska', ov); if (ak) { const show = window.Asks && Asks.on() && q.trim().length >= 2 && !pick.length; ak.style.display = show ? '' : 'none';
+        if (show) { ak.className = 'btn block ' + (list.length ? 'ghost sm' : 'green'); ak.innerHTML = list.length ? `📝 ไม่มีที่ลูกค้าต้องการ? จด "${esc(q.trim())}" ว่าลูกค้าถามหา` : `📝 จดไว้ว่าลูกค้าถามหา "${esc(q.trim())}"`; } }
     };
     $('#q', ov).oninput = e => { q = e.target.value; pick = []; dr(); };
     // สแกน/กด Enter: ยังไม่เข้าตั๋ว — แสดงรูปสินค้าที่ตรงบาร์โค้ดไว้บนสุดให้แตะเลือก
@@ -1052,7 +1115,8 @@ const POS = {
         ['เช็คราคา', IC.scan, () => go('scan')],
         ['บริการ โอน / เติม / บิล', '<path d="M7 7h11l-3-3M17 17H6l3 3"/>', () => svcMenu()],
         ['สถานะงานโอน / บิล', IC.alert, () => go('jobs')],
-        ['ส่งบิลค้าง' + (Sync.box.length ? ` (${Sync.box.length})` : ''), IC.wifi, () => Sync.panel(), Sync.box.length || '']] },
+        ['ส่งบิลค้าง' + (Sync.box.length ? ` (${Sync.box.length})` : ''), IC.wifi, () => Sync.panel(), Sync.box.length || ''],
+        window.Asks && Asks.on() && ['จดของที่ลูกค้าถามหา', '<path d="M14.5 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8.5"/><path d="M8 9h4M8 13h6M8 17h3"/><path d="M18.4 2.6a2 2 0 0 1 2.9 2.9L15 11.8l-3.6.8.8-3.6z"/>', () => Asks.sheet()]] },
       { t: 'สินค้า', ic: IC.box, items: [
         ['รายการสินค้า', IC.box, () => go('products')],
         can('stockCount') && ['นับสต็อก', IC.count, () => go('stockcount')],

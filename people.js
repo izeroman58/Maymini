@@ -5,24 +5,52 @@
 /* ---------- ฐานลูกค้า ---------- */
 VIEWS.customers = async el => {
   if (!can('customers')) return ownerOnly(el);
-  let q = '', sort = 'recent';
+  // v2.7.11: จำแท็บที่เลือกไว้ · รายการล่าสุดอยู่บนสุด · ยอดค้างเด่น (แดง) · ยอดซื้อสะสม (เขียว)
+  let q = '', sort = LS.get('custSort', 'recent'), csort = LS.get('custCSort', 'recent');
+  if (!['recent', 'spent', 'points', 'credit'].includes(sort)) sort = 'recent';
   el.innerHTML = vhead('ฐานลูกค้า', `<button class="btn sm" id="nw">${I(IC.userplus, 18)} เพิ่ม</button>`, 'more') + `
     <div class="search"><svg class="s" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg><input class="in" id="q" placeholder="ค้นหาชื่อ / เบอร์โทร"></div>
-    <div class="chips" style="margin-top:10px">${[['recent', 'มาล่าสุด'], ['spent', 'ยอดซื้อสูงสุด'], ['points', 'แต้มมากสุด'], ['credit', 'ค้างชำระ']].map(([k, n]) => `<button class="chip ${k === sort ? 'on' : ''}" data-s="${k}">${n}</button>`).join('')}</div>
-    <div id="rkb"></div><div class="grid3" id="sm" style="margin-bottom:10px"></div><div class="list" id="cl"><div class="empty"><span class="spin dark"></span></div></div>`;
+    <div class="chips" style="margin-top:10px">${[['recent', 'มาล่าสุด'], ['credit', 'ค้างชำระ'], ['spent', 'ยอดซื้อสูงสุด'], ['points', 'แต้มมากสุด']].map(([k, n]) => `<button class="chip ${k === sort ? 'on' : ''}" data-s="${k}">${n}</button>`).join('')}</div>
+    <div id="rkb"></div><div class="grid3 csum" id="sm" style="margin-bottom:10px"></div><div id="chd"></div><div class="list" id="cl"><div class="empty"><span class="spin dark"></span></div></div>`;
+  const HUES = [350, 18, 38, 145, 172, 198, 222, 258, 285, 318];
+  const hue = n => { let h = 0; for (const ch of String(n || '')) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return HUES[h % HUES.length]; };
+  const amt = v => money(v, num(v) % 1 ? 2 : 0);
+  const phone = p => { const d = String(p || '').replace(/\D/g, ''); return d.length === 10 ? d.slice(0, 3) + '-' + d.slice(3, 6) + '-' + d.slice(6) : d.length === 9 ? d.slice(0, 2) + '-' + d.slice(2, 5) + '-' + d.slice(5) : String(p || ''); };
+  const rel = s => { if (!s) return ''; const d = String(s).slice(0, 10), n = Math.round((new Date(todayISO() + 'T12:00:00') - new Date(d + 'T12:00:00')) / 864e5), tm = String(s).length > 15 ? ' ' + String(s).slice(11, 16) + ' น.' : '';
+    return n <= 0 ? 'วันนี้' + tm : n === 1 ? 'เมื่อวาน' + tm : n < 7 ? n + ' วันก่อน' : thDate(d); };
   const draw = () => {
     const all = S.customers || [], t = norm(q), cr = c => num(c.credit) + (typeof custPending === 'function' ? custPending(c.id) : 0);
+    // ความเคลื่อนไหวล่าสุด = มาซื้อล่าสุด / บิลที่ยังรอส่ง / รับชำระ-ปรับยอดในเครื่อง / วันที่เพิ่มลูกค้า
+    const last = {}, bump = (id, d) => { if (id && d && String(d) > (last[id] || '')) last[id] = String(d); };
+    all.forEach(c => { bump(c.id, c.lastVisit); bump(c.id, c.createdAt); });
+    try { (window.Sync ? Sync.box : []).forEach(o => bump(o.customerId, o.date)); } catch (e) { }
+    try { Object.entries(LS.get('custTx', {})).forEach(([id, L]) => (L || []).slice(0, 3).forEach(x => bump(id, x.date))); } catch (e) { }
+    const la = c => last[c.id] || '';
     let res = all.filter(c => !t || norm(c.name + c.phone).includes(t));
     if (sort === 'credit') res = res.filter(c => cr(c) > 0);
-    res.sort((a, b) => sort === 'spent' ? num(b.totalSpent) - num(a.totalSpent) : sort === 'points' ? num(b.points) - num(a.points) : sort === 'credit' ? cr(b) - cr(a) : String(b.lastVisit || b.createdAt).localeCompare(a.lastVisit || a.createdAt));
-    $('#sm', el).innerHTML = `<div class="stat center"><div class="k">ลูกค้า</div><div class="v">${all.length}</div></div><div class="stat center"><div class="k">ยอดค้างเชื่อรวม</div><div class="v" style="color:var(--red)">${money(all.reduce((s, c) => s + Math.max(0, num(c.credit)), 0), 0)}</div></div><div class="stat center"><div class="k">แต้มคงค้าง</div><div class="v">${all.reduce((s, c) => s + num(c.points), 0).toLocaleString()}</div></div>`;
-    $('#cl', el).innerHTML = res.slice(0, 200).map(c => `<div class="item cit" data-id="${esc(c.id)}"><div class="av cav">${esc(Array.from(c.name || '?')[0])}</div><div class="grow"><div class="t">${esc(c.name)}</div><div class="m">${esc(c.phone || '-')} · ${num(c.visits)} ครั้ง · ${num(c.points)} แต้ม${c.lastVisit ? ' · ล่าสุด ' + thDate(String(c.lastVisit).slice(0, 10)) : ''}</div></div><div class="right"><div class="num" style="font-weight:600">${baht(c.totalSpent)}</div>${num(c.credit) ? `<div class="tag red" style="font-weight:700">ค้าง ${money(c.credit)}</div>` : ''}</div></div>`).join('') || '<div class="empty">ไม่พบลูกค้า</div>';
+    const byRecent = (a, b) => la(b).localeCompare(la(a));
+    res.sort((a, b) => sort === 'spent' ? num(b.totalSpent) - num(a.totalSpent) : sort === 'points' ? num(b.points) - num(a.points) : sort === 'credit' && csort === 'amount' ? cr(b) - cr(a) : byRecent(a, b));
+    const debtors = all.filter(c => cr(c) > 0), dsum = debtors.reduce((s2, c) => s2 + cr(c), 0);
+    $('#sm', el).innerHTML = `<div class="stat center"><div class="k">ลูกค้า</div><div class="v">${all.length}</div></div>
+      <div class="stat center cs-debt" data-go="credit" style="cursor:pointer"><div class="k">ยอดค้างเชื่อรวม</div><div class="v">${money(dsum, 0)}</div><div class="tiny">${debtors.length} คน</div></div>
+      <div class="stat center"><div class="k">แต้มคงค้าง</div><div class="v">${all.reduce((s2, c) => s2 + num(c.points), 0).toLocaleString()}</div></div>`;
+    $('#chd', el).innerHTML = sort === 'credit' ? `<div class="row" style="gap:8px;margin:0 2px 8px;align-items:center"><div class="grow small">ค้างชำระ <b>${res.length}</b> คน · รวม <b class="cdred">${baht(res.reduce((s2, c) => s2 + cr(c), 0))}</b></div>
+      <div class="seg" id="csg" style="min-height:0;padding:2px">${[['recent', 'ล่าสุดก่อน'], ['amount', 'ค้างมากสุด']].map(([k, n]) => `<button data-c="${k}" class="${csort === k ? 'on' : ''}" style="min-height:30px;padding:0 12px;white-space:nowrap">${n}</button>`).join('')}</div></div>` : '';
+    $$('#csg [data-c]', el).forEach(b => b.onclick = () => { csort = b.dataset.c; LS.set('custCSort', csort); draw(); });
+    $('#cl', el).innerHTML = res.slice(0, 200).map(c => {
+      const d = cr(c), sp = num(c.totalSpent), l = la(c), vp = `<div class="cvp">${num(c.visits)} ครั้ง · ${num(c.points).toLocaleString()} แต้ม</div>`;
+      return `<div class="item cit${d > 0 ? ' debt' : ''}" data-id="${esc(c.id)}"><div class="av cav" style="--h:${hue(c.name)}">${esc(Array.from(c.name || '?')[0])}</div>
+        <div class="grow" style="min-width:0"><div class="t">${esc(c.name)}</div>${c.phone ? `<div class="m">📞 ${esc(phone(c.phone))}</div>` : ''}${l ? `<div class="m cl2">🕒 ${rel(l)}</div>` : ''}</div>
+        <div class="cr">${d > 0 ? `<div class="cdebt"><small>ค้างชำระ</small><b>${amt(d)}</b></div><div class="csp">ซื้อสะสม <b>${baht(sp)}</b></div>` : `<div class="csp big"><small>ซื้อสะสม</small><b>${baht(sp)}</b></div>`}${vp}</div></div>`;
+    }).join('') + (res.length > 200 ? `<div class="item small muted center" style="cursor:default">แสดง 200 จาก ${res.length} คน — พิมพ์ค้นหาเพื่อดูคนอื่น</div>` : '') || `<div class="empty">${sort === 'credit' && !t ? '✓ ไม่มีลูกค้าค้างชำระ' : 'ไม่พบลูกค้า'}</div>`;
     $$('#cl [data-id]', el).forEach(x => x.onclick = () => customerDetail(all.find(c => c.id === x.dataset.id)));
     // หน้า ยอดซื้อสูงสุด / แต้มมากสุด → ปุ่มทำภาพอันดับ
     $('#rkb', el).innerHTML = sort === 'spent' || sort === 'points' ? `<button class="btn block rkbtn" onclick="go('rank','${sort}')">🏆 ทำภาพอันดับลูกค้า${sort === 'spent' ? 'ยอดซื้อสูงสุด' : 'แต้มสูงสุด'}</button>` : '';
   };
+  const setSort = k => { sort = k; LS.set('custSort', k); $$('[data-s]', el).forEach(x => x.classList.toggle('on', x.dataset.s === k)); draw(); };
   $('#q', el).oninput = e => { q = e.target.value; draw(); };
-  $$('[data-s]', el).forEach(b => b.onclick = () => { sort = b.dataset.s; $$('[data-s]', el).forEach(x => x.classList.toggle('on', x === b)); draw(); });
+  $$('[data-s]', el).forEach(b => b.onclick = () => setSort(b.dataset.s));
+  $('#sm', el).onclick = e => { if (e.target.closest('[data-go="credit"]')) setSort('credit'); };
   $('#nw', el).onclick = () => customerForm(null, () => draw());
   // แสดงจากข้อมูลในเครื่องทันที → อัปเดตจาก Google เบื้องหลัง แล้ววาดใหม่ให้เอง
   if (!S.customers) S.customers = LS.get('customers', null);
@@ -41,8 +69,8 @@ function customerDetail(c0) {
   const paint = () => {
     if (!ov.isConnected) return document.removeEventListener('mm:customers', paint);
     const c = cur(), pd = pend(), credit = Math.round((num(c.credit) + pd) * 100) / 100;
-    $('#cdb', ov).innerHTML = `<div class="grid2" style="margin-bottom:10px"><div class="stat"><div class="k">ยอดซื้อรวม</div><div class="v">${baht(c.totalSpent)}</div><div class="tiny muted">${num(c.visits)} ครั้ง</div></div><div class="stat"><div class="k">แต้มสะสม</div><div class="v">${num(c.points)}</div></div>
-     <div class="stat"><div class="k">ยอดค้างชำระ (เชื่อ)</div><div class="v" style="color:${credit > 0 ? 'var(--red)' : 'inherit'}">${baht(credit)}</div>${pd ? `<div class="tiny muted">รวมบิลที่รอส่ง ${money(pd)}</div>` : ''}${num(c.creditLimit) ? `<div class="tiny muted">วงเงิน ${money(c.creditLimit)}</div>` : ''}</div><div class="stat"><div class="k">เบอร์โทร</div><div class="v" style="font-size:16px">${esc(c.phone || '-')}</div></div></div>
+    $('#cdb', ov).innerHTML = `<div class="grid2" style="margin-bottom:10px"><div class="stat"><div class="k">ยอดซื้อสะสม</div><div class="v" style="color:var(--green)">${baht(c.totalSpent)}</div><div class="tiny muted">${num(c.visits)} ครั้ง</div></div><div class="stat"><div class="k">แต้มสะสม</div><div class="v">${num(c.points)}</div></div>
+     <div class="stat"><div class="k">ยอดค้างชำระ (เชื่อ)</div><div class="v" style="color:${credit > 0 ? 'var(--red)' : 'inherit'};${credit > 0 ? 'font-size:30px;font-weight:800' : ''}">${baht(credit)}</div>${pd ? `<div class="tiny muted">รวมบิลที่รอส่ง ${money(pd)}</div>` : ''}${num(c.creditLimit) ? `<div class="tiny muted">วงเงิน ${money(c.creditLimit)}</div>` : ''}</div><div class="stat"><div class="k">เบอร์โทร</div><div class="v" style="font-size:16px">${esc(c.phone || '-')}</div></div></div>
      ${c.note ? `<div class="small muted" style="margin-bottom:8px">${esc(c.note)}</div>` : ''}`;
     $('#pyw', ov).innerHTML = can('credit') && credit > 0 ? '<button class="btn grow green" id="py">รับชำระหนี้</button>' : '';
     const py = $('#py', ov); if (py) py.onclick = () => keypad('รับชำระหนี้ — ค้าง ' + money(credit), credit, v => {
@@ -162,24 +190,34 @@ VIEWS.staff = async (el, tab) => {
       try { busy(1); await saveSetting('perms', o); await saveSetting('deviceApproval', $('#da', sb).checked ? 'Y' : 'N'); await loadSettings(); busy(0); toast('บันทึกสิทธิ์แล้ว — พนักงานจะเห็นผลเมื่อเปิดแอปครั้งถัดไป'); } catch (e) { busy(0); toast(e.message, 1); }
     };
   } else if (tab === 'clock') {
-    sb.innerHTML = `<div class="card center"><div class="small muted">${esc(S.user.name)}</div><div class="disp" style="font-size:22px;margin:6px 0">${S.shift ? 'กำลังทำงาน ตั้งแต่ ' + esc(S.shift.inAt.slice(11, 16)) + ' น.' : 'ยังไม่ได้ลงเวลาเข้างาน'}</div><button class="btn ${S.shift ? '' : 'green'}" id="ck" style="min-width:200px">${I(IC.clock, 18)} ${S.shift ? 'ลงเวลาออกงาน' : 'ลงเวลาเข้างาน'}</button></div><div id="rp"></div><div id="sl"></div>`;
-    $('#ck', sb).onclick = async () => { await clockToggle(); go('staff', 'clock'); };
+    const own = isOwner();
+    // v2.7.11: เจ้าของร้านไม่ต้องลงเวลา → การ์ดวิธีแก้เวลาให้พนักงานแทน
+    sb.innerHTML = (own ? `<div class="card"><div class="row" style="gap:10px"><div class="grow"><b>แก้ไขเวลาทำงานพนักงาน</b><div class="small muted">แตะรายการด้านล่างเพื่อแก้เวลาเข้า/ออก (เช่น พนักงานลืมลงเวลาออก) · เจ้าของร้านไม่ต้องลงเวลา</div></div><button class="btn sm" id="sadd">${I(IC.plus, 16)} เพิ่ม</button></div></div><div id="rp"></div><div id="sl"></div>` : '') +
+      (own ? '' : `<div class="card center"><div class="small muted">${esc(S.user.name)}</div><div class="disp" style="font-size:22px;margin:6px 0">${S.shift ? 'กำลังทำงาน ตั้งแต่ ' + esc(S.shift.inAt.slice(11, 16)) + ' น.' : 'ยังไม่ได้ลงเวลาเข้างาน'}</div><button class="btn ${S.shift ? '' : 'green'}" id="ck" style="min-width:200px">${I(IC.clock, 18)} ${S.shift ? 'ลงเวลาออกงาน' : 'ลงเวลาเข้างาน'}</button></div><div id="rp"></div><div id="sl"></div>`);
+    const ckb = $('#ck', sb); if (ckb) ckb.onclick = async () => { await clockToggle(); go('staff', 'clock'); };
     const load = async () => {
       $('#sl', sb).innerHTML = '<div class="card center"><span class="spin dark"></span></div>';
       try {
         const rows = (await api('shifts', { from: SR.from, to: SR.to })).rows.sort((a, b) => String(b.inAt).localeCompare(a.inAt));
         const per = {}; rows.forEach(s => { const p = per[s.name] || (per[s.name] = { h: 0, n: 0, d: new Set() }); p.h += num(s.hours); p.n++; p.d.add(String(s.inAt).slice(0, 10)); });
         // รายวัน: รวมทุกรอบที่ลงเวลาเข้า-ออกของวันนั้น (นับวันตามเวลาเข้างาน · รอบที่ยังไม่ลงเวลาออกยังไม่นับชั่วโมง)
-        const dd = {}; rows.forEach(s => { const k = s.name + '|' + String(s.inAt).slice(0, 10); const x = dd[k] || (dd[k] = { name: s.name, d: String(s.inAt).slice(0, 10), h: 0, n: 0, first: s.inAt, last: s.outAt || '', open: false }); x.h += num(s.hours); x.n++; if (String(s.inAt) < String(x.first)) x.first = s.inAt; if (!s.outAt) x.open = true; else if (String(s.outAt) > String(x.last)) x.last = s.outAt; });
+        const dd = {}; rows.forEach(s => { const k = s.name + '|' + String(s.inAt).slice(0, 10); const x = dd[k] || (dd[k] = { name: s.name, d: String(s.inAt).slice(0, 10), h: 0, n: 0, first: s.inAt, last: s.outAt || '', open: false, ids: [] }); x.ids.push(s.id); x.h += num(s.hours); x.n++; if (String(s.inAt) < String(x.first)) x.first = s.inAt; if (!s.outAt) x.open = true; else if (String(s.outAt) > String(x.last)) x.last = s.outAt; });
         const days = Object.values(dd).sort((a, b) => b.d.localeCompare(a.d) || a.name.localeCompare(b.name));
         const hm = h => { const m = Math.round(h * 60); return Math.floor(m / 60) + ' ชม. ' + String(m % 60).padStart(2, '0') + ' นาที'; };
-        const dayCard = `<div class="card"><h3>ชั่วโมงทำงานรายวัน</h3><div class="scroll-x"><table class="t"><tr><th>วันที่</th><th>พนักงาน</th><th>เข้างาน</th><th>ออกงาน</th><th class="right">รวมวันนั้น</th></tr>${days.map(x => `<tr><td>${thDate(x.d)}</td><td>${esc(x.name)}</td><td>${esc(String(x.first).slice(11, 16))}</td><td>${x.open ? '<span class="tag green">กำลังทำงาน</span>' : esc(String(x.last).slice(11, 16))}</td><td class="right"><b>${x.h ? hm(x.h) : '-'}</b>${x.n > 1 ? `<div class="tiny muted">${x.n} รอบ</div>` : ''}</td></tr>`).join('') || '<tr><td colspan="5" class="muted">ไม่มีข้อมูล</td></tr>'}</table></div></div>`;
+        const dayCard = `<div class="card"><h3>ชั่วโมงทำงานรายวัน</h3><div class="scroll-x"><table class="t"><tr><th>วันที่</th><th>พนักงาน</th><th>เข้างาน</th><th>ออกงาน</th><th class="right">รวมวันนั้น</th></tr>${days.map((x, di) => `<tr${own ? ` data-day="${di}" class="shr"` : ''}><td>${thDate(x.d)}</td><td>${esc(x.name)}</td><td>${esc(String(x.first).slice(11, 16))}</td><td>${x.open ? '<span class="tag green">กำลังทำงาน</span>' : esc(String(x.last).slice(11, 16))}</td><td class="right"><b>${x.h ? hm(x.h) : '-'}</b>${x.n > 1 ? `<div class="tiny muted">${x.n} รอบ</div>` : ''}</td></tr>`).join('') || '<tr><td colspan="5" class="muted">ไม่มีข้อมูล</td></tr>'}</table></div></div>`;
         $('#sl', sb).innerHTML = `${dayCard}<div class="card"><h3>สรุปชั่วโมงทำงาน</h3>${Object.entries(per).map(([n, p]) => `<div class="kv"><span>${esc(n)}</span><span><b>${p.h.toFixed(2)}</b> ชม. · ${p.d.size} วัน</span></div>`).join('') || '<div class="muted small">ไม่มีข้อมูล</div>'}</div>
-          <div class="card"><h3>รายการลงเวลา</h3><div class="scroll-x"><table class="t"><tr><th>พนักงาน</th><th>เข้า</th><th>ออก</th><th class="right">ชม.</th></tr>${rows.map(s => `<tr><td>${esc(s.name)}</td><td>${esc(String(s.inAt).replace('T', ' ').slice(5, 16))}</td><td>${s.outAt ? esc(String(s.outAt).replace('T', ' ').slice(5, 16)) : '<span class="tag green">กำลังทำงาน</span>'}</td><td class="right">${s.hours ? num(s.hours).toFixed(2) : '-'}</td></tr>`).join('')}</table></div>
+          <div class="card"><h3>รายการลงเวลา</h3><div class="scroll-x"><table class="t"><tr><th>พนักงาน</th><th>เข้า</th><th>ออก</th><th class="right">ชม.</th></tr>${rows.map((s, si) => `<tr${own ? ` data-sh="${si}" class="shr"` : ''}><td>${esc(s.name)}</td><td>${esc(String(s.inAt).replace('T', ' ').slice(5, 16))}</td><td>${s.outAt ? esc(String(s.outAt).replace('T', ' ').slice(5, 16)) : '<span class="tag green">กำลังทำงาน</span>'}</td><td class="right">${s.hours ? num(s.hours).toFixed(2) : '-'}</td></tr>`).join('')}</table></div>
           <button class="btn ghost block" id="ex" style="margin-top:8px">ส่งออก CSV</button></div>`;
+        if (own) {
+          $$('[data-sh]', sb).forEach(tr => tr.onclick = () => shiftEdit(rows[+tr.dataset.sh], load));
+          $$('[data-day]', sb).forEach(tr => tr.onclick = () => { const x = days[+tr.dataset.day], list = rows.filter(r => x.ids.includes(r.id)); if (list.length === 1) return shiftEdit(list[0], load);
+            const ov = sheet(`${esc(x.name)} · ${thDate(x.d)}`, `<div class="small muted" style="margin-bottom:6px">วันนี้มี ${list.length} รอบ — เลือกรอบที่จะแก้</div><div class="list">${list.map((r, i) => `<div class="item" data-i="${i}"><div class="grow"><div class="t">${esc(String(r.inAt).slice(11, 16))} – ${r.outAt ? esc(String(r.outAt).slice(11, 16)) : 'กำลังทำงาน'}</div><div class="m">${r.hours ? num(r.hours).toFixed(2) + ' ชม.' : ''}</div></div>›</div>`).join('')}</div>`);
+            $$('[data-i]', ov).forEach(it => it.onclick = () => { ov.remove(); shiftEdit(list[+it.dataset.i], load); }); });
+        }
         $('#ex', sb).onclick = () => download(`timeclock_${SR.from}_${SR.to}.csv`, toCSV([['พนักงาน', 'เข้า', 'ออก', 'ชั่วโมง']].concat(rows.map(s => [s.name, s.inAt, s.outAt, s.hours])).concat([[], ['รายวัน'], ['วันที่', 'พนักงาน', 'เข้างาน', 'ออกงาน', 'รวมชั่วโมง']]).concat(days.map(x => [x.d, x.name, x.first, x.open ? '' : x.last, Math.round(x.h * 100) / 100]))));
       } catch (e) { $('#sl', sb).innerHTML = `<div class="alert red">${esc(e.message)}</div>`; }
     };
+    const sad = $('#sadd', sb); if (sad) sad.onclick = () => shiftEdit(null, load);
     rangePicker($('#rp', sb), SR, load); load();
   } else if (tab === 'sales') {
     sb.innerHTML = '<div id="rp"></div><div id="ss"></div>';
@@ -194,6 +232,33 @@ VIEWS.staff = async (el, tab) => {
     rangePicker($('#rp', sb), SR, load); load();
   }
 };
+// v2.7.11: เจ้าของร้านแก้/เพิ่ม/ลบเวลาทำงาน (เวลาออกน้อยกว่าเวลาเข้า = ออกวันถัดไป)
+async function shiftEdit(sh, done) {
+  let users = []; if (!sh) { try { users = (await loadTable('Users')).filter(u => u.active !== 'N' && u.role !== 'owner'); } catch (e) { toast(e.message, 1); return; } if (!users.length) return toast('ยังไม่มีพนักงาน', 1); }
+  const d0 = sh ? String(sh.inAt).slice(0, 10) : todayISO(), ti = sh ? String(sh.inAt).slice(11, 16) : '09:00', to = sh && sh.outAt ? String(sh.outAt).slice(11, 16) : '';
+  const now = new Date(Date.now() + 7 * 3600e3).toISOString().slice(11, 16);
+  const ov = sheet(sh ? `แก้เวลาทำงาน · ${esc(sh.name)}` : 'เพิ่มเวลาทำงานย้อนหลัง', `
+    ${sh ? '' : `<label class="f"><span>พนักงาน</span><select class="in" id="su">${users.map(u => `<option value="${esc(u.username)}" data-n="${esc(u.name)}">${esc(u.name)}</option>`).join('')}</select></label>`}
+    <label class="f"><span>วันที่เข้างาน</span><input class="in" type="date" id="sd" value="${d0}"></label>
+    <div class="grid2"><label class="f"><span>เวลาเข้างาน</span><input class="in" type="time" id="si" value="${ti}" style="font-size:22px"></label>
+    <label class="f"><span>เวลาออกงาน <span class="tiny muted">(ว่าง = ยังทำงานอยู่)</span></span><input class="in" type="time" id="so" value="${to}" style="font-size:22px"></label></div>
+    <div class="row" style="gap:8px;margin-top:6px;flex-wrap:wrap"><button class="btn ghost sm" id="snow">ออกงาน = ตอนนี้ (${now})</button><button class="btn ghost sm" id="sclr">ล้างเวลาออก</button></div>
+    <div class="small" id="shh" style="margin-top:10px"></div>
+    ${sh ? `<div class="tiny muted" style="margin-top:6px">ลงเวลาจาก: ${esc(sh.deviceId || '-')} · ทุกการแก้ไขบันทึกในประวัติการใช้งาน</div>` : ''}`,
+    `${sh ? `<button class="btn ghost" id="sdel" style="color:var(--red)">ลบ</button>` : ''}<button class="btn grow green" id="ssv">บันทึก</button>`);
+  const calc = () => { const d = $('#sd', ov).value, i = $('#si', ov).value, o = $('#so', ov).value; if (!d || !i) return null;
+    const inAt = `${d}T${i}:00`; let outAt = ''; if (o) { const od = o < i ? new Date(new Date(d + 'T00:00:00Z').getTime() + 864e5).toISOString().slice(0, 10) : d; outAt = `${od}T${o}:00`; }
+    const h = outAt ? (new Date(outAt) - new Date(inAt)) / 36e5 : 0; $('#shh', ov).innerHTML = outAt ? `รวม <b style="font-size:18px">${Math.floor(h)} ชม. ${String(Math.round(h % 1 * 60)).padStart(2, '0')} นาที</b>${o < i ? ' · ออกวันถัดไป' : ''}` : '<span class="tag green">กำลังทำงาน</span> (ยังไม่ลงเวลาออก)'; return { inAt, outAt }; };
+  ['#sd', '#si', '#so'].forEach(id => $(id, ov).addEventListener('input', calc)); calc();
+  $('#snow', ov).onclick = () => { $('#so', ov).value = now; calc(); };
+  $('#sclr', ov).onclick = () => { $('#so', ov).value = ''; calc(); };
+  $('#ssv', ov).onclick = async () => {
+    const t = calc(); if (!t) return toast('ใส่วันที่และเวลาเข้างาน', 1);
+    const p = sh ? { id: sh.id, ...t } : { username: $('#su', ov).value, name: $('#su', ov).selectedOptions[0].dataset.n, ...t };
+    try { busy(1, 'กำลังบันทึก...'); await api('editShift', p); busy(0); ov.remove(); toast('✔ บันทึกเวลาทำงานแล้ว'); done && done(); } catch (e) { busy(0); toast(e.message, 1); }
+  };
+  const del = $('#sdel', ov); if (del) del.onclick = async () => { if (!await confirmDlg(`ลบรายการลงเวลาของ ${sh.name} วันที่ ${thDate(d0)}?`, 'ลบ')) return; try { busy(1); await api('editShift', { id: sh.id, remove: true }); busy(0); ov.remove(); toast('ลบแล้ว'); done && done(); } catch (e) { busy(0); toast(e.message, 1); } };
+}
 VIEWS.users = el => go('staff', 'users');
 
 /* ---------- อุปกรณ์ POS ---------- */

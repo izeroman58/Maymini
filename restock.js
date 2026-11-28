@@ -5,7 +5,7 @@
    ========================================================= */
 'use strict';
 const Restock = {
-  DEF: { on: true, mode: 'month', days: 30, lead: 2, safety: 3, look: 90, season: true, home: true, hist: true },
+  DEF: { on: true, mode: 'month', days: 30, lead: 2, safety: 3, look: 90, season: true, home: true, hist: true, basis: 'stock', cycle: 7 },   // basis 'sales' = เติมเท่าที่ขายไป (ไม่ใช้สต็อก)
   conf() { return cfg('stockPlan', this.DEF); },
   on() { return !!this.conf().on; },
   memo: null, job: null,
@@ -61,8 +61,8 @@ const Restock = {
       const its = o._items || [];
       for (let j = 0; j < its.length; j++) {
         const it = its[j]; if (!it.sku || it.pass || it.debt || it.inst) continue;
-        const q = sg * Math.abs(num(it.qty)), a = A[it.sku] || (A[it.sku] = { q7: 0, q28: 0, qL: 0, last: '', days: new Set() });
-        a.qL += q; if (d >= d28) a.q28 += q; if (d >= d7) a.q7 += q; if (sg > 0) { if (d > a.last) a.last = d; a.days.add(d); }
+        const q = sg * Math.abs(num(it.qty)), a = A[it.sku] || (A[it.sku] = { q7: 0, q28: 0, qL: 0, last: '', days: new Set(), dq: {} });
+        a.dq[d] = (a.dq[d] || 0) + q; a.qL += q; if (d >= d28) a.q28 += q; if (d >= d7) a.q7 += q; if (sg > 0) { if (d > a.last) a.last = d; a.days.add(d); }
       }
       if (i % 800 === 799) await yieldUI();
     }
@@ -75,7 +75,7 @@ const Restock = {
       const dd = [], f7 = [], f28 = [], fL = []; for (let k = 0; k < RHist.D; k++) { const d = addDays(hRf, k); dd.push(d); const ok = d < posStart && d >= from && d <= t; fL.push(ok); f28.push(ok && d >= d28); f7.push(ok && d >= d7); }
       Object.entries(H.by).forEach(([sku, h]) => {
         const rc = h.rc; let a = A[sku];
-        for (let k = 0; k < RHist.D; k++) { const q = rc[k]; if (!q || !fL[k]) continue; a = a || (A[sku] = { q7: 0, q28: 0, qL: 0, last: '', days: new Set() }); a.qL += q; if (f28[k]) a.q28 += q; if (f7[k]) a.q7 += q; if (q > 0) { if (dd[k] > a.last) a.last = dd[k]; a.days.add(dd[k]); } }
+        for (let k = 0; k < RHist.D; k++) { const q = rc[k]; if (!q || !fL[k]) continue; a = a || (A[sku] = { q7: 0, q28: 0, qL: 0, last: '', days: new Set(), dq: {} }); a.dq[dd[k]] = (a.dq[dd[k]] || 0) + q; a.qL += q; if (f28[k]) a.q28 += q; if (f7[k]) a.q7 += q; if (q > 0) { if (dd[k] > a.last) a.last = dd[k]; a.days.add(dd[k]); } }
       });
       await yieldUI();
     }
@@ -105,7 +105,36 @@ const Restock = {
     (S.pos || []).forEach(po => { const J = Logic.J(po.items, []); if (po.status !== 'received' && po.status !== 'cancelled') J.forEach(i => { if (i.sku) onOrder[i.sku] = (onOrder[i.sku] || 0) + num(i.qty); }); J.forEach(i => { if (i.sku && po.supplier && (!sup[i.sku] || po.date > sup[i.sku].d)) sup[i.sku] = { s: po.supplier, d: po.date, c: num(i.cost) }; }); });
     (S.receipts || []).forEach(r => { if (!r.supplier) return; Logic.J(r.items, []).forEach(i => { if (i.sku && (!sup[i.sku] || String(r.date) > sup[i.sku].d)) sup[i.sku] = { s: r.supplier, d: String(r.date), c: num(i.unitCost) }; }); });
     await yieldUI();
+    // v2.7.12 วันที่เติมของล่าสุดต่อสินค้า: รับของจากใบสั่งซื้อ · บิลซื้อที่เพิ่มสต็อก · รับเข้า/นับสต็อก · กด "✔ เติมแล้ว"
+    const lastIn = {}, setIn = (sku, d) => { d = String(d || '').slice(0, 10); if (sku && d && (!lastIn[sku] || d > lastIn[sku])) lastIn[sku] = d; };
+    (S.pos || []).forEach(po => { if (po.status === 'received') Logic.J(po.items, []).forEach(i => setIn(i.sku, po.receivedAt || po.date)); });
+    (S.receipts || []).forEach(r => Logic.J(r.items, []).forEach(i => { if (i.sku && i.addStock) setIn(i.sku, r.date); }));
+    try { (window.StkLog ? StkLog.list() : []).forEach(x => { if (x.m === 'add' || x.m === 'count' || x.m === 'set') setIn(x.sku, StkLog.day(x.at)); }); } catch (e) { }
+    Object.entries(LS.get('rsFilled', {})).forEach(([sku, d]) => setIn(sku, d));
     const need = cv.days + (+C.safety || 0), urgentDays = (+C.lead || 0) + (+C.safety || 0), items = [], untracked = [];
+    if (C.basis === 'sales') {
+      // เติมเท่าที่ขายไป: จำนวนสั่ง = ขายไปตั้งแต่เติมของครั้งล่าสุด (ไม่เคยเติมผ่านระบบ = ขายไปในรอบสั่งของล่าสุด) − ที่สั่งแล้วยังไม่มา · ไม่ใช้ยอดสต็อก
+      const cyc = Math.max(1, Math.min(60, +C.cycle || 7)), cap = addDays(t, -59), w0 = addDays(t, -(cyc - 1));
+      S.products.forEach(p => {
+        if (p.available === 'N') return;
+        const a = A[p.sku]; if (!a || a.qL <= 0) return;
+        if (/ระบุ|อื่น ?ๆ|เบ็ดเตล็ด|^ขนม \d+ ?บาท|^ลูกอม.*\d+ ?บาท/.test(p.name || '') || num(p.price) <= 0) return;
+        const w = p.byWeight === 'Y', li = lastIn[p.sku], from2 = li ? (li < cap ? cap : addDays(li, 1)) : w0;
+        let sold = 0; for (const d in a.dq) if (d >= from2) sold += a.dq[d];
+        const v28 = a.q28 / Math.max(1, c28), oo = onOrder[p.sku] || 0, rnd2 = v => w ? Math.ceil(v * 2) / 2 : Math.ceil(v - 1e-9);
+        const sugg = Math.max(0, rnd2(sold - oo));
+        const st = sugg > 0 ? (sold >= Math.max(2, v28 * cyc * 1.5) ? 'urgent' : 'order') : oo > 0 && sold > 0 ? 'wait' : 'ok';
+        const s2 = sup[p.sku];
+        items.push({ p, daily: v28, fac: 1, stock: num(p.stock), raw: num(p.stock), neg: false, oo, sugg, left: Infinity, st, sold: Math.max(0, a.qL), soldS: Math.max(0, sold), since: li && li >= cap ? li : '', from2, last: a.last, nd: a.days.size, sup: s2 ? s2.s : '', cost: num(p.cost) || (s2 ? s2.c : 0) });
+      });
+      const rank = { out: 0, urgent: 1, order: 2, wait: 3, ok: 4, over: 5, slow: 6 };
+      items.sort((x, y) => rank[x.st] - rank[y.st] || (y.soldS - x.soldS));
+      const cnt = { out: 0, urgent: 0, order: 0, wait: 0, ok: 0, over: 0, slow: 0 }; items.forEach(i => cnt[i.st]++);
+      const toBuy = items.filter(i => i.sugg > 0), value = toBuy.reduce((s3, i) => s3 + i.sugg * i.cost, 0);
+      const res = { at: Date.now(), cv, factor: 1, fNote: '', avail, look, rows: rows.length, hist: H ? H.meta : null, posStart: rows.length ? posStart : '', H, items, untracked: [], untrackedN: 0, cnt, toBuy: toBuy.length, value, ms: Math.round(performance.now() - t0), C, basis: 'sales', cyc };
+      this.memo = { key: k, at: Date.now(), res };
+      return res;
+    }
     const rnd = (v, w) => w ? Math.ceil(v * 2) / 2 : Math.ceil(v - 1e-9);
     S.products.forEach(p => {
       if (p.available === 'N') return;
@@ -130,7 +159,7 @@ const Restock = {
     untracked.sort((x, y) => y.daily - x.daily);
     const cnt = { out: 0, urgent: 0, order: 0, wait: 0, ok: 0, over: 0, slow: 0 }; items.forEach(i => cnt[i.st]++);
     const toBuy = items.filter(i => i.sugg > 0), value = toBuy.reduce((s, i) => s + i.sugg * i.cost, 0);
-    const res = { at: Date.now(), cv, factor, fNote, avail, look, rows: rows.length, hist: H ? H.meta : null, posStart: rows.length ? posStart : '', H, items, untracked: untracked.slice(0, 100), untrackedN: untracked.length, cnt, toBuy: toBuy.length, value, ms: Math.round(performance.now() - t0), C };
+    const res = { basis: 'stock', at: Date.now(), cv, factor, fNote, avail, look, rows: rows.length, hist: H ? H.meta : null, posStart: rows.length ? posStart : '', H, items, untracked: untracked.slice(0, 100), untrackedN: untracked.length, cnt, toBuy: toBuy.length, value, ms: Math.round(performance.now() - t0), C };
     this.memo = { key: k, at: Date.now(), res };
     return res;
   }
@@ -161,6 +190,10 @@ function rsSticky(x) { if (!x) return; const n = document.querySelector('.nav'),
 const RS_WHY_T = 'ยอดขายเฉลี่ย (รวมผลฤดูกาลแล้ว) · 📈/📉 ฤดูกาล = ตัวคูณช่วงขายดี/ขายลง · แตะเพื่อดูวิธีคิด';
 // อธิบายที่มาของ "ขาย …/สัปดาห์ · ฤดูกาล ×…" ของสินค้าแต่ละตัว
 function rsWhy(i, R) {
+  if (R.basis === 'sales') { const w = i.p.byWeight === 'Y', u = esc(i.p.unit || (w ? 'กก.' : 'ชิ้น'));
+    return sheet('ที่มาของตัวเลข', `<div class="small" style="line-height:1.65"><div style="font-size:17px;font-weight:700;margin-bottom:6px">${esc(i.p.name)}</div>
+      <div class="card" style="padding:10px 12px;margin:0 0 10px"><b>เติมเท่าที่ขายไป</b> (ไม่ใช้ยอดสต็อก)<br>· ${i.since ? `เติมของครั้งล่าสุด <b>${thDate(i.since)}</b> (รับของจากใบสั่งซื้อ / บิลซื้อที่เพิ่มสต็อก / รับเข้า-นับสต็อก / กด ✔ เติมแล้ว)` : `ยังไม่เคยบันทึกการเติมของผ่านระบบ → ใช้ยอดขาย <b>${R.cyc} วันล่าสุด</b> (ตั้งได้ที่ "สั่งของทุกกี่วัน")`}<br>· ขายไปตั้งแต่ ${thDate(i.from2)} = <b>${rsQty(i.soldS, w)} ${u}</b>${i.oo ? `<br>· สั่งแล้วยังไม่มา ${rsQty(i.oo, w)} ${u}` : ''}<br>· แนะนำสั่ง = <b>${rsQty(i.sugg, w)} ${u}</b></div>
+      <div class="tiny muted">ขายเฉลี่ย 28 วัน ${rsRate(i.daily, w)} · เปลี่ยนวิธีคิดได้ที่ ⚙️ ตั้งค่า</div></div>`); }
   const C = R.C || {}, w = i.p.byWeight === 'Y', u = esc(i.p.unit || (w ? 'กก.' : 'ชิ้น')), f = i.fac || 1, base = f ? i.daily / f : i.daily;
   const r1 = v => (Math.round(v * 100) / 100).toLocaleString(), cv = R.cv || { days: 30, label: '30 วัน' }, sf = +C.safety || 0, need = i.daily * (cv.days + sf);
   const ov = sheet('ที่มาของตัวเลข', `<div class="small" style="line-height:1.65">
@@ -201,13 +234,13 @@ VIEWS.restock = async el => {
       <div class="stat" data-k="need" style="box-shadow:inset 0 3px 0 var(--green),var(--sh)"><div class="k">💰 งบสั่งของ</div><div class="v num" style="font-size:19px">${bahtL(R.value, 0)}</div></div>
     </div>
     <div class="card small" style="padding:10px 12px;margin-bottom:10px;line-height:1.55">
-      📅 ให้พอขาย <b>${R.cv.label}</b> + สำรอง ${C.safety} วัน · ของมาส่งใน ${C.lead} วัน<br>
+      ${R.basis === 'sales' ? `🔁 <b>เติมเท่าที่ขายไป</b> — ไม่ใช้ยอดสต็อก (ไม่ต้องนับ) · สั่ง = ขายไปตั้งแต่เติมของครั้งล่าสุด − ที่สั่งแล้วยังไม่มา · ยังไม่เคยเติมผ่านระบบ = ยอดขาย ${R.cyc} วันล่าสุด · เติมของแล้วกด <b>✔ เติมแล้ว</b> เพื่อเริ่มนับใหม่<br>` : `📅 ให้พอขาย <b>${R.cv.label}</b> + สำรอง ${C.safety} วัน · ของมาส่งใน ${C.lead} วัน<br>`}
       📈 ใช้ยอดขาย ${Math.min(R.look, R.avail)} วัน${R.hist ? ` — ${R.posStart ? `บิลระบบนี้ตั้งแต่ ${thDate(R.posStart)} (${R.rows.toLocaleString()} บิล) + ประวัติระบบเดิมก่อนหน้านั้น` : `จากประวัติระบบเดิม (ถึง ${thDate(R.hist.to)})`}` : ` ล่าสุด (${R.rows.toLocaleString()} บิล)`} · ${C.season ? `${R.hist && R.H && R.H.idx ? '' : `ฤดูกาล ×${R.factor.toFixed(2)} — `}${esc(R.fNote)}` : 'ไม่ปรับตามฤดูกาล'}<br>
       ${R.hist ? `📚 ประวัติระบบเดิม ${thDate(R.hist.from)} – ${thDate(R.hist.to)} · ${num(R.hist.bills).toLocaleString()} บิล · ${num(R.hist.items).toLocaleString()} สินค้า · <a href="javascript:void 0" id="hi">อัปเดต</a><br>` : ''}
       ${R.items.some(i => i.neg) ? `<span style="color:var(--red)">⚠ สต็อกติดลบ ${R.items.filter(i => i.neg).length} รายการ (คิดเป็น 0) — ควร<a href="javascript:void go('stockcount')">ตรวจนับสต็อก</a></span><br>` : ''}
-      <span class="tiny muted">ติดตามสต็อก ${tracked.toLocaleString()} รายการ · คำนวณ ${R.ms} ms · อัปเดต ${String(upd.getHours()).padStart(2, '0')}:${String(upd.getMinutes()).padStart(2, '0')} · <a href="javascript:void 0" id="rf">คำนวณใหม่</a></span></div>
+      <span class="tiny muted">${R.basis === "sales" ? "สินค้าที่มียอดขาย" : "ติดตามสต็อก"} ${tracked.toLocaleString()} รายการ · คำนวณ ${R.ms} ms · อัปเดต ${String(upd.getHours()).padStart(2, '0')}:${String(upd.getMinutes()).padStart(2, '0')} · <a href="javascript:void 0" id="rf">คำนวณใหม่</a></span></div>
     ${!R.hist && R.avail < 60 ? `<div class="alert blue small" style="margin-bottom:10px;align-items:center">${I(IC.alert, 18)}<div class="grow">ระบบนี้มีบิลขายแค่ ${R.avail} วัน — <b>นำเข้าประวัติขายจากระบบเดิม (Loyverse)</b> ให้วิเคราะห์ได้แม่นทันที และคิดฤดูกาลรายสินค้าได้</div><button class="btn sm" id="hi2">นำเข้า</button></div>` : ''}
-    <div class="seg" id="tb" style="margin-bottom:8px">${[['need', `ต้องสั่ง (${R.toBuy})`], ...(R.cnt.wait ? [['wait', `รอของ (${R.cnt.wait})`]] : []), ['all', 'ทั้งหมด'], ['slow', `ขายไม่ออก (${R.cnt.slow + R.cnt.over})`], ['untr', `ไม่ได้ติดตาม (${R.untrackedN})`]].map(([k, n]) => `<button data-t="${k}" class="${F.tab === k ? 'on' : ''}">${n}</button>`).join('')}</div>
+    <div class="seg" id="tb" style="margin-bottom:8px">${[['need', `ต้องสั่ง (${R.toBuy})`], ...(R.cnt.wait ? [['wait', `รอของ (${R.cnt.wait})`]] : []), ['all', 'ทั้งหมด'], ...(R.basis === 'sales' ? [] : [['slow', `ขายไม่ออก (${R.cnt.slow + R.cnt.over})`], ['untr', `ไม่ได้ติดตาม (${R.untrackedN})`]])].map(([k, n]) => `<button data-t="${k}" class="${F.tab === k ? 'on' : ''}">${n}</button>`).join('')}</div>
     <div class="row" style="gap:8px;margin-bottom:8px"><input class="in grow" id="q" placeholder="ค้นหาสินค้า" value="${esc(F.q)}"><select class="in" id="ct" style="max-width:42%"><option value="">ทุกหมวด</option>${cats.map(c => `<option ${(c || '__none') === F.cat ? 'selected' : ''} value="${esc(c || '__none')}">${esc(c || 'ไม่ระบุหมวด')}</option>`).join('')}</select></div>
     <div id="ls"></div><div id="bt"></div>`;
   $('#rf', box).onclick = () => { F.force = 1; go('restock'); };
@@ -239,7 +272,7 @@ VIEWS.restock = async el => {
       };
       return;
     }
-    let L = R.items.filter(match);
+    let L = R.items.filter(match); const AK = window.Asks && Asks.on() ? Asks.skuMap() : {};   // ลูกค้าถามหา 30 วัน (ยังไม่จัดการ)
     if (F.tab === 'need') L = L.filter(i => i.sugg > 0 && (!F.st || i.st === F.st));
     else if (F.tab === 'wait') L = L.filter(i => i.st === 'wait');
     else if (F.tab === 'slow') L = L.filter(i => i.st === 'slow' || i.st === 'over').sort((a, b) => b.stock * b.cost - a.stock * a.cost);
@@ -250,9 +283,9 @@ VIEWS.restock = async el => {
         const pct = isFinite(i.left) ? Math.max(3, Math.min(100, i.left / cvd * 100)) : 100, q = qOf(i);
         return `<div class="rs-row" style="--c:${c}">${F.tab === 'need' ? `<input type="checkbox" data-s="${esc(i.p.sku)}" ${F.sel.has(i.p.sku) ? 'checked' : ''}>` : ''}<span data-dt="${esc(i.p.sku)}" style="cursor:pointer;flex:none">${pthumb(i.p, 40)}</span>
           <div class="grow" style="min-width:0"><div class="nm pnm" data-pinfo="${esc(i.p.sku)}">${esc(i.p.name)}</div>
-            <div class="rs-tl"><span class="tag ${tg}" style="padding:1px 7px">${nm}</span> เหลือ <b>${i.neg ? `<span style="color:var(--red)" title="สต็อกติดลบ — ควรตรวจนับ">${rsQty(i.raw, w)} ⚠</span>` : rsQty(i.stock, w)}</b> · <span class="rs-why" data-why="${esc(i.p.sku)}" title="${RS_WHY_T}">ขาย <b>${rsRate(i.daily, w)}</b>${Math.abs(i.fac - 1) >= .1 ? ` · <span style="color:${i.fac > 1 ? '#0B8A3E' : '#9E9597'}">${i.fac > 1 ? '📈' : '📉'} ฤดูกาล ×${i.fac.toFixed(2)}</span>` : ''} <i>ⓘ</i></span>${i.oo ? ` · สั่งแล้ว ${rsQty(i.oo, w)}` : ''}</div>
-            <div class="rs-bar"><i style="width:${pct}%;background:${c}"></i></div>
-            <div class="rs-ft"><div class="rs-tl">${i.st === 'slow' ? (i.last ? 'ขายล่าสุด ' + thDate(i.last) : `ไม่มียอดขาย ${R.look} วัน`) : i.neg ? '<span style="color:var(--red)">สต็อกติดลบ — ควรตรวจนับ</span>' : i.stock <= 0 ? (i.daily * num(i.p.price) >= 5 ? `<span style="color:var(--red)">ขาดโอกาสขาย ~${baht(i.daily * num(i.p.price), 0)}/วัน</span>` : 'หมดสต็อก') : `พออีก <b>${rsDay(i.left)}</b>`}${i.sup ? ` · 🏪 ${esc(i.sup)}` : ''}${i.st === 'slow' || i.st === 'over' ? ` · ทุนจม ${baht(i.stock * i.cost)}` : ''}</div>
+            <div class="rs-tl"><span class="tag ${tg}" style="padding:1px 7px">${nm}</span>${AK[i.p.sku] ? ` <span class="tag amber" style="padding:1px 7px" title="ลูกค้าถามหาใน 30 วัน">🙋 ถามหา ${AK[i.p.sku]}</span>` : ''} ${R.basis === 'sales' ? `<span class="rs-why" data-why="${esc(i.p.sku)}">ขายไป <b>${rsQty(i.soldS, w)}</b> ${i.since ? 'ตั้งแต่เติมของ ' + thDate(i.since) : `ใน ${R.cyc} วันล่าสุด`} <i>ⓘ</i></span>` : `เหลือ <b>${i.neg ? `<span style="color:var(--red)" title="สต็อกติดลบ — ควรตรวจนับ">${rsQty(i.raw, w)} ⚠</span>` : rsQty(i.stock, w)}</b> · <span class="rs-why" data-why="${esc(i.p.sku)}" title="${RS_WHY_T}">ขาย <b>${rsRate(i.daily, w)}</b>${Math.abs(i.fac - 1) >= .1 ? ` · <span style="color:${i.fac > 1 ? '#0B8A3E' : '#9E9597'}">${i.fac > 1 ? '📈' : '📉'} ฤดูกาล ×${i.fac.toFixed(2)}</span>` : ''} <i>ⓘ</i></span>`}${i.oo ? ` · สั่งแล้ว ${rsQty(i.oo, w)}` : ''}</div>
+            ${R.basis === 'sales' ? '' : `<div class="rs-bar"><i style="width:${pct}%;background:${c}"></i></div>`}
+            <div class="rs-ft"><div class="rs-tl">${R.basis === 'sales' ? `ขายเฉลี่ย ${rsRate(i.daily, w)}${i.sup ? ` · 🏪 ${esc(i.sup)}` : ''}` : `${i.st === 'slow' ? (i.last ? 'ขายล่าสุด ' + thDate(i.last) : `ไม่มียอดขาย ${R.look} วัน`) : i.neg ? '<span style="color:var(--red)">สต็อกติดลบ — ควรตรวจนับ</span>' : i.stock <= 0 ? (i.daily * num(i.p.price) >= 5 ? `<span style="color:var(--red)">ขาดโอกาสขาย ~${baht(i.daily * num(i.p.price), 0)}/วัน</span>` : 'หมดสต็อก') : `พออีก <b>${rsDay(i.left)}</b>`}${i.sup ? ` · 🏪 ${esc(i.sup)}` : ''}${i.st === 'slow' || i.st === 'over' ? ` · ทุนจม ${baht(i.stock * i.cost)}` : ''}`}</div>
           ${F.tab === 'need' ? `<div style="text-align:right;flex:none"><div class="tiny muted">สั่ง (${u}) · <span data-v="${esc(i.p.sku)}">${i.cost ? baht(q * i.cost) : 'ไม่มีทุน'}</span></div><div class="rs-q"><button data-m="${esc(i.p.sku)}">−</button><input data-q="${esc(i.p.sku)}" type="number" inputmode="decimal" value="${q}"><button data-p="${esc(i.p.sku)}">+</button></div></div>` : i.sugg ? `<div class="tiny muted" style="text-align:right;flex:none">ควรสั่ง <b style="font-size:16px;color:var(--ink)">${rsQty(i.sugg, w)}</b></div>` : ''}</div></div></div>`;
       }).join('')}${L.length > LIM ? `<div class="item center tiny muted" style="justify-content:center">แสดง ${LIM} จาก ${L.length} รายการ — ค้นหาหรือเลือกหมวดเพื่อดูเพิ่ม</div>` : ''}</div>`
         : `<div class="card empty">${F.tab === 'need' ? '🎉 ไม่มีสินค้าที่ต้องสั่งตอนนี้' : 'ไม่มีรายการ'}</div>`);
@@ -270,11 +303,12 @@ VIEWS.restock = async el => {
   const foot = () => {
     const bt = $('#bt', box); if (F.tab !== 'need') { bt.innerHTML = ''; return; }
     const P = picked(), v = P.reduce((s, i) => s + qOf(i) * i.cost, 0);
-    bt.innerHTML = `<div class="rs-bot"><div class="grow"><b>${P.length}</b> รายการ<div class="tiny muted">${baht(v)}</div></div><button class="btn ghost sm" id="sh">📋 แชร์</button><button class="btn ghost sm" id="xl">Excel</button><button class="btn green sm" id="po" ${P.length ? '' : 'disabled'}>📝 ใบสั่งซื้อ</button></div>`;
+    bt.innerHTML = `<div class="rs-bot"><div class="grow"><b>${P.length}</b> รายการ<div class="tiny muted">${baht(v)}</div></div><button class="btn ghost sm" id="sh">📋 แชร์</button><button class="btn ghost sm" id="xl">Excel</button>${R.basis === 'sales' ? `<button class="btn ghost sm" id="fl" ${P.length ? '' : 'disabled'}>✔ เติมแล้ว</button>` : ''}<button class="btn green sm" id="po" ${P.length ? '' : 'disabled'}>📝 ใบสั่งซื้อ</button></div>`;
     rsSticky(bt);
     $('#sh', bt).onclick = () => rsShare(P, qOf);
     $('#xl', bt).onclick = () => rsExcel(R, P, qOf);
     $('#po', bt).onclick = () => rsMakePO(P, qOf);
+    const fl = $('#fl', bt); if (fl) fl.onclick = async () => { if (!(await confirmDlg(`ทำเครื่องหมายว่าเติมของแล้ว ${P.length} รายการ? ยอด "ขายไป" ของสินค้าเหล่านี้จะเริ่มนับใหม่ตั้งแต่พรุ่งนี้`, '✔ เติมแล้ว'))) return; const M = LS.get('rsFilled', {}), t = todayISO(); P.forEach(i => M[i.p.sku] = t); LS.set('rsFilled', M); Restock.memo = null; F.force = 1; toast(`บันทึกแล้ว ${P.length} รายการ`); go('restock'); };
   };
   draw();
 };
@@ -283,6 +317,10 @@ function restockCfg(done) {
   const C = Restock.conf();
   const ov = sheet('ตั้งค่าวางแผนสั่งของ', `
     <label class="row card" style="gap:10px;padding:12px;cursor:pointer"><input type="checkbox" id="on" ${C.on ? 'checked' : ''} style="width:22px;height:22px;accent-color:var(--green)"><div class="grow"><b>เปิดใช้ระบบวางแผนสั่งของ</b><div class="tiny muted">ปิด = ซ่อนเมนูและป้ายบนหน้าหลัก ไม่คำนวณอะไรเลย (หน้าขายไม่ได้รับผลกระทบทั้งเปิดและปิด)</div></div></label>
+    <div class="f"><span>คำนวณจำนวนสั่งจาก</span>
+      <label class="row card" style="gap:10px;padding:10px 12px;margin:4px 0;cursor:pointer"><input type="radio" name="bs" value="sales" ${C.basis === 'sales' ? 'checked' : ''} style="width:20px;height:20px;accent-color:var(--green)"><div class="grow"><b>เติมเท่าที่ขายไป — ไม่ต้องนับสต็อก</b><div class="tiny muted">สั่ง = ขายไปตั้งแต่เติมของครั้งล่าสุด (เหมาะกับร้านที่นับสต็อกไม่ไหว)</div></div></label>
+      <label class="row card" style="gap:10px;padding:10px 12px;margin:4px 0;cursor:pointer"><input type="radio" name="bs" value="stock" ${C.basis !== 'sales' ? 'checked' : ''} style="width:20px;height:20px;accent-color:var(--green)"><div class="grow"><b>ยอดขาย + สต็อกคงเหลือ</b><div class="tiny muted">สั่งให้พอขายตามช่วงที่เลือก ลบของที่เหลือ (ต้องนับสต็อกให้ถูก)</div></div></label></div>
+    <label class="f"><span>สั่งของทุกกี่วัน (ใช้กับ "เติมเท่าที่ขายไป" สินค้าที่ยังไม่เคยเติมผ่านระบบ)</span><input class="in" id="cy" type="number" inputmode="numeric" min="1" max="60" value="${C.cycle || 7}"></label>
     <label class="f"><span>สั่งให้พอขาย</span><select class="in" id="md"><option value="month">ถึงสิ้นเดือนนี้ (เหลือไม่ถึง 7 วัน = ถึงสิ้นเดือนหน้า)</option><option value="7">7 วันข้างหน้า</option><option value="14">14 วันข้างหน้า</option><option value="30">30 วันข้างหน้า</option><option value="60">60 วันข้างหน้า</option></select></label>
     <div class="grid2"><label class="f"><span>รอของมาส่ง (วัน)</span><input class="in" id="ld" type="number" inputmode="numeric" min="0" max="30" value="${C.lead}"></label><label class="f"><span>สำรองเผื่อ (วัน)</span><input class="in" id="sf" type="number" inputmode="numeric" min="0" max="30" value="${C.safety}"></label></div>
     <label class="f"><span>ใช้ยอดขายย้อนหลัง</span><select class="in" id="lk"><option value="28">28 วัน (ตามยอดล่าสุด)</option><option value="60">60 วัน</option><option value="90">90 วัน (แนะนำ)</option></select></label>
@@ -297,7 +335,7 @@ function restockCfg(done) {
   $('#sv', ov).onclick = async () => {
     const md = $('#md', ov).value, n = {
       on: $('#on', ov).checked, mode: md === 'month' ? 'month' : 'days', days: md === 'month' ? (C.days || 30) : +md,
-      hist: $('#hs', ov).checked, lead: Math.max(0, Math.min(30, num($('#ld', ov).value))), safety: Math.max(0, Math.min(30, num($('#sf', ov).value))), look: +$('#lk', ov).value, season: $('#ss', ov).checked, home: $('#hm', ov).checked
+      hist: $('#hs', ov).checked, basis: ($('[name="bs"]:checked', ov) || {}).value || 'stock', cycle: Math.max(1, Math.min(60, num($('#cy', ov).value) || 7)), lead: Math.max(0, Math.min(30, num($('#ld', ov).value))), safety: Math.max(0, Math.min(30, num($('#sf', ov).value))), look: +$('#lk', ov).value, season: $('#ss', ov).checked, home: $('#hm', ov).checked
     };
     try { busy(1); await saveSetting('stockPlan', n); Restock.memo = null; busy(0); ov.remove(); toast(n.on ? 'บันทึกแล้ว' : 'ปิดระบบวางแผนสั่งของแล้ว'); done && done(); } catch (e) { busy(0); toast(e.message, 1); }
   };

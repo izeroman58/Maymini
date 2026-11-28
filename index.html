@@ -53,7 +53,7 @@ main{max-width:860px;margin:0 auto;padding:14px 14px calc(96px + var(--safe-b))}
 .card h3{font-size:16px;margin-bottom:8px}
 .muted{color:var(--ink2)} .small{font-size:13px} .tiny{font-size:12px}
 .row{display:flex;gap:8px;align-items:center} .wrap{flex-wrap:wrap} .grow{flex:1;min-width:0}
-.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}.grid2>*,.grid3>*{min-width:0}tr.shr{cursor:pointer}tr.shr:active td{background:#0000000d}@media (max-width:599px){#hl.grid2{grid-template-columns:minmax(0,1fr)}}
 .grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
 .grid4{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
 @media(max-width:420px){.grid4{grid-template-columns:repeat(2,1fr)}}
@@ -203,6 +203,8 @@ body.navdock #app{padding-left:min(330px,86vw)}body.navdock .nav{left:min(330px,
 .dots{display:flex;gap:12px;justify-content:center;margin:12px 0 4px}
 .dots i{width:14px;height:14px;border-radius:50%;background:#E3DADB}
 .dots i.on{background:var(--red)}
+html.dark .dots i{background:#4A4E55!important}html.dark .dots i.on{background:#FF4D5E!important;box-shadow:0 0 0 3px #FF4D5E40}.dots i{transition:background .1s,transform .1s}.dots i.on{transform:scale(1.15)}
+.opin .pinpad{grid-template-columns:repeat(3,min(88px,26vw))}.opin .pinpad button{height:min(64px,8.5vh);font-size:26px}
 /* tables */
 table.t{width:100%;border-collapse:collapse;font-size:13.5px}
 table.t th{text-align:left;font-weight:600;color:var(--ink2);font-size:12px;padding:6px 6px;border-bottom:1.5px solid var(--line)}
@@ -383,8 +385,19 @@ html:has(.login) body{background:#C4001A}
 html.dark .sclr{background:#5A5D63}
 
 /* รายชื่อลูกค้า: ตัวอักษรหน้าชื่อใหญ่ อ่านง่าย */
-.av.cav{width:58px;height:58px;font-size:32px;border-radius:16px;font-weight:800}
-.cit .t{font-size:18px;font-weight:700}.cit .m{font-size:15px}
+.av.cav{width:58px;height:58px;font-size:32px;border-radius:16px;font-weight:800;background:hsl(var(--h,350) 85% 94%);color:hsl(var(--h,350) 62% 36%)}
+html.dark .av.cav{background:hsl(var(--h,350) 28% 22%)!important;color:hsl(var(--h,350) 75% 76%)!important}
+.cit{gap:12px;align-items:center}.cit .t{font-size:18px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.cit .m{font-size:15px}.cit .m.cl2{font-size:13.5px;margin-top:1px}
+.cit.debt{box-shadow:inset 4px 0 0 var(--red)}
+.cit .cr{flex:none;display:flex;flex-direction:column;align-items:flex-end;gap:4px;text-align:right;max-width:48%}
+.cit .cdebt{background:var(--red-l);border-radius:12px;padding:5px 11px 6px;line-height:1.05;text-align:right}
+.cit .cdebt small{display:block;font-size:12px;font-weight:700;color:var(--red-d);margin-bottom:2px}
+.cit .cdebt b,.cdred{font-family:var(--fh);font-weight:800;color:var(--red);font-variant-numeric:tabular-nums}.cit .cdebt b{font-size:25px;white-space:nowrap}
+.cit .csp{font-size:13px;color:var(--ink3);white-space:nowrap;line-height:1.15}.cit .csp b{color:var(--green);font-weight:700;font-size:15px;font-variant-numeric:tabular-nums}
+.cit .csp.big small{display:block;font-size:12px}.cit .csp.big b{font-family:var(--fh);font-size:20px}.cit .cvp{font-size:12.5px;color:var(--ink3);white-space:nowrap}.cit .m{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.csum .cs-debt .v{color:var(--red)}.csum .cs-debt .tiny{color:var(--red-d);font-weight:600}
+html.dark .cit .cdebt b,html.dark .cdred,html.dark .csum .cs-debt .v{color:#FF5C6E!important}html.dark .cit .cdebt{background:#3D1A20!important}html.dark .cit .cdebt small{color:#FF9AA5!important}html.dark .cit .csp b{color:#3DD17E!important}
+@media (max-width:380px){.av.cav{width:48px;height:48px;font-size:26px}.cit .cdebt b{font-size:22px}.cit .t{font-size:17px}}
 
 /* เมนูบริการ: เกือบเต็มจอ เหลือขอบบน-ล่างข้างละ 10% · ปุ่ม/ไอคอน/ตัวอักษรใหญ่ */
 .ov:has(.svmenu){align-items:center;justify-content:center;padding:0 4vw}
@@ -466,7 +479,7 @@ html.dark .sclr{background:#5A5D63}
    May MiniMart — แอปจัดการร้าน (ไฟล์เดียว)
    ========================================================= */
 'use strict';
-const APP_VER = '2.7.10';
+const APP_VER = '2.7.11';
 /* โลโก้ร้าน: ตั้งได้ที่ ตั้งค่า › โลโก้ร้าน (เก็บในฐานข้อมูล) · ไม่ตั้ง = ใช้ไฟล์ logo.png / logo-white.png */
 const Brand = {
   color() { return (window.S && S.settings && S.settings.brandLogo) || 'logo.png'; },      // พื้นสว่าง
@@ -522,7 +535,7 @@ document.addEventListener('mm:settings', () => { const a = (S.settings && S.sett
    ทำครั้งเดียวต่อกฎ (ไม่กี่มิลลิวินาที) ไม่ยุ่งกับหน้าขายตอนสแกน */
 const DarkFix = {
   seen: new WeakSet(), el: null,
-  SKIP: /html\.dark|\.login|\.pinpad|\.dsp|\.lbl|\.rk|canvas|img|\.pcimg|\.pimg|\.toast|\.paper|\.idsc|\.kpov|\.dk\b|::|:root|^html|^body|\.ov\b|\.scan\b|video/,
+  SKIP: /html\.dark|\.login|\.pinpad|\.dots|\.dsp|\.lbl|\.rk|canvas|img|\.pcimg|\.pimg|\.toast|\.paper|\.idsc|\.kpov|\.dk\b|::|:root|^html|^body|\.ov\b|\.scan\b|video/,
   lum(c) { const m = String(c).match(/rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)(?:[,\s/]+([\d.]+))?/); if (!m) return null; if (m[4] !== undefined && +m[4] < .6) return null; const f = v => { v /= 255; return v <= .03928 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4); }; return .2126 * f(+m[1]) + .7152 * f(+m[2]) + .0722 * f(+m[3]); },
   scan() {
     const out = [];
@@ -1058,12 +1071,12 @@ document.addEventListener('pointerdown', () => Elev.touch(), true);
 function ownerPinDlg(reason, apOK) {
   return new Promise(res => {
     let pin = '';
-    const ov = sheet(apOK ? 'ใส่รหัสอนุญาต หรือรหัสเจ้าของร้าน' : 'ใส่รหัสเจ้าของร้าน', `<div class="center small muted" style="margin-bottom:4px">${esc(reason || '')}</div><div class="dots">${'<i></i>'.repeat(4)}</div><div class="pinpad">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => `<button data-n="${n}">${n}</button>`).join('')}<button data-c style="font-size:14px">ล้าง</button><button data-n="0">0</button><button data-ok style="background:#7B3FB8;color:#fff;font-size:15px">ยืนยัน</button></div>`, '', { onClose: () => res(null) });
+    const ov = sheet(apOK ? 'ใส่รหัสอนุญาต หรือรหัสเจ้าของร้าน' : 'ใส่รหัสเจ้าของร้าน', `<div class="center small muted" style="margin-bottom:4px">${esc(reason || '')}</div><div class="dots">${'<i></i>'.repeat(4)}</div><div class="pinpad">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => `<button data-n="${n}">${n}</button>`).join('')}<button data-c style="font-size:15px">ล้าง</button><button data-n="0">0</button><button data-del aria-label="ลบ">⌫</button></div><div class="center tiny muted" style="margin-top:8px">ใส่ครบ 4 หลักแล้วยืนยันเอง</div>`, '', { onClose: () => res(null), cls: 'opin' });
     const dots = () => $$('.dots i', ov).forEach((d, i) => d.classList.toggle('on', i < pin.length));
     const ok = () => { if (pin.length < 4) return; ov.remove(); res(pin); };
     const add = d => { if (pin.length >= 4) return; pin += d; dots(); if (pin.length === 4) setTimeout(ok, 120); };
     $$('[data-n]', ov).forEach(b => b.onclick = () => add(b.dataset.n));
-    $('[data-c]', ov).onclick = () => { pin = ''; dots(); }; $('[data-ok]', ov).onclick = ok;
+    $('[data-c]', ov).onclick = () => { pin = ''; dots(); }; $('[data-del]', ov).onclick = () => { pin = pin.slice(0, -1); dots(); };
     ov.tabIndex = 0; ov.focus(); ov.addEventListener('keydown', e => { if (/^\d$/.test(e.key)) add(e.key); else if (e.key === 'Backspace') { pin = pin.slice(0, -1); dots(); } else if (e.key === 'Enter') ok(); });
   });
 }
@@ -1195,7 +1208,8 @@ const FEATURES = [
     ['debt', '💰', 'รับชำระหนี้ (ใช้หนี้)', 'รับชำระเงินเชื่อ/ค่างวด ตัดยอดอัตโนมัติ'],
     ['inst', '📆', 'ผ่อนสินค้า', 'เปิดสัญญาผ่อน รับค่างวด และหน้า "สัญญาผ่อนสินค้า"'],
     ['display', '🖥️', 'จอลูกค้า', 'ส่งรายการไปจอฝั่งลูกค้า (ปิดถ้าไม่มีจอลูกค้า = ลดงานเบื้องหลัง)'],
-    ['tksync', '🔗', 'ซิงก์ตั๋วข้ามเครื่อง', 'เครื่องที่ล็อกอินชื่อเดียวกันเห็นตั๋วเดียวกัน (ปิดถ้าร้านใช้เครื่องขายเครื่องเดียว = เร็วขึ้น)']] },
+    ['tksync', '🔗', 'ซิงก์ตั๋วข้ามเครื่อง', 'เครื่องที่ล็อกอินชื่อเดียวกันเห็นตั๋วเดียวกัน (ปิดถ้าร้านใช้เครื่องขายเครื่องเดียว = เร็วขึ้น)'],
+    ['askfor', '📝', 'จดของที่ลูกค้าถามหา', 'ปุ่ม 📝 บนหน้าขาย จดสินค้าที่ลูกค้าถามแต่ไม่มี/ของหมด · สรุปในรายงาน · แจ้งเตือนหน้าหลักเจ้าของ']] },
   { g: 'สินค้า & ลูกค้า', items: [
     ['restock', '📦', 'วางแผนสั่งของ', 'แนะนำจำนวนสั่งของจากยอดขายจริง (รวมนำเข้าประวัติ Loyverse)'],
     ['quality', '✅', 'ตรวจข้อมูลสินค้า', 'หาสินค้าที่ข้อมูลไม่ครบ/ซ้ำ'],
@@ -1212,7 +1226,7 @@ function feat(k) {
   return feat._f[k] !== false;
 }
 window.feat = feat;
-const VIEW_FEAT = { inst: 'inst', rank: 'rank', restock: 'restock', dataquality: 'quality', ledger: 'ledger', tax: 'tax', vatcheck: 'tax', licenses: 'licenses', displayset: 'display' };
+const VIEW_FEAT = { asks: 'askfor', inst: 'inst', rank: 'rank', restock: 'restock', dataquality: 'quality', ledger: 'ledger', tax: 'tax', vatcheck: 'tax', licenses: 'licenses', displayset: 'display' };
 async function saveSetting(k, v) { const value = typeof v === 'object' ? JSON.stringify(v) : String(v); await api('upsert', { table: 'Settings', rows: [{ key: k, value }] }); S.settings[k] = value; LS.set('settings', S.settings); }
 const catColor = name => (S.categories.find(c => c.name === name) || {}).color || '#9E9E9E';
 async function loadTable(t) { const r = await api('list', { table: t }); return r.rows; }
@@ -2384,6 +2398,7 @@ const ProdQ = {
       if (it.k === 'img' || it.k === 'imgDel') { for (let j = L.length - 1; j >= 0; j--) if ((L[j].k === 'img' || L[j].k === 'imgDel') && L[j].sku === it.sku) L.splice(j, 1); }
       if (it.k === 'del') { for (let j = L.length - 1; j >= 0; j--) if (L[j].sku === it.sku && L[j].k !== 'del') L.splice(j, 1); }
       if (it.k === 'sc') { const j = L.findIndex(x => x.k === 'sc' && x.sku === it.sku); if (j >= 0) { L[j].row = it.row; L[j].v = (L[j].v || 0) + 1; return; } }
+      if (it.k === 'tbl') { const j = L.findIndex(x => x.k === 'tbl' && x.table === it.table && x.sku === it.sku); if (j >= 0) { L[j].row = { ...L[j].row, ...it.row }; L[j].v = (L[j].v || 0) + 1; return; } }   // แถวตารางทั่วไป (เช่น Asks) sku = รหัสแถว
       L.push({ ...it, v: 1, at: Date.now() });
     });
     this.list = L; this.kick(600);
@@ -2408,13 +2423,18 @@ const ProdQ = {
       for (const x of this.list.filter(x => x.k === 'img')) { await api('upsert', { table: 'Images', rows: [{ sku: x.sku, data: x.data }] }); this.done([x]); }
       for (const x of this.list.filter(x => x.k === 'imgDel')) { await api('remove', { table: 'Images', ids: [x.sku] }); this.done([x]); }
       for (const x of this.list.filter(x => x.k === 'del')) { await api('remove', { table: 'Products', ids: [x.sku] }); this.done([x]); }
+      if (!(this.tblWait > Date.now())) {   // ตารางทั่วไป: ส่งเป็นชุดต่อตาราง · ถ้าเซิร์ฟเวอร์ยังไม่รองรับ (ยังไม่อัปเดต Apps Script) เก็บไว้ในเครื่อง ลองใหม่ทุก 5 นาที
+        const T = {}; this.list.filter(x => x.k === 'tbl').forEach(x => (T[x.table] = T[x.table] || []).push(x));
+        for (const [t, xs] of Object.entries(T)) for (let i = 0; i < xs.length; i += 200) { const part = xs.slice(i, i + 200); try { await api('upsert', { table: t, rows: part.map(x => x.row) }); this.done(part); } catch (e) { if (e.offline) throw e; this.tblWait = Date.now() + 300000; this.tblErr = e.message; break; } }
+      }
       for (const x of this.list.filter(x => x.k === 'sc')) { try { await api('upsert', { table: 'StockCounts', rows: [x.row] }); } catch (e) { if (e.offline) throw e; } this.done([x]); }   // ประวัตินับ/ปรับสต็อกระหว่างวัน (ไม่มีสิทธิ์ = ข้าม)
       this.err = '';
     } catch (e) { this.err = e.message; this.rt = setTimeout(() => this.flush(), e.offline ? 20000 : 30000); if (!e.offline) toast('ส่งข้อมูลสินค้าไม่สำเร็จ จะลองใหม่: ' + e.message, 1); }
     this.busy = false; try { window.Sync && Sync.badge(); } catch (e) { }
-    if (this.n() && !this.rt) this.kick(1500);
+    const pend = this.list.filter(x => !(x.k === 'tbl' && this.tblWait > Date.now())).length;
+    if (pend && !this.rt) this.kick(1500); else if (this.n() && !this.rt) this.rt = setTimeout(() => { this.rt = null; this.flush(); }, 300000);
   },
-  done(items) { const L = this.list.filter(x => !items.some(d => d.k === x.k && d.sku === x.sku && d.at === x.at && (d.v || 1) === (x.v || 1) && (d.name || '') === (x.name || ''))); this.list = L; }
+  done(items) { const L = this.list.filter(x => !items.some(d => d.k === x.k && d.sku === x.sku && d.at === x.at && (d.v || 1) === (x.v || 1) && (d.name || '') === (x.name || '') && (d.table || '') === (x.table || ''))); this.list = L; }
 };
 window.ProdQ = ProdQ;
 addEventListener('online', () => ProdQ.flush()); document.addEventListener('mm:booted', () => setTimeout(() => ProdQ.flush(), 1500)); setInterval(() => { if (ProdQ.n() && !ProdQ.busy && !ProdQ.rt) ProdQ.flush(); }, 30000);
@@ -2919,7 +2939,7 @@ function moreGroups() {
   return [
     it('jobs', IC.alert, own ? 'งานรอดำเนินการ' : 'งานโอน/ชำระบิล', 1, jn ? jn : ''),
     { t: 'ขาย & ลูกค้า', ic: IC.receipt, items: [it('salesreceipts', IC.receipt, 'ใบเสร็จรับเงิน', 1), (seesSales() || own) && ['รายงาน/ยอดขาย', IC.chart, () => go('reports'), '', S.view === 'reports', 'ยอดขายรายเดือน'], it('customers', IC.user, 'ลูกค้า · แต้ม · เงินเชื่อ', can('customers')), it('rank', IC.trophy, 'อันดับลูกค้า (ภาพ)', can('customers') && feat('rank')), it('inst', IC.receipt, 'สัญญาผ่อนสินค้า', (can('customers') || can('credit')) && feat('inst'))] },
-    { t: 'สินค้า & สต็อก', ic: IC.box, items: [it('inventory', IC.count, 'นับสต็อก · สั่งซื้อ', can('stockCount') || can('receiveGoods') || canStrict('viewCost')), it('receipts', IC.cam, 'ใบเสร็จร้านส่ง', can('receiveGoods')), it('labels', IC.tag, 'พิมพ์ฉลาก', 1), it('restock', IC.box, 'วางแผนสั่งของ', own && feat('restock') && window.Restock && Restock.on()), it('categories', IC.grid, 'หมวดหมู่', can('editProducts')), it('dataquality', IC.check, 'ตรวจข้อมูลสินค้า', own && feat('quality'))] },
+    { t: 'สินค้า & สต็อก', ic: IC.box, items: [it('inventory', IC.count, 'นับสต็อก · สั่งซื้อ', can('stockCount') || can('receiveGoods') || canStrict('viewCost')), it('receipts', IC.cam, 'ใบเสร็จร้านส่ง', can('receiveGoods')), it('labels', IC.tag, 'พิมพ์ฉลาก', 1), it('restock', IC.box, 'วางแผนสั่งของ', own && feat('restock') && window.Restock && Restock.on()), it('asks', IC.edit, 'ลูกค้าถามหา', own && feat('askfor') && window.Asks), it('categories', IC.grid, 'หมวดหมู่', can('editProducts')), it('dataquality', IC.check, 'ตรวจข้อมูลสินค้า', own && feat('quality'))] },
     { t: 'พนักงาน & ภาษี', ic: IC.users, items: [it('staff', IC.users, 'พนักงาน · สิทธิ์ · ลงเวลา', 1), it('tax', IC.tax, 'ภาษี', own && feat('tax')), it('ledger', IC.file, 'บัญชีรายรับ-รายจ่าย', own && feat('ledger')), it('vatcheck', IC.tag, 'ตรวจสินค้ายกเว้น VAT', own && feat('tax')), it('licenses', IC.shield, 'ใบอนุญาต', feat('licenses'))] },
     { t: 'อุปกรณ์', ic: IC.print, items: [it('printer', IC.print, 'เครื่องพิมพ์ใบเสร็จ', 1), it('scannerset', IC.scan, 'เครื่องยิงบาร์โค้ด', 1), it('displayset', IC.monitor, 'จอลูกค้า', feat('display')), it('devices', IC.wifi, 'อุปกรณ์ที่ใช้ระบบ', own)] },
     { t: 'ตั้งค่า', ic: IC.gear, items: [it('settings', IC.gear, 'ร้าน · การเชื่อมต่อ', 1), it('features', IC.grid, 'ฟีเจอร์ · เปิด/ปิดโมดูล', own), it('appearance', IC.image, 'ธีมสี · ฟอนต์', 1), it('pins', IC.shield, 'รหัสเจ้าของ · รหัสอนุญาต', own), it('payset', IC.sale, 'ชำระเงิน & แต้ม', own), it('svcset', IC.sale, 'ค่าบริการ · ถ่ายเอกสาร · ผ่อน', own && (feat('moneysvc') || feat('copy') || feat('inst'))), it('io', IC.io, 'นำเข้า · ส่งออก · สำรอง', own)] }
@@ -3635,7 +3655,7 @@ VIEWS.settings = el => {
 /* ---------- BOOT ---------- */
 /* ตรวจว่าไฟล์ระบบโหลดครบ ถ้าไม่ครบ (เช่นเบราว์เซอร์ยังจำไฟล์เก่า) ล้างแคชแล้วโหลดใหม่ 1 ครั้ง ถ้ายังไม่ครบ แจ้งชื่อไฟล์ที่ขาด */
 function missingFiles() {
-  const chk = { 'logic.js': () => typeof Logic !== 'undefined', 'cache.js': () => typeof Cache !== 'undefined', 'offline.js': () => typeof OfflineAuth !== 'undefined', 'scanner.js': () => typeof Scanner !== 'undefined', 'printer.js': () => typeof RP !== 'undefined', 'pos.js': () => typeof POS !== 'undefined', 'display.js': () => !!VIEWS.displayset, 'idle.js': () => typeof idleScene !== 'undefined', 'reports.js': () => !!VIEWS.reports, 'inventory.js': () => !!VIEWS.stockcount, 'people.js': () => !!VIEWS.staff, 'quality.js': () => !!VIEWS.dataquality, 'services.js': () => typeof svcMenu !== 'undefined', 'owner.js': () => !!VIEWS.home, 'books.js': () => !!VIEWS.vatcheck, 'restock.js': () => !!VIEWS.restock };
+  const chk = { 'logic.js': () => typeof Logic !== 'undefined', 'cache.js': () => typeof Cache !== 'undefined', 'offline.js': () => typeof OfflineAuth !== 'undefined', 'scanner.js': () => typeof Scanner !== 'undefined', 'printer.js': () => typeof RP !== 'undefined', 'pos.js': () => typeof POS !== 'undefined', 'display.js': () => !!VIEWS.displayset, 'idle.js': () => typeof idleScene !== 'undefined', 'reports.js': () => !!VIEWS.reports, 'inventory.js': () => !!VIEWS.stockcount, 'people.js': () => !!VIEWS.staff, 'quality.js': () => !!VIEWS.dataquality, 'services.js': () => typeof svcMenu !== 'undefined', 'owner.js': () => !!VIEWS.home, 'books.js': () => !!VIEWS.vatcheck, 'restock.js': () => !!VIEWS.restock, 'asks.js': () => !!VIEWS.asks };
   return Object.keys(chk).filter(f => { try { return !chk[f](); } catch (e) { return true; } });
 }
 async function selfHeal(miss) {
@@ -3722,23 +3742,24 @@ window.addEventListener('hashchange', () => { const v = location.hash.slice(1); 
 loadScript('https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.6/JsBarcode.all.min.js', 'JsBarcode').catch(() => { });
 </script>
 <!-- ไฟล์ js ใส่ ?v=เวอร์ชัน เพื่อให้เบราว์เซอร์โหลดของใหม่ทันทีที่อัปเดต (ต้องตรงกับ APP_VER) -->
-<script src="qr.js?v=2.7.10"></script>
-<script src="logic.js?v=2.7.10"></script>
-<script src="cache.js?v=2.7.10"></script>
-<script src="offline.js?v=2.7.10"></script>
-<script src="scanner.js?v=2.7.10"></script>
-<script src="printer.js?v=2.7.10"></script>
-<script src="pos.js?v=2.7.10"></script>
-<script src="idle.js?v=2.7.10"></script>
-<script src="display.js?v=2.7.10"></script>
-<script src="reports.js?v=2.7.10"></script>
-<script src="inventory.js?v=2.7.10"></script>
-<script src="people.js?v=2.7.10"></script>
-<script src="quality.js?v=2.7.10"></script>
-<script src="services.js?v=2.7.10"></script>
-<script src="owner.js?v=2.7.10"></script>
-<script src="books.js?v=2.7.10"></script>
-<script src="restock.js?v=2.7.10"></script>
+<script src="qr.js?v=2.7.11"></script>
+<script src="logic.js?v=2.7.11"></script>
+<script src="cache.js?v=2.7.11"></script>
+<script src="offline.js?v=2.7.11"></script>
+<script src="scanner.js?v=2.7.11"></script>
+<script src="printer.js?v=2.7.11"></script>
+<script src="pos.js?v=2.7.11"></script>
+<script src="idle.js?v=2.7.11"></script>
+<script src="display.js?v=2.7.11"></script>
+<script src="reports.js?v=2.7.11"></script>
+<script src="inventory.js?v=2.7.11"></script>
+<script src="people.js?v=2.7.11"></script>
+<script src="quality.js?v=2.7.11"></script>
+<script src="services.js?v=2.7.11"></script>
+<script src="owner.js?v=2.7.11"></script>
+<script src="books.js?v=2.7.11"></script>
+<script src="restock.js?v=2.7.11"></script>
+<script src="asks.js?v=2.7.11"></script>
 <script>
 boot();
 if ('serviceWorker' in navigator && location.protocol === 'https:') {

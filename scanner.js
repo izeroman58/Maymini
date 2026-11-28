@@ -13,7 +13,7 @@
 const SCFG_DEF = { maxGap: 50, minLen: 4, autoEnter: true, stripAim: true, sound: true, prefix: '', suffix: '', serial: false, baud: 9600 };
 const Scanner = {
   // v2.7.0: เก็บค่าตั้งไว้ในหน่วยความจำ (เดิมอ่าน localStorage + JSON.parse ทุกตัวอักษร ~17 ครั้ง/การยิง)
-  _cfg: null, _seenEnter: null, lastAt: 0, drops: 0,
+  _cfg: null, _seenEnter: null, lastAt: 0, drops: 0, lang: null,
   get cfg() { return this._cfg || (this._cfg = { ...SCFG_DEF, ...LS.get('scannerCfg', {}) }); },
   setCfg(o) { LS.set('scannerCfg', { ...this.cfg, ...o }); this._cfg = null; },
   seenEnter() { if (this._seenEnter == null) this._seenEnter = !!LS.get('scanSeenEnter', false); return this._seenEnter; },
@@ -48,6 +48,8 @@ const Scanner = {
     }
     const ch = this.charOf(e);
     if (ch == null) return;            // Shift, CapsLock ฯลฯ — ไม่ตัดการยิง
+    // v2.7.11: จำภาษาแป้นจริง/เครื่องยิงจากตัวอักษรที่ส่งมา (ไทย = ตัวอักษรไทย · อังกฤษ = a–z / ตัวเลขแถวบน) → ป้ายบนหน้าขาย
+    if (e.key && e.key.length === 1 && !/^Numpad/.test(e.code || '')) { const L = /[฀-๿]/.test(e.key) ? 'th' : /[A-Za-z0-9]/.test(e.key) ? 'en' : ''; if (L && L !== this.lang) { this.lang = L; try { LS.set('kbLang', L); document.dispatchEvent(new Event('mm:kblang')); } catch (x) { } } }
     const b = this.b;
     // เครื่องยิง Bluetooth ส่งเป็นชุด ๆ อาจเว้นช่วงได้ → เมื่อยืนยันแล้วว่าเป็นเครื่องยิง (ตัวอักษรมาเร็ว ≥ 3 ตัว) ยอมให้เว้นได้ถึง 250ms
     const fastSoFar = b && b.gaps.length >= 2 && b.gaps.filter(g => g <= cfg.maxGap).length >= b.gaps.length - 1;

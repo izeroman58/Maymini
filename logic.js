@@ -25,6 +25,8 @@ var Logic = (function () {
     Users: { key: 'id', read: 'owner', write: 'none', cols: ['id', 'name', 'username', 'pinHash', 'role', 'active', 'createdAt', 'pinEnc'] },
     Installments: { key: 'id', read: 'customers', write: 'none', dateCol: 'date', cols: ['id', 'date', 'customerId', 'customerName', 'phone', 'product', 'price', 'down', 'financed', 'rate', 'rateMode', 'interest', 'total', 'count', 'period', 'per', 'firstDue', 'paid', 'paidCount', 'status', 'orderId', 'lastPayAt', 'closedAt', 'note', 'createdBy'] },
     Jobs: { key: 'id', read: 'owner', write: 'owner', dateCol: 'date', cols: ['id', 'date', 'orderId', 'type', 'status', 'title', 'amount', 'fee', 'bank', 'bankName', 'acc', 'accName', 'carrier', 'carrierName', 'phone', 'billType', 'ref', 'contact', 'fileUrl', 'customerName', 'cashier', 'cashierName', 'deviceName', 'note', 'doneAt', 'doneBy', 'doneRef'] },
+    // ของที่ลูกค้าถามหา (จดจากหน้าขาย) — พนักงานขายจดได้ · ลบได้เฉพาะเจ้าของ
+    Asks: { key: 'id', read: 'all', write: 'sell', dateCol: 'date', cols: ['id', 'date', 'at', 'name', 'sku', 'qty', 'note', 'by', 'status', 'doneAt', 'updatedAt'] },
     Settings: { key: 'key', read: 'all', write: 'owner', cols: ['key', 'value'] },
     Log: { key: 'time', read: 'owner', write: 'none', cols: ['time', 'user', 'action', 'detail'] }
   };
@@ -652,6 +654,26 @@ var Logic = (function () {
     s.hours = String(r2((new Date(s.outAt.replace(' ', 'T')) - new Date(s.inAt.replace(' ', 'T'))) / 36e5));
     db.upsert('Shifts', [{ id: s.id, outAt: s.outAt, hours: s.hours }]); return { shift: s };
   }
+  // v2.7.11: เจ้าของร้านแก้/เพิ่ม/ลบเวลาทำงานให้พนักงาน (เช่น ลืมลงเวลาออก)
+  function editShift(db, u, p) {
+    if (u.role !== 'owner') err('เฉพาะเจ้าของร้านแก้เวลาทำงานได้');
+    p = p || {};
+    if (p.remove) { if (!p.id) err('ไม่พบรายการ'); db.remove('Shifts', [p.id]); db.log(u, 'editShift', 'ลบ ' + p.id); return { removed: p.id }; }
+    var inAt = String(p.inAt || '').slice(0, 19), outAt = String(p.outAt || '').slice(0, 19);
+    if (!/^\d{4}-\d\d-\d\dT\d\d:\d\d/.test(inAt)) err('เวลาเข้างานไม่ถูกต้อง');
+    if (outAt && !/^\d{4}-\d\d-\d\dT\d\d:\d\d/.test(outAt)) err('เวลาออกงานไม่ถูกต้อง');
+    if (outAt && outAt < inAt) err('เวลาออกงานต้องหลังเวลาเข้างาน');
+    var cur = p.id ? db.read('Shifts', {}).filter(function (x) { return x.id === p.id; })[0] : null;
+    if (p.id && !cur) err('ไม่พบรายการลงเวลา');
+    var row = cur ? { id: cur.id, username: cur.username, name: cur.name, deviceId: cur.deviceId } : { id: uid('S'), username: String(p.username || ''), name: String(p.name || ''), deviceId: 'แก้โดยเจ้าของ' };
+    if (!row.username) err('เลือกพนักงาน');
+    if (!cur && openShift(db, { username: row.username }) && !outAt) err(row.name + ' มีรอบที่ยังไม่ลงเวลาออก — แก้รอบเดิมแทน');
+    row.inAt = inAt; row.outAt = outAt;
+    row.hours = outAt ? String(r2((new Date(outAt) - new Date(inAt)) / 36e5)) : '';
+    if (cur) db.upsert('Shifts', [row]); else db.append('Shifts', [row]);
+    db.log(u, 'editShift', row.name + ' ' + inAt + ' → ' + (outAt || '-'));
+    return { shift: row };
+  }
   function shifts(db, u, from, to) {
     var rows = db.read('Shifts', { from: from, to: to + 'T99' });
     if (u.role !== 'owner') rows = rows.filter(function (s) { return s.username === u.username; });
@@ -729,6 +751,7 @@ var Logic = (function () {
       case 'dailySummary': return { days: dailySummary(db, u, p.from, p.to) };
       case 'myShift': return { shift: openShift(db, u) };
       case 'shifts': return { rows: shifts(db, u, p.from, p.to) };
+      case 'editShift': return editShift(db, u, p);
       case 'finishCount': return finishCount(db, u, p);
       case 'receivePO': return receivePO(db, u, p.id);
       case 'imagesSince': return { rows: db.read('Images', {}).filter(function (r) { return String(r.updatedAt) > String(p.since || ''); }), now: db.now() };
