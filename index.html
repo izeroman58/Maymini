@@ -435,6 +435,7 @@ html.dark .cit .cdebt b,html.dark .cdred,html.dark .csum .cs-debt .v{color:#FF5C
 .login .card{box-shadow:0 14px 44px rgba(90,0,12,.38),0 2px 6px rgba(90,0,12,.2);border:0}
 .login .pinpad button,html.dark .login .pinpad button{background:#F7F3F3!important;box-shadow:0 1px 0 rgba(0,0,0,.06)}
 .login .pinpad button:active{background:#FFD9DE!important}
+.login .card,.login .pinpad button{color:#1D1B1C}   /* v2.7.13: โหมดสว่าง ตัวเลขบนแป้น PIN เคยเป็นสีขาว (สืบทอดจากพื้นแดง) มองไม่เห็น */
 .login .dots i{background:#E7DFE0!important}.login .dots i.on{background:#E8001C!important}
 .login .iconbtn,.login .iconbtn svg{color:#fff;stroke:#fff}
 
@@ -479,7 +480,7 @@ html.dark .cit .cdebt b,html.dark .cdred,html.dark .csum .cs-debt .v{color:#FF5C
    May MiniMart — แอปจัดการร้าน (ไฟล์เดียว)
    ========================================================= */
 'use strict';
-const APP_VER = '2.7.12';
+const APP_VER = '2.7.13';
 /* โลโก้ร้าน: ตั้งได้ที่ ตั้งค่า › โลโก้ร้าน (เก็บในฐานข้อมูล) · ไม่ตั้ง = ใช้ไฟล์ logo.png / logo-white.png */
 const Brand = {
   color() { return (window.S && S.settings && S.settings.brandLogo) || 'logo.png'; },      // พื้นสว่าง
@@ -1495,10 +1496,10 @@ const LBL_W = [['300', 'บาง'], ['400', 'ปกติ'], ['500', 'กลา
 const HEAD_DOTS = 384; // หัวพิมพ์ NIIMBOT B1/B21 กว้าง 48 มม. (384 จุด)
 // เลย์เอาต์ฉลากราคา (ปรับได้): ค่าเป็น % ของความสูงช่อง · w = % ของความกว้าง
 // ตำแหน่ง/ขนาดเป็น % ของช่องฉลาก (ลากย้าย/ย่อขยายบนตัวอย่างได้) · name/shop: x,y มุมซ้ายบน · price: r = ขอบขวา · code: กล่องบาร์โค้ด
-const LBL_LAYOUT_DEF = { v: 2, shop: false, sh: { x: 4, y: 3, s: 9 }, name: { x: 4, y: 4, w: 92, s: 15, lines: 2 }, price: { r: 96, y: 30, s: 36 }, code: { x: 4, y: 64, w: 92, h: 24, txt: 1 }, ox: 0, oy: 0 };
+const LBL_LAYOUT_DEF = { v: 2, shop: false, sh: { x: 4, y: 3, s: 9 }, name: { x: 4, y: 4, w: 92, s: 15, lines: 2 }, price: { r: 96, y: 30, s: 36 }, code: { x: 4, y: 64, w: 92, h: 24, txt: 1 }, sz: { on: 0, x: 4, y: 50, s: 10 }, ox: 0, oy: 0 };
 // 2 ชุดใน 1 ดวง: ช่องเตี้ยกว้าง (ครึ่งบน/ครึ่งล่าง) → ชื่อซ้ายบน ราคาขวา บาร์โค้ดล่าง
-const LBL_LAYOUT_DEF2 = { v: 2, shop: false, sh: { x: 3, y: 2, s: 12 }, name: { x: 3, y: 5, w: 60, s: 22, lines: 2 }, price: { r: 97, y: 4, s: 46 }, code: { x: 3, y: 56, w: 94, h: 30, txt: 1 }, ox: 0, oy: 0 };
-const lblLayout = (L0, DEF) => { const D = JSON.parse(JSON.stringify(DEF || LBL_LAYOUT_DEF)); if (L0) { D.shop = !!L0.shop; D.ox = num(L0.ox); D.oy = num(L0.oy); } if (!L0 || L0.v !== 2) return D; ['sh', 'name', 'price', 'code'].forEach(k => D[k] = { ...D[k], ...(L0[k] || {}) }); return D; };
+const LBL_LAYOUT_DEF2 = { v: 2, shop: false, sh: { x: 3, y: 2, s: 12 }, name: { x: 3, y: 5, w: 60, s: 22, lines: 2 }, price: { r: 97, y: 4, s: 46 }, code: { x: 3, y: 56, w: 94, h: 30, txt: 1 }, sz: { on: 0, x: 3, y: 40, s: 13 }, ox: 0, oy: 0 };
+const lblLayout = (L0, DEF) => { const D = JSON.parse(JSON.stringify(DEF || LBL_LAYOUT_DEF)); if (L0) { D.shop = !!L0.shop; D.ox = num(L0.ox); D.oy = num(L0.oy); } if (!L0 || L0.v !== 2) return D; ['sh', 'name', 'price', 'code', 'sz'].forEach(k => D[k] = { ...(D[k] || LBL_LAYOUT_DEF[k]), ...(L0[k] || {}) }); return D; };
 // v2.7.9: ผังเริ่มต้นตามสัดส่วนกระดาษ (สูง÷กว้าง) — กระดาษใหม่ที่ยังไม่เคยจัดวาง จัดให้พอดีเอง
 function defLayoutFor(w, h) {
   const r = h / Math.max(1, Math.min(w, 48)), D = JSON.parse(JSON.stringify(LBL_LAYOUT_DEF));
@@ -1506,6 +1507,24 @@ function defLayoutFor(w, h) {
   else if (r <= .85) { /* 40×30 แบบเดิม */ }
   else if (r <= 1.2) Object.assign(D, { sh: { x: 4, y: 3, s: 7 }, name: { x: 4, y: 4, w: 92, s: 11, lines: 2 }, price: { r: 96, y: 27, s: 30 }, code: { x: 5, y: 63, w: 90, h: 27, txt: 1 } });   // จัตุรัส 40×40 · 50×50
   else Object.assign(D, { sh: { x: 4, y: 2, s: 5.5 }, name: { x: 4, y: 3, w: 92, s: 8.5, lines: 3 }, price: { r: 96, y: 30, s: 24 }, code: { x: 5, y: 68, w: 90, h: 22, txt: 1 } });   // สูง 50×70 · 50×80
+  return D;
+}
+// v2.7.13: ปริมาณ/ขนาดจากชื่อสินค้า เช่น "ซันซิล ม่วง 60ml" → 60ML. · "น้ำปลา 700 มล." → 700ML. · "ข้าว 5กก" → 5KG. · "Baby Love XL 13ชิ้น" → 13 ชิ้น
+function prodSize(name) {
+  const s = String(name || ''), U = { ml: 'ML.', 'มล': 'ML.', 'มล.': 'ML.', 'มิลลิลิตร': 'ML.', cc: 'CC.', 'ซีซี': 'CC.', l: 'L.', 'ลิตร': 'L.', 'ล.': 'L.', g: 'G.', gm: 'G.', 'กรัม': 'G.', 'ก.': 'G.', 'กร.': 'G.', kg: 'KG.', 'กก': 'KG.', 'กก.': 'KG.', 'กิโลกรัม': 'KG.', 'กิโล': 'KG.' };
+  const unit = 'ml\\.?|มล\\.?|มิลลิลิตร|cc\\.?|ซีซี|ลิตร|ล\\.|l(?![a-zก-๙])|kg\\.?|กก\\.?|กิโลกรัม|กิโล|gm\\.?|g(?![a-zก-๙])\\.?|กรัม|กร\\.|ก\\.';
+  const m = s.match(new RegExp('(\\d+(?:[.,]\\d+)?)\\s*(' + unit + ')(?:\\s*[x×*]\\s*(\\d+))?', 'i'));
+  if (m) { const u = U[m[2].toLowerCase()] || U[m[2].toLowerCase().replace(/\.$/, '')] || m[2].toUpperCase(); return { t: m[1].replace(',', '.') + u + (m[3] ? ' x' + m[3] : ''), raw: m[0] }; }
+  const q = s.match(/(\d+)\s*(ชิ้น|ซอง|เม็ด|แผ่น|ม้วน|ขวด|กระป๋อง|ห่อ|ถุง|แพ็ค|ก้อน|อัน|ด้าม|pcs)/i);
+  return q ? { t: q[1] + ' ' + q[2], raw: q[0] } : { t: '', raw: '' };
+}
+// ผัง "แบบป้ายห้าง": ชื่อบน · ราคาตัวใหญ่ขวา (.00 ตัวเล็ก + บาท) · ปริมาณซ้ายล่าง · บาร์โค้ดล่างสุด
+function shelfPreset(w, h) {
+  const r = h / Math.max(1, Math.min(w, 48)), D = JSON.parse(JSON.stringify(LBL_LAYOUT_DEF));
+  if (r <= .55) Object.assign(D, { sh: { x: 3, y: 2, s: 12 }, name: { x: 3, y: 3, w: 94, s: 20, lines: 1 }, price: { r: 97, y: 16, s: 50, st: 'dec' }, sz: { on: 1, x: 3, y: 48, s: 15 }, code: { x: 3, y: 71, w: 94, h: 26, txt: 0 } });
+  else if (r <= .85) Object.assign(D, { name: { x: 4, y: 3, w: 92, s: 14, lines: 1 }, price: { r: 96, y: 17, s: 42, st: 'dec' }, sz: { on: 1, x: 4, y: 50, s: 11 }, code: { x: 4, y: 70, w: 92, h: 25, txt: 0 } });
+  else if (r <= 1.2) Object.assign(D, { sh: { x: 4, y: 3, s: 7 }, name: { x: 4, y: 3, w: 92, s: 11, lines: 2 }, price: { r: 96, y: 24, s: 32, st: 'dec' }, sz: { on: 1, x: 4, y: 54, s: 8.5 }, code: { x: 5, y: 68, w: 90, h: 26, txt: 0 } });
+  else Object.assign(D, { sh: { x: 4, y: 2, s: 5.5 }, name: { x: 4, y: 3, w: 92, s: 8.5, lines: 3 }, price: { r: 96, y: 28, s: 25, st: 'dec' }, sz: { on: 1, x: 4, y: 56, s: 6.5 }, code: { x: 5, y: 71, w: 90, h: 22, txt: 0 } });
   return D;
 }
 const TEMPLATES = [
@@ -1532,19 +1551,35 @@ function labelSize(o) {
   return { w, h };
 }
 // ฉลากราคาตามเลย์เอาต์ที่ปรับได้ (ใช้กับแบบ 1 ชุด และ 2 ชุดใน 1 ดวง)
-function drawPriceCell(c, x0, y0, CW, CH, p, price, code, L, F, boxes) {
+function drawPriceCell(c, x0, y0, CW, CH, p, price, code, L, F, boxes, ex = {}) {
   const X = v => x0 + Math.round(CW * v / 100), Y = v => y0 + Math.round(CH * v / 100), P = v => Math.max(8, Math.round(CH * v / 100));
   const box = (k, x, y, w, h) => boxes && boxes.push({ k, x, y, w, h, cell: { x0, y0, CW, CH } });
   c.save(); c.beginPath(); c.rect(x0, y0, CW, CH); c.clip(); c.fillStyle = '#000'; c.textAlign = 'left'; c.textBaseline = 'top';
   if (L.shop) { const ss = P(L.sh.s), t = S.settings.shopName || 'ร้านเมย์ มินิมาร์ท'; c.font = F(600, ss); c.fillText(t, X(L.sh.x), Y(L.sh.y)); box('sh', X(L.sh.x), Y(L.sh.y), c.measureText(t).width, ss * 1.15); }
   const ns = P(L.name.s), nw = Math.round(CW * L.name.w / 100); c.font = F(600, ns);
-  const lines = wrapText(c, p.name || '', nw, Math.max(1, L.name.lines || 1)); lines.forEach((l, i) => c.fillText(l, X(L.name.x), Y(L.name.y) + i * ns * 1.08));
+  const szOn = L.sz && L.sz.on, szT = szOn ? (ex.size != null && ex.size !== '' ? String(ex.size) : prodSize(p.name).t) : '';
+  let nmT = p.name || ''; if (szOn && L.sz.cut) { const ps0 = prodSize(nmT); if (ps0.raw && (ex.size == null || ex.size === '' || ex.size === ps0.t)) nmT = nmT.replace(ps0.raw, '').replace(/\s{2,}/g, ' ').trim(); }
+  const lines = wrapText(c, nmT, nw, Math.max(1, L.name.lines || 1)); lines.forEach((l, i) => c.fillText(l, X(L.name.x), Y(L.name.y) + i * ns * 1.08));
   box('name', X(L.name.x), Y(L.name.y), nw, ns * 1.08 * Math.max(1, L.name.lines || 1));
-  const ps = P(L.price.s), pTxt = money(price, price % 1 ? 2 : 0), cs = Math.max(10, Math.round(ps * .3));
-  c.font = F(800, ps); const pw = c.measureText(pTxt).width; c.font = F(600, cs); const cw = c.measureText('฿').width + 4;
-  const right = X(L.price.r), top = Y(L.price.y), base = top + ps * .9;
-  c.textBaseline = 'alphabetic'; c.fillText('฿', right - pw - cw, base); c.font = F(800, ps); c.fillText(pTxt, right - pw, base);
-  box('price', right - pw - cw, top + ps * .12, pw + cw, ps * .82);
+  // v2.7.13: ปริมาณ (ซ้ายล่าง) — ลากย้าย/ย่อขยายได้เหมือนชื่อร้าน
+  if (szOn) { const zs = P(L.sz.s); c.font = F(600, zs); const t = szT || (ex.pv ? '(ปริมาณ)' : ''); if (t) { if (!szT) c.fillStyle = '#aaa'; c.fillText(t, X(L.sz.x), Y(L.sz.y)); c.fillStyle = '#000'; box('sz', X(L.sz.x), Y(L.sz.y), Math.max(c.measureText(t).width, zs * 2), zs * 1.15); } }
+  const ps = P(L.price.s), right = X(L.price.r), top = Y(L.price.y), base = top + ps * .9;
+  if (L.price.st === 'dec') {   // แบบป้ายห้าง: 33 ตัวใหญ่ · .00 ตัวเล็กด้านบน · บาท ใต้ทศนิยม
+    const ip = Math.floor(price + 1e-9), dp = Math.round((price - ip) * 100), iT = ip.toLocaleString('en-US'), uT = p.byWeight === 'Y' ? 'บาท/กก.' : 'บาท';
+    const dT = L.price.nd && !dp ? '' : '.' + String(dp).padStart(2, '0');   // ปิด .00 ได้ (ราคามีสตางค์ยังแสดงเสมอ กันราคาผิด)
+    const ds = Math.max(9, Math.round(ps * .38)), us = Math.max(8, Math.round(ps * .27));
+    c.font = F(800, ps); const iw = c.measureText(iT).width; c.font = F(800, ds); const dw = dT ? c.measureText(dT).width : 0; c.font = F(600, us); const uw = c.measureText(uT).width;
+    const rw = Math.max(dw, uw), gap = Math.round(ps * .03);
+    c.textBaseline = 'alphabetic'; c.font = F(800, ps); c.fillText(iT, right - rw - gap - iw, base);
+    if (dT) { c.font = F(800, ds); c.fillText(dT, right - dw, base - us * 1.02); }   // .00 ชิดเหนือคำว่า บาท
+    c.font = F(600, us); c.fillText(uT, right - uw, base);
+    box('price', right - rw - gap - iw, top + ps * .12, iw + gap + rw, ps * .82);
+  } else {
+    const pTxt = money(price, price % 1 ? 2 : 0), cs = Math.max(10, Math.round(ps * .3));
+    c.font = F(800, ps); const pw = c.measureText(pTxt).width; c.font = F(600, cs); const cw = c.measureText('฿').width + 4;
+    c.textBaseline = 'alphabetic'; c.fillText('฿', right - pw - cw, base); c.font = F(800, ps); c.fillText(pTxt, right - pw, base);
+    box('price', right - pw - cw, top + ps * .12, pw + cw, ps * .82);
+  }
   if (code) { const bw = Math.max(40, Math.round(CW * L.code.w / 100)), bh = Math.max(16, P(L.code.h)); drawBarcode(c, code, X(L.code.x), Y(L.code.y), bw, bh, !!L.code.txt, Math.max(12, Math.round(bh * .24))); box('code', X(L.code.x), Y(L.code.y), bw, bh); }
   c.restore();
 }
@@ -1566,11 +1601,12 @@ function renderLabel(cv, o) {
   let y = pad;
   if (o.tpl === 'price' || o.tpl === 'price2') {
     const L = lblLayout(L0, o.tpl === 'price2' ? LBL_LAYOUT_DEF2 : LBL_LAYOUT_DEF), boxes = [];
-    if (o.tpl === 'price') { drawPriceCell(c, 0, 0, W, H, p, price, code, L, F, boxes); return { code, W, H, boxes, ox, oy }; }
+    const ex = { size: o.size, pv: o.preview };
+    if (o.tpl === 'price') { drawPriceCell(c, 0, 0, W, H, p, price, code, L, F, boxes, ex); return { code, W, H, boxes, ox, oy }; }
     // 2 ชุดใน 1 ดวง: แบ่งครึ่งบน/ครึ่งล่าง + เส้นประสำหรับตัด
     const vert = true;
     const cw = vert ? W : Math.floor(W / 2), ch = vert ? Math.floor(H / 2) : H;
-    drawPriceCell(c, 0, 0, cw, ch, p, price, code, L, F, boxes); drawPriceCell(c, vert ? 0 : cw, vert ? ch : 0, cw, ch, p, price, code, L, F, boxes);
+    drawPriceCell(c, 0, 0, cw, ch, p, price, code, L, F, boxes, ex); drawPriceCell(c, vert ? 0 : cw, vert ? ch : 0, cw, ch, p, price, code, L, F, boxes, ex);
     c.save(); c.setLineDash([6, 5]); c.lineWidth = 2; c.strokeStyle = '#000'; c.beginPath(); if (vert) { c.moveTo(0, ch); c.lineTo(W, ch); } else { c.moveTo(cw, 0); c.lineTo(cw, H); } c.stroke(); c.restore();
     return { code, W, H, split: vert ? 'h' : 'v', boxes, ox, oy };
   }
@@ -2751,6 +2787,9 @@ VIEWS.labels = (el, items) => {
        <div class="row small" style="gap:6px 16px;flex-wrap:wrap"><label class="row"><input type="checkbox" id="lshop" ${LY.shop ? 'checked' : ''}> แสดงชื่อร้าน</label><label class="row"><input type="checkbox" id="c_t" ${LY.code.txt ? 'checked' : ''}> ตัวเลขใต้บาร์โค้ด</label>
          <label class="row">ชื่อสินค้า <select class="in" id="n_l" style="min-height:34px;width:auto;padding:2px 8px"><option value="1">1 บรรทัด</option><option value="2">2 บรรทัด</option><option value="3">3 บรรทัด</option></select></label>
          <button class="btn ghost sm" id="lrs">ค่าเริ่มต้น</button></div>
+       <div class="row small" style="gap:6px 16px;flex-wrap:wrap;margin-top:8px"><label class="row"><input type="checkbox" id="l_sz" ${LY.sz && LY.sz.on ? 'checked' : ''}> แสดงปริมาณ (ML/กรัม) ซ้ายล่าง</label><label class="row" id="l_cutw"><input type="checkbox" id="l_cut" ${LY.sz && LY.sz.cut ? 'checked' : ''}> ตัดปริมาณออกจากชื่อ</label>
+         <label class="row">ราคา <select class="in" id="l_pst" style="min-height:34px;width:auto;padding:2px 8px"><option value="">฿20</option><option value="dec">20.00 บาท (ทศนิยมตัวเล็ก)</option></select></label><label class="row" id="l_ndw"><input type="checkbox" id="l_dec" ${LY.price && LY.price.nd ? '' : 'checked'}> แสดง .00</label>
+         <button class="btn sm" id="lshelf" style="background:#F6D10A;color:#222">🟨 จัดแบบป้ายห้าง</button></div>
      </div>
      <div id="lfont" style="text-align:left;margin-top:10px">
        <div class="grid3"><label class="f"><span>ฟอนต์</span><select class="in" id="lf">${LBL_FONTS.map(([v, t]) => `<option value="${v}">${t}</option>`).join('')}</select></label>
@@ -2772,27 +2811,29 @@ VIEWS.labels = (el, items) => {
       if (nk !== curKey) {   // เปลี่ยนขนาดกระดาษ → เก็บผังของขนาดเดิม แล้วโหลดผังของขนาดใหม่ (ไม่เคยตั้ง = จัดให้พอดีเอง)
         cfg.byPaper[curKey] = { layout: cfg.layout, layout2: cfg.layout2 }; const had = !!cfg.byPaper[nk], L2 = layFor(nk, np, ncw, nch); cfg.layout = L2.layout; cfg.layout2 = L2.layout2; curKey = nk;
         LY = $('#tpl', el).value === 'price2' ? cfg.layout2 : cfg.layout; try { PV.sel = null; } catch (e) { }
-        $('#lshop', el).checked = !!LY.shop; $('#c_t', el).checked = !!LY.code.txt; $('#n_l', el).value = LY.name.lines;
+        $('#lshop', el).checked = !!LY.shop; $('#c_t', el).checked = !!LY.code.txt; $('#n_l', el).value = LY.name.lines; $('#l_sz', el).checked = !!LY.sz.on; $('#l_cut', el).checked = !!LY.sz.cut; $('#l_pst', el).value = LY.price.st || ''; $('#l_dec', el).checked = !LY.price.nd;
         toast(had ? 'ใช้ผังที่จำไว้ของกระดาษขนาดนี้' : 'กระดาษขนาดใหม่ — จัดวางให้พอดีอัตโนมัติ (ปรับต่อได้ ระบบจะจำ)'); } }
     ['paper', 'tpl', 'model'].forEach(k => cfg[k] = $('#' + k, el).value); cfg.font = $('#lf', el).value; cfg.nameW = $('#lnw', el).value; cfg.priceW = $('#lpw', el).value; cfg.density = +$('#density', el).value; cfg.labelType = +$('#labelType', el).value; cfg.rotate = $('#rotate', el).checked;
     cfg.cw = +$('#cw', el).value || 50; cfg.ch = +$('#ch', el).value || 50; LY = cfg.tpl === 'price2' ? cfg.layout2 : cfg.layout;
-    BOTH().forEach(L => { L.shop = $('#lshop', el).checked; L.name.lines = +$('#n_l', el).value; L.code.txt = $('#c_t', el).checked ? 1 : 0; L.ox = LY.ox; L.oy = LY.oy; });
+    BOTH().forEach(L => { L.shop = $('#lshop', el).checked; L.name.lines = +$('#n_l', el).value; L.code.txt = $('#c_t', el).checked ? 1 : 0; L.ox = LY.ox; L.oy = LY.oy; L.sz = L.sz || { ...LBL_LAYOUT_DEF.sz }; L.sz.on = $('#l_sz', el).checked ? 1 : 0; L.sz.cut = $('#l_cut', el).checked ? 1 : 0; L.price.st = $('#l_pst', el).value; L.price.nd = $('#l_dec', el).checked ? 0 : 1; });
+    $('#l_cutw', el).style.display = LY.sz.on ? '' : 'none'; $('#l_ndw', el).style.display = LY.price.st === 'dec' ? '' : 'none';
     $('#v_ox', el).textContent = (LY.ox > 0 ? '+' : '') + LY.ox; $('#v_oy', el).textContent = (LY.oy > 0 ? '+' : '') + LY.oy; cfg.byPaper[curKey] = { layout: cfg.layout, layout2: cfg.layout2 }; LS.set('labelCfg', cfg); LS.set('printerModel', cfg.model); };
-  const opts = it => ({ ...(it.p && it.p.sku && IDX.bySku[it.p.sku] ? (it.p = IDX.bySku[it.p.sku], {}) : {}), font: cfg.font, nameW: cfg.nameW, priceW: cfg.priceW, paper: cfg.paper, cw: cfg.cw, ch: cfg.ch, layout: LY, rotate: cfg.rotate, tpl: cfg.tpl, product: it.p, price: it.price, packDate: $('#packDate', el).value, shelfDays: $('#shelfDays', el).value, weight: $('#weight', el).value || it.weight, embedPrice: $('#embedPrice', el).checked });
+  const opts = it => ({ ...(it.p && it.p.sku && IDX.bySku[it.p.sku] ? (it.p = IDX.bySku[it.p.sku], {}) : {}), font: cfg.font, nameW: cfg.nameW, priceW: cfg.priceW, paper: cfg.paper, cw: cfg.cw, ch: cfg.ch, layout: LY, rotate: cfg.rotate, tpl: cfg.tpl, product: it.p, price: it.price, size: (LS.get('lblSize', {})[it.p && it.p.sku] || ''), packDate: $('#packDate', el).value, shelfDays: $('#shelfDays', el).value, weight: $('#weight', el).value || it.weight, embedPrice: $('#embedPrice', el).checked });
   const preview = () => {
     save(); $('#freshOpt', el).style.display = cfg.tpl === 'fresh' ? '' : 'none'; $('#embedRow', el).style.display = cfg.tpl === 'fresh' || cfg.tpl === 'price' || cfg.tpl === 'price2' ? '' : 'none';
     $('#cust', el).style.display = cfg.paper === 'custom' ? '' : 'none'; const editable = cfg.tpl === 'price' || cfg.tpl === 'price2'; $('#lay', el).style.display = $('#lay2', el).style.display = editable ? '' : 'none';
     const sz = labelSize({ paper: cfg.paper, cw: cfg.cw, ch: cfg.ch });
     $('#lw', el).innerHTML = (cfg.labelType === 3 ? '<span style="color:var(--red)">⚠ เลือก "ต่อเนื่อง" อยู่ — ถ้าสติ๊กเกอร์เป็นดวงมีช่องว่างระหว่างดวง ให้เลือก "มีช่องว่าง" ไม่งั้นตำแหน่งพิมพ์จะเลื่อน</span><br>' : '') + `ฉลาก ${sz.w}×${sz.h} มม.${sz.w > 48 && !cfg.rotate ? ' · พิมพ์ได้กว้างสุด 48 มม. (ขอบซ้าย-ขวาเว้น ' + ((sz.w - 48) / 2) + ' มม.)' : ''} — วัดขนาดสติ๊กเกอร์จริงด้วยไม้บรรทัดแล้วเลือกให้ตรง`;
     const it = LQ[0] || { p: { name: 'ตัวอย่างสินค้า ผักกาดขาว', price: '25', sku: '10001', barcode: internalBarcode('10001') } };
-    const r = PV.r = renderLabel($('#pv', el), opts(it)); $('#pv', el).style.width = Math.min(r.W, Math.max(260, Math.min(460, el.clientWidth - 60))) + 'px';
+    const r = PV.r = renderLabel($('#pv', el), { ...opts(it), preview: true }); $('#pv', el).style.width = Math.min(r.W, Math.max(260, Math.min(460, el.clientWidth - 60))) + 'px';
     $('#pvt', el).textContent = `ตัวอย่าง ${sz.w}×${sz.h} มม. (สัดส่วนจริง)`; selBox();
     $('#lsz', el).style.display = editable ? '' : 'none'; $('#lns', el).value = LY.name.s; $('#lps', el).value = LY.price.s; $('#v_ns', el).textContent = LY.name.s; $('#v_ps', el).textContent = LY.price.s;
   };
   const drawQ = () => {
     $('#queue', el).innerHTML = LQ.length ? LQ.map((it, i) => `<div class="row" style="padding:6px 0;border-bottom:1px solid var(--line)"><div class="grow"><div style="font-weight:600;line-height:1.3">${esc(it.p.name)}</div><div class="tiny muted">${esc(it.p.barcode || 'ยังไม่มีบาร์โค้ด')} · ${baht(it.p.price)}</div></div>
-      ${!it.p.barcode ? `<button class="btn soft sm" data-gen="${i}">สร้างบาร์โค้ด</button>` : ''}<input class="in" style="width:60px;min-height:36px;text-align:center" type="number" min="1" value="${it.copies}" data-cp="${i}"><button class="iconbtn" data-rm="${i}">${I(IC.x, 18)}</button></div>`).join('') : '<div class="empty small">ยังไม่มีรายการ — เลือกสินค้าหรือสแกนเพื่อเพิ่ม<br>เหมาะกับของสดที่ไม่มีบาร์โค้ด</div>';
+      ${!it.p.barcode ? `<button class="btn soft sm" data-gen="${i}">สร้างบาร์โค้ด</button>` : ''}${LY.sz && LY.sz.on ? `<input class="in" style="width:92px;min-height:36px;text-align:center;font-size:14px" data-szq="${i}" data-nokp value="${esc(LS.get('lblSize', {})[it.p.sku] || '')}" placeholder="${esc(prodSize(it.p.name).t || 'ปริมาณ')}" title="ปริมาณบนฉลาก (ว่าง = อ่านจากชื่อ)">` : ''}<input class="in" style="width:60px;min-height:36px;text-align:center" type="number" min="1" value="${it.copies}" data-cp="${i}"><button class="iconbtn" data-rm="${i}">${I(IC.x, 18)}</button></div>`).join('') : '<div class="empty small">ยังไม่มีรายการ — เลือกสินค้าหรือสแกนเพื่อเพิ่ม<br>เหมาะกับของสดที่ไม่มีบาร์โค้ด</div>';
     $$('[data-cp]', el).forEach(i => i.onchange = () => LQ[+i.dataset.cp].copies = Math.max(1, +i.value || 1));
+    $$('[data-szq]', el).forEach(i => i.onchange = () => { const m = LS.get('lblSize', {}), k = LQ[+i.dataset.szq].p.sku, v = i.value.trim(); if (v) m[k] = v; else delete m[k]; LS.set('lblSize', m); preview(); });
     $$('[data-rm]', el).forEach(b => b.onclick = () => { LQ.splice(+b.dataset.rm, 1); drawQ(); preview(); });
     $$('[data-gen]', el).forEach(b => b.onclick = async () => { const it = LQ[+b.dataset.gen]; const code = internalBarcode(it.p.sku); try { busy(1); await saveProducts([{ ...it.p, barcode: code }]); it.p = IDX.bySku[it.p.sku]; busy(0); toast('บันทึกบาร์โค้ด ' + code + ' ให้สินค้าแล้ว'); drawQ(); preview(); } catch (e) { busy(0); toast(e.message, 1); } });
   };
@@ -2811,13 +2852,18 @@ VIEWS.labels = (el, items) => {
   $('#lshop', el).addEventListener('change', e => BOTH().forEach(L => { const h = Math.round(L.sh.s * 1.2 * 2) / 2, top = L.sh.y + h;
     if (e.target.checked) { if (L.name.y < top) { L._ny = L.name.y; L._ns = L.name.s; L.name.y = top; const fit = (L.code.y - 1 - top) / (1.08 * Math.max(1, L.name.lines)); if (L.name.s > fit) L.name.s = Math.max(6, Math.floor(fit * 2) / 2); } }
     else if (L._ny != null) { L.name.y = L._ny; if (L._ns) L.name.s = L._ns; delete L._ny; delete L._ns; } }) || preview());
-  $('#lrs', el).onclick = () => { const sz0 = labelSize({ paper: cfg.paper, cw: cfg.cw, ch: cfg.ch }), d = lblLayout(null, cfg.tpl === 'price2' ? (sz0.h / 2 / Math.min(sz0.w, 48) <= .55 ? LBL_LAYOUT_DEF2 : defLayoutFor(sz0.w, sz0.h / 2)) : defLayoutFor(sz0.w, sz0.h)); ['sh', 'name', 'price', 'code'].forEach(k => LY[k] = d[k]); PV.sel = null; $('#n_l', el).value = LY.name.lines; $('#c_t', el).checked = true; LY.code.txt = 1; preview(); };
+  $('#lrs', el).onclick = () => { const sz0 = labelSize({ paper: cfg.paper, cw: cfg.cw, ch: cfg.ch }), d = lblLayout(null, cfg.tpl === 'price2' ? (sz0.h / 2 / Math.min(sz0.w, 48) <= .55 ? LBL_LAYOUT_DEF2 : defLayoutFor(sz0.w, sz0.h / 2)) : defLayoutFor(sz0.w, sz0.h)); const keepSz = LY.sz && LY.sz.on; ['sh', 'name', 'price', 'code', 'sz'].forEach(k => LY[k] = { ...d[k] }); LY.sz.on = keepSz ? 1 : 0; PV.sel = null; $('#n_l', el).value = LY.name.lines; $('#c_t', el).checked = true; LY.code.txt = 1; $('#l_pst', el).value = ''; preview(); };
+  // v2.7.13: จัดแบบป้ายห้าง (ชื่อบน · ราคาใหญ่ .00 บาท · ปริมาณซ้ายล่าง · บาร์โค้ดล่าง) — ปรับต่อได้ ระบบจำตามขนาดกระดาษ
+  $('#lshelf', el).onclick = () => { const sz0 = labelSize({ paper: cfg.paper, cw: cfg.cw, ch: cfg.ch }), d = cfg.tpl === 'price2' ? shelfPreset(sz0.w, sz0.h / 2) : shelfPreset(sz0.w, sz0.h);
+    const nd = LY.price.nd; ['name', 'price', 'code', 'sz'].forEach(k => LY[k] = { ...d[k] }); LY.price.nd = nd; PV.sel = null; $('#n_l', el).value = LY.name.lines; $('#c_t', el).checked = false; $('#l_sz', el).checked = true; $('#l_pst', el).value = 'dec'; preview(); drawQ();
+    toast('จัดแบบป้ายห้างแล้ว — ปริมาณอ่านจากชื่อสินค้า (แก้ได้ที่รายการที่จะพิมพ์)'); };
+  $('#l_sz', el).addEventListener('change', () => setTimeout(drawQ, 0));
   $$('[data-off]', el).forEach(b => b.onclick = () => { const [ax, d] = b.dataset.off.split(','), k = ax === 'x' ? 'ox' : 'oy'; LY[k] = Math.max(-6, Math.min(6, Math.round((num(LY[k]) + +d) * 2) / 2)); preview(); });
   // ลากย้าย/ย่อขยายบนตัวอย่าง: แตะเลือก → ลากตัว = ย้าย · ลากจุดมุมขวาล่าง (หรือ 2 นิ้วถ่าง) = ย่อ/ขยาย
   const PV = { r: null, sel: null, drag: null, pts: new Map(), raf: 0 };
   const cvs = $('#pv', el), k2c = () => cvs.width / cvs.getBoundingClientRect().width;
   const ptC = e => { const b = cvs.getBoundingClientRect(), k = cvs.width / b.width; return { x: (e.clientX - b.left) * k, y: (e.clientY - b.top) * k }; };
-  const boxAt = (pt, k) => { const bs = (PV.r && PV.r.boxes) || [], pad = 6 * k; for (const order of ['price', 'code', 'name', 'sh']) for (const b of bs) if (b.k === order && pt.x >= b.x + PV.r.ox - pad && pt.x <= b.x + PV.r.ox + b.w + pad && pt.y >= b.y + PV.r.oy - pad && pt.y <= b.y + PV.r.oy + b.h + pad) return b; return null; };
+  const boxAt = (pt, k) => { const bs = (PV.r && PV.r.boxes) || [], pad = 6 * k; for (const order of ['price', 'code', 'sz', 'name', 'sh']) for (const b of bs) if (b.k === order && pt.x >= b.x + PV.r.ox - pad && pt.x <= b.x + PV.r.ox + b.w + pad && pt.y >= b.y + PV.r.oy - pad && pt.y <= b.y + PV.r.oy + b.h + pad) return b; return null; };
   function selBox() {
     const sb = $('#pvs', el), bs = (PV.r && PV.r.boxes) || [], b = PV.sel && bs.find(x => x.k === PV.sel); if (!b) { sb.style.display = 'none'; return; }
     const kk = cvs.getBoundingClientRect().width / cvs.width || 1;
@@ -2830,7 +2876,7 @@ VIEWS.labels = (el, items) => {
     const E = LY[k], s0 = st.E;
     if (k === 'code') { E.w = clamp(Math.round(f ? s0.w * f : s0.w + dxp), 20, 100); E.h = clamp(Math.round(f ? s0.h * f : s0.h + dyp), 8, 90); }
     else if (k === 'name') { E.s = clamp(Math.round((f ? s0.s * f : s0.s + dyp / Math.max(1, E.lines)) * 2) / 2, 5, 45); if (!f) E.w = clamp(Math.round(s0.w + dxp), 20, 100); }
-    else { const g = f || 1 + Math.max(dyp / Math.max(4, s0.s), dxp / 40); E.s = clamp(Math.round(s0.s * g * 2) / 2, k === 'sh' ? 4 : 8, 80); }
+    else { const g = f || 1 + Math.max(dyp / Math.max(4, s0.s), dxp / 40); E.s = clamp(Math.round(s0.s * g * 2) / 2, k === 'sh' || k === 'sz' ? 4 : 8, 80); }
   };
   cvs.addEventListener('pointerdown', e => {
     if (!PV.r || !PV.r.boxes) return; cvs.setPointerCapture(e.pointerId); PV.pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -3876,24 +3922,24 @@ window.addEventListener('hashchange', () => { if (Nav.ready) return; const v = l
 loadScript('https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.6/JsBarcode.all.min.js', 'JsBarcode').catch(() => { });
 </script>
 <!-- ไฟล์ js ใส่ ?v=เวอร์ชัน เพื่อให้เบราว์เซอร์โหลดของใหม่ทันทีที่อัปเดต (ต้องตรงกับ APP_VER) -->
-<script src="qr.js?v=2.7.12"></script>
-<script src="logic.js?v=2.7.12"></script>
-<script src="cache.js?v=2.7.12"></script>
-<script src="offline.js?v=2.7.12"></script>
-<script src="scanner.js?v=2.7.12"></script>
-<script src="printer.js?v=2.7.12"></script>
-<script src="pos.js?v=2.7.12"></script>
-<script src="idle.js?v=2.7.12"></script>
-<script src="display.js?v=2.7.12"></script>
-<script src="reports.js?v=2.7.12"></script>
-<script src="inventory.js?v=2.7.12"></script>
-<script src="people.js?v=2.7.12"></script>
-<script src="quality.js?v=2.7.12"></script>
-<script src="services.js?v=2.7.12"></script>
-<script src="owner.js?v=2.7.12"></script>
-<script src="books.js?v=2.7.12"></script>
-<script src="restock.js?v=2.7.12"></script>
-<script src="asks.js?v=2.7.12"></script>
+<script src="qr.js?v=2.7.13"></script>
+<script src="logic.js?v=2.7.13"></script>
+<script src="cache.js?v=2.7.13"></script>
+<script src="offline.js?v=2.7.13"></script>
+<script src="scanner.js?v=2.7.13"></script>
+<script src="printer.js?v=2.7.13"></script>
+<script src="pos.js?v=2.7.13"></script>
+<script src="idle.js?v=2.7.13"></script>
+<script src="display.js?v=2.7.13"></script>
+<script src="reports.js?v=2.7.13"></script>
+<script src="inventory.js?v=2.7.13"></script>
+<script src="people.js?v=2.7.13"></script>
+<script src="quality.js?v=2.7.13"></script>
+<script src="services.js?v=2.7.13"></script>
+<script src="owner.js?v=2.7.13"></script>
+<script src="books.js?v=2.7.13"></script>
+<script src="restock.js?v=2.7.13"></script>
+<script src="asks.js?v=2.7.13"></script>
 <script>
 boot();
 if ('serviceWorker' in navigator && location.protocol === 'https:') {

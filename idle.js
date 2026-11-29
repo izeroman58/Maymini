@@ -108,9 +108,9 @@ function idleAfter(root) {
 .idsc .ibg{position:absolute;inset:0;width:100%;height:100%}
 .idsc .fw{animation:ifw 3.2s ease-out infinite;opacity:0}@keyframes ifw{0%{transform:scale(.2);opacity:0}15%{opacity:1}60%{transform:scale(1);opacity:.9}100%{transform:scale(1.15);opacity:0}}
 .idsc .flag{animation:iflag 2.4s ease-in-out infinite}@keyframes iflag{0%,100%{transform:rotate(-5deg)}50%{transform:rotate(6deg)}}
-.idsc .ride{animation:iride 16s linear infinite}@keyframes iride{0%{transform:translateX(1800px)}100%{transform:translateX(-260px)}}
+.idsc .ride{animation:iride 16s linear infinite}@keyframes iride{0%{transform:translateX(-260px)}100%{transform:translateX(1860px)}}   /* v2.7.13: รถหันขวา → วิ่งซ้ายไปขวา (เดิมวิ่งถอยหลัง) */
 .idsc .bob{animation:ibob .5s ease-in-out infinite alternate}@keyframes ibob{to{transform:translateY(-4px)}}
-.idsc .puff{animation:ipuff .9s ease-out infinite}@keyframes ipuff{0%{opacity:.9;transform:translateX(0)}100%{opacity:0;transform:translateX(40px)}}
+.idsc .puff{animation:ipuff .9s ease-out infinite}@keyframes ipuff{0%{opacity:.9;transform:translateX(0)}100%{opacity:0;transform:translateX(-40px)}}
 .idsc .dash{animation:idash 1.2s linear infinite}@keyframes idash{to{transform:translateX(-100px)}}
 .idsc .iconf{position:absolute;inset:0;pointer-events:none;overflow:hidden}.idsc .iconf i{position:absolute;top:-4cqh;width:1.1cqmin;height:2.2cqmin;border-radius:.3cqmin;opacity:.85;animation:iconf linear infinite}
 @keyframes iconf{0%{transform:translateY(0) rotate(0)}100%{transform:translateY(110cqh) rotate(720deg)}}

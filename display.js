@@ -45,7 +45,7 @@ const Display = {
   last: null, t: null, dc: null, pc: null, offerId: '', sigT: null,
   // โลโก้/โฆษณา (ข้อมูลใหญ่) แยกจากรายการขาย — ส่งเฉพาะเมื่อเปลี่ยน ทุกการสแกนส่งแค่รายการ (เล็กมาก → เร็ว)
   assets() {
-    const st = S.settings || {}, sm = v => { v = String(v || ''); return v.length + ':' + v.slice(0, 48) + v.slice(-48); }, sig = [st.shopName, sm(st.displayCfg), sm(st.adsCfg), sm(st.brandLogo), Brand.custom() ? 1 : 0].join('|');
+    const st = S.settings || {}, sm = v => { v = String(v || ''); return v.length + ':' + v.slice(0, 48) + v.slice(-48); }, sig = [st.shopName, sm(st.displayCfg), sm(st.adsCfg), sm(st.displayAds), sm(st.brandLogo), sm(st.brandLogoW), Brand.custom() ? 1 : 0].join('|');
     if (this.A && this.A.sig === sig) return this.A;
     const dc = cfg('displayCfg', { welcome: 'ยินดีต้อนรับ', promo: '' });
     let h = 0; for (let i = 0; i < sig.length; i++) h = (Math.imul(h, 31) + sig.charCodeAt(i)) | 0;
@@ -92,6 +92,19 @@ const Display = {
   pvSt: null,
   preview(pv) { const k = JSON.stringify(pv || null); if (k === this.pvKey) return; this.pvKey = k; this.pvSt = pv || null; this.repush(); },
   repush() { this.push(this.last ? { ...this.last } : { mode: 'idle' }); },
+  // v2.7.13: เครื่องขายดึงการตั้งค่าร้านล่าสุดเองทุก ~2 นาที (เจ้าของแก้หน้าจอลูกค้า/โลโก้/โฆษณาจากมือถือ → จอลูกค้าเปลี่ยนเอง ไม่ต้องล็อกอินเครื่องขายใหม่)
+  spAt: 0,
+  async pullSettings(force) {
+    if (!S.user || !S.apiUrl || !feat('display') || this.spBusy) return;
+    if (!force && (document.hidden || S.view !== 'pos' || Date.now() - this.spAt < 120000)) return;
+    this.spBusy = 1; this.spAt = Date.now();
+    try {
+      const r = await apiQuiet('list', { table: 'Settings' }, 15000), rows = (r && r.rows) || [];
+      let ch = false;
+      rows.forEach(x => { if (!x || !x.key || /^secret/.test(x.key) || x.key === 'posLayout') return; const v = x.value == null ? '' : String(x.value); if (S.settings[x.key] !== v) { S.settings[x.key] = v; ch = true; } });
+      if (ch) { try { LS.set('settings', S.settings); } catch (e) { } this.A = null; this.repush(); }
+    } catch (e) { } finally { this.spBusy = 0; }
+  },
   cancelAsk() { if (!this.askSt) return; const cb = this.askCb; this.askSt = null; this.askCb = null; clearTimeout(this.askTO); clearTimeout(this.askPT); this.repush(); cb && cb.res(null); },
   reply(r) {
     const cb = this.askCb; if (!cb || !r || r.id !== cb.id) return;
@@ -146,6 +159,8 @@ document.addEventListener('mm:booted', () => Display.listen());
 /* ===== โฆษณาฝั่งขวาของจอลูกค้า =====
    ไฟล์อยู่ใน Google Drive (โฟลเดอร์ "โฆษณาจอลูกค้า") — ชีตเก็บแค่รายการชื่อไฟล์ ไม่หนักฐานข้อมูล
    จอลูกค้าโหลดแต่ละไฟล์ครั้งเดียวแล้วเก็บไว้ในเครื่อง (IndexedDB) เปิดครั้งต่อไปเล่นได้ทันทีแม้เน็ตช้า */
+setInterval(() => Display.pullSettings(), 30000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - Display.spAt > 30000) { Display.spAt = Date.now() - 115000; Display.pullSettings(); } });
 const ADS_DEF = { on: false, idle: true, fit: 'contain', items: [] };
 const adsCfg = () => { const c = cfg('displayAds', ADS_DEF); return { on: !!c.on, idle: c.idle !== false, fit: c.fit === 'cover' ? 'cover' : 'contain', items: (c.items || []).filter(x => x && x.id).map(x => ({ id: x.id, t: x.t === 'v' ? 'v' : 'i', s: Math.max(3, Math.min(60, +x.s || 8)) })) }; };
 const AdFiles = {
@@ -536,7 +551,7 @@ VIEWS.displayset = el => {
      <label class="row" style="margin-bottom:6px"><input type="radio" name="lgm" value="image" ${dc.logoMode === 'image' ? 'checked' : ''}> รูปโลโก้ของร้าน (แนวนอน · พื้นโปร่งใสจะสวยที่สุด)</label>
      <label class="row" style="margin-bottom:8px"><input type="radio" name="lgm" value="name" ${dc.logoMode === 'name' ? 'checked' : ''}> ชื่อร้านแบบตัวอักษร</label>
      <div id="lgup" style="margin-bottom:8px"><label class="btn ghost sm">อัปโหลดรูปโลโก้<input type="file" accept="image/*" id="lgf" hidden></label></div>
-     <div id="lgp"></div><div class="tiny muted" style="margin-top:6px">กดบันทึกด้านล่าง แล้วจอลูกค้าจะเปลี่ยนตอนขายบิลถัดไป</div></div><div class="card" id="idc"></div><div class="card" id="cic"></div><div class="card" id="adc"></div><div class="card"><h3>ข้อความบนจอ</h3><label class="f"><span>ข้อความต้อนรับ</span><input class="in" id="wc" value="${esc(dc.welcome)}"></label><label class="f"><span>ข้อความโปรโมชัน (แสดงตอนว่าง)</span><input class="in" id="pm" value="${esc(dc.promo)}" placeholder="เช่น ส่งฟรี! สั่งครบ 300 บาท โทร 092-806-5163"></label><button class="btn green block" id="sv">บันทึก</button></div>` : ''}`;
+     <div id="lgp"></div><div class="tiny muted" style="margin-top:6px">กดบันทึกด้านล่าง แล้วจอลูกค้าจะเปลี่ยนภายใน ~2 นาที (เครื่องขายดึงการตั้งค่าใหม่เอง)</div></div><div class="card" id="idc"></div><div class="card" id="cic"></div><div class="card" id="adc"></div><div class="card"><h3>ข้อความบนจอ</h3><label class="f"><span>ข้อความต้อนรับ</span><input class="in" id="wc" value="${esc(dc.welcome)}"></label><label class="f"><span>ข้อความโปรโมชัน (แสดงตอนว่าง)</span><input class="in" id="pm" value="${esc(dc.promo)}" placeholder="เช่น ส่งฟรี! สั่งครบ 300 บาท โทร 092-806-5163"></label><button class="btn green block" id="sv">บันทึก</button></div>` : ''}`;
   $('#op', el).onclick = async () => {
     // ถ้ามีจอที่สอง: เปิดหน้าต่างจอลูกค้าเต็มพื้นที่จอนั้นเลย (Chrome จะถามสิทธิ์ "จัดการหน้าต่าง" ครั้งแรก)
     try { if ('getScreenDetails' in window) { const sd = await window.getScreenDetails(); const ext = sd.screens.find(x => x !== sd.currentScreen) || null; if (ext) { const w2 = window.open(base + '#display', 'mmdisplay', `popup,left=${ext.availLeft},top=${ext.availTop},width=${ext.availWidth},height=${ext.availHeight}`); if (w2) { toast('เปิดจอลูกค้าบนจอที่สองแล้ว — คลิกที่จอลูกค้า 1 ครั้งเพื่อเต็มจอ'); return; } } } } catch (e) { }
@@ -655,7 +670,7 @@ function idleSettings(box) {
   };
   let t; box.addEventListener('input', () => { clearTimeout(t); t = setTimeout(pv, 300); });
   $('#iride', box).onchange = pv;
-  $$('#ist button', box).forEach(b => b.onclick = () => { c.style = b.dataset.s; pv(); });
+  $$('#ist button', box).forEach(b => b.onclick = () => { read(); c.style = b.dataset.s; pv(); saveNow().then(() => toast('บันทึกแบบหน้าจอตอนว่างแล้ว — จอลูกค้าเปลี่ยนภายใน ~2 นาที')).catch(e => toast(e.message, 1)); });   // v2.7.13: แตะเลือกแบบ = บันทึกเลย
   $('#isv', box).onclick = async () => { read(); if (c.yt && !idleVideoHTML(c.yt)) return toast('ลิงก์วิดีโอไม่ถูกต้อง (ใช้ลิงก์ YouTube หรือไฟล์ .mp4)', 1); try { busy(1); await saveSetting('displayCfg', { ...cfg('displayCfg', {}), idle: { ...c } }); busy(0); toast('บันทึกแล้ว — จอลูกค้าเปลี่ยนภายในไม่กี่วินาที'); Display.repush && Display.repush(); } catch (e) { busy(0); toast(e.message, 1); } };
   pv();
 }
