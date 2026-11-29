@@ -766,7 +766,10 @@ const POS = {
     // การตั้งค่ามาจากเซิร์ฟเวอร์ → วาดหน้าขายใหม่ตอนหยุดยิงแล้ว (ไม่วาดทับกลางการสแกน)
     const ps = () => { if (this._quietSettings) return; whenQuiet('posRender', () => { if (S.view === 'pos' && this.el && !this.pay) this.render(); }); };
     document.addEventListener('mm:settings', ps);
-    S.cleanup = () => { document.removeEventListener('mm:settings', ps); };
+    // v2.7.15: เจ้าของเปลี่ยน QR รับเงินจากเครื่องอื่นระหว่างหน้านี้เปิด QR อยู่ → แสดง QR ใหม่ทันที (หน้าขาย + จอลูกค้า)
+    const pq = () => { if (S.view === 'pos' && this.el && this.pay && !this.pay.done && this.pay.type === 'transfer') this.renderPay(); };
+    document.addEventListener('mm:paycfg', pq);
+    S.cleanup = () => { document.removeEventListener('mm:settings', ps); document.removeEventListener('mm:paycfg', pq); };
     this.render();
     if (!S.products.length) loadProducts(true).then(() => this.render()).catch(e => toast(e.message, 1)); else { buildIndex(); loadProducts().catch(() => { }); }
     loadCustomers();
@@ -1309,6 +1312,19 @@ async function clockToggle() {
 }
 
 /* ---------- ตั้งค่าการชำระเงิน & แต้ม ---------- */
+// ย่อรูป QR ร้านให้ข้อมูลไม่เกิน ~36k ตัวอักษร (ช่อง Google Sheets รับได้ 50k รวมการตั้งค่าอื่น) · รูปใหญ่/ภาพทั้งโปสเตอร์ → ตัดเหลือเฉพาะ QR + ขอบ
+async function fitQRImage(im, src, max = 36000) {
+  const enc = (sx, sy, sw, sh, w, q) => { const cv = document.createElement('canvas'); cv.width = Math.round(Math.min(w, sw)); cv.height = Math.round(sh * cv.width / sw); const g = cv.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height); g.drawImage(im, sx, sy, sw, sh, 0, 0, cv.width, cv.height); return cv.toDataURL('image/jpeg', q); };
+  const W = im.naturalWidth || im.width, H = im.naturalHeight || im.height;
+  for (const w of [600, 520, 460]) for (const q of [.85, .72, .6]) { const d = enc(0, 0, W, H, w, q); if (d.length <= max) return d; }
+  let box = null;
+  try { if ('BarcodeDetector' in window) { const r = await new BarcodeDetector({ formats: ['qr_code'] }).detect(im); if (r && r[0] && r[0].boundingBox) box = r[0].boundingBox; } } catch (e) { }
+  let sx = 0, sy = 0, sw = W, sh = H;
+  if (box && box.width > 40) { const m = box.width * .12; sx = Math.max(0, box.x - m); sy = Math.max(0, box.y - m); sw = Math.min(W - sx, box.width + m * 2); sh = Math.min(H - sy, box.height + m * 2); }
+  let d = '';
+  for (const w of [520, 440, 380, 320, 260, 220, 180]) for (const q of [.8, .65, .5, .4]) { d = enc(sx, sy, sw, sh, w, q); if (d.length <= max) return d; }
+  return d;
+}
 VIEWS.payset = el => {
   if (ownerOnly(el)) return;
   const pc = payCfg(), pt = ptsCfg(); let qrImg = pc.qrImage || '';
@@ -1345,7 +1361,16 @@ VIEWS.payset = el => {
     clearTimeout(el.t); el.t = setTimeout(prev, 300);
   };
   if (pc.promptpay && !ppOK(pc.promptpay)) { $('#pp', el).value = ''; toast('หมายเลขพร้อมเพย์ที่บันทึกไว้ไม่ถูกต้อง (ต้องเป็น 10, 13 หรือ 15 หลัก) — ล้างให้แล้ว กรุณากดบันทึก', 1, 6000); }
-  $('#qf', el).onchange = async e => { const f = e.target.files[0]; if (!f) return; decodeQRImage(URL.createObjectURL(f)).then(v => { if (v) { $('#qt', el).value = v; prevAuto(); toast('อ่านข้อความ QR ร้านได้แล้ว'); } else if (!('BarcodeDetector' in window)) toast('เครื่องนี้อ่าน QR จากรูปไม่ได้ — ทำที่แท็บเล็ต Android หรือวางข้อความ QR เอง', 1); else toast('อ่าน QR จากรูปไม่ได้ — ลองรูปที่ชัดขึ้น หรือวางข้อความ QR เอง', 1); }); const im = await loadImg(URL.createObjectURL(f)); const s = Math.min(600, im.width), cv = document.createElement('canvas'); cv.width = s; cv.height = Math.round(im.height * s / im.width); cv.getContext('2d').drawImage(im, 0, 0, cv.width, cv.height); qrImg = cv.toDataURL('image/jpeg', .85); if (qrImg.length > 45000) qrImg = cv.toDataURL('image/jpeg', .6); prev(); };
+  // v2.7.15: รูป QR ใหม่ · อ่านข้อความไม่ได้ = ล้างข้อความ QR เดิม (กันระบบยังสร้าง QR จากร้านเก่า) · ย่อรูปให้ไม่เกินช่อง Google Sheets (50k)
+  $('#qf', el).onchange = async e => {
+    const f = e.target.files[0]; if (!f) return; e.target.value = '';
+    const url = URL.createObjectURL(f), old = $('#qt', el).value.trim();
+    const im = await loadImg(url).catch(() => null); if (!im) return toast('เปิดรูปไม่ได้', 1);
+    const v = await decodeQRImage(url);
+    if (v) { $('#qt', el).value = v; toast(v === old ? 'อ่าน QR ได้ — เป็นร้าน/บัญชีเดิม' : 'อ่านข้อความ QR ร้านใหม่ได้แล้ว — กดบันทึก'); }
+    else { $('#qt', el).value = ''; toast(!('BarcodeDetector' in window) ? 'เครื่องนี้อ่าน QR จากรูปไม่ได้ — ล้างข้อความ QR เดิมแล้ว (กันใช้ QR เก่า) · ทำที่แท็บเล็ต Android หรือวางข้อความ QR ใหม่เอง' : 'อ่าน QR จากรูปไม่ได้ — ล้างข้อความ QR เดิมแล้ว (กันใช้ QR เก่า) · ลองรูปที่ชัดขึ้น หรือวางข้อความ QR ใหม่เอง', 1, 7000); }
+    qrImg = await fitQRImage(im, url); prev();
+  };
   $('#qx', el).onclick = () => { qrImg = ''; $('#qt', el).value = ''; prev(); };
   $('#qt', el).oninput = () => { clearTimeout(el.t2); el.t2 = setTimeout(prev, 300); };
   $('#sv', el).onclick = async () => {
@@ -1355,8 +1380,8 @@ VIEWS.payset = el => {
       busy(1);
       await saveSetting('payCfg', { transfer: $('#tr', el).checked, welfare: $('#wf', el).checked, credit: $('#cr', el).checked, promptpay: $('#pp', el).value.replace(/\D/g, ''), qrImage: qrImg, qrText: isThaiQR($('#qt', el).value.trim()) ? $('#qt', el).value.trim() : '', quick: $('#qk', el).value.split(/[,\s]+/).map(Number).filter(Boolean) });
       await saveSetting('pointsCfg', { enabled: $('#pe', el).checked, bahtPerPoint: num($('#bp', el).value) || 25, pointValue: num($('#pv', el).value) || 1 });
-      busy(0); toast('บันทึกแล้ว');
-    } catch (e) { busy(0); toast(e.message, 1); }
+      busy(0); toast('บันทึกแล้ว — เครื่องขายและจอลูกค้าทุกเครื่องจะใช้ QR ใหม่ภายใน ~30 วินาที', 0, 5000);
+    } catch (e) { busy(0); toast(e.message, 1, 8000); }
   };
   prev();
 };

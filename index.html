@@ -481,7 +481,7 @@ html.dark .cit .cdebt b,html.dark .cdred,html.dark .csum .cs-debt .v{color:#FF5C
    May MiniMart — แอปจัดการร้าน (ไฟล์เดียว)
    ========================================================= */
 'use strict';
-const APP_VER = '2.7.14';
+const APP_VER = '2.7.15';
 /* โลโก้ร้าน: ตั้งได้ที่ ตั้งค่า › โลโก้ร้าน (เก็บในฐานข้อมูล) · ไม่ตั้ง = ใช้ไฟล์ logo.png / logo-white.png */
 const Brand = {
   color() { return (window.S && S.settings && S.settings.brandLogo) || 'logo.png'; },      // พื้นสว่าง
@@ -1218,6 +1218,40 @@ async function loadSettings() {
   } catch (e) { if (!e.offline) toast(e.message, 1); }
 }
 const cfg = (k, d) => { try { const v = S.settings[k]; return v ? (typeof d === 'object' ? { ...d, ...JSON.parse(v) } : v) : d; } catch (e) { return d; } };
+/* v2.7.15: การตั้งค่าร้าน (QR รับเงิน จอลูกค้า ใบเสร็จ ฟีเจอร์ ฯลฯ) ถึงทุกเครื่อง ทุกสิทธิ์ โดยไม่ต้องออก/เข้าระบบใหม่
+   - เครื่องที่บันทึก (เจ้าของ) ส่ง "เลขรอบการตั้งค่า" ไปพักไว้ที่ Google (Cache 5 นาที · ข้อมูลเล็กมาก ไม่ต้องแก้ Apps Script)
+   - ทุกเครื่องที่เข้าระบบอยู่ ถามเลขรอบทุก 30 วินาที (เบามาก) → เลขเปลี่ยน = ดึงตารางตั้งค่าใหม่ทั้งชุด
+   - กันพลาด: ดึงทั้งชุดเองทุก 10 นาที และทันทีเมื่อเปิดจอกลับมา/เน็ตกลับ */
+const SetSync = {
+  code: '0000', at: 0, busy: 0, seen: LS.get('setRev', 0),
+  bump() { clearTimeout(this.bt); this.bt = setTimeout(() => { const rev = Date.now(); this.seen = rev; LS.set('setRev', rev); if (S.apiUrl) apiQuiet('sigPut', { code: this.code, kind: 'offer', data: { rev, dev: S.device && S.device.id } }).catch(() => { }); }, 1200); },
+  async check() {
+    if (!S.user || !S.apiUrl || document.hidden || this.busy) return;
+    if (Date.now() - this.at > 600000) return this.pull();
+    try { const r = await apiQuiet('sigGet', { code: this.code, kind: 'offer' }, 8000), rv = r && r.data && +r.data.rev; if (rv && rv > this.seen) { await this.pull(); this.seen = rv; LS.set('setRev', rv); } } catch (e) { }
+  },
+  // คืนค่า true = มีการเปลี่ยน · false = เหมือนเดิม · undefined = ดึงไม่ได้
+  async pull() {
+    if (!S.user || !S.apiUrl || this.busy) return;
+    this.busy = 1; this.at = Date.now();
+    try {
+      const r = await apiQuiet('list', { table: 'Settings' }, 20000), rows = (r && r.rows) || [], ch = [];
+      rows.forEach(x => { if (!x || !x.key || /^secret/.test(x.key) || x.key === 'posLayout') return; const v = x.value == null ? '' : String(x.value); if (S.settings[x.key] !== v) { S.settings[x.key] = v; ch.push(x.key); } });
+      if (ch.length) {
+        try { LS.set('settings', S.settings); } catch (e) { }
+        document.dispatchEvent(new Event('mm:settings'));
+        try { if (window.Display) { Display.A = null; Display.repush(); } } catch (e) { }
+        if (ch.includes('payCfg')) document.dispatchEvent(new Event('mm:paycfg'));
+      }
+      return ch.length > 0;
+    } catch (e) { } finally { this.busy = 0; }
+  }
+};
+window.SetSync = SetSync;
+setInterval(() => SetSync.check(), 30000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - SetSync.at > 60000) SetSync.pull(); });
+addEventListener('online', () => setTimeout(() => SetSync.check(), 3000));
+document.addEventListener('mm:booted', () => { SetSync.at = Date.now(); setTimeout(() => SetSync.check(), 8000); });
 /* v2.7.0: เปิด/ปิดโมดูลเสริม (เจ้าของร้านตั้งที่ เพิ่มเติม › ตั้งค่า › ฟีเจอร์) — ค่าเริ่มต้น = เปิดทั้งหมด (เหมือนเดิม)
    ปิดแล้ว: ซ่อนเมนู/ปุ่ม และไม่ทำงานเบื้องหลัง (ไม่ถามเซิร์ฟเวอร์) → เครื่องเบาลง */
 const FEATURES = [
@@ -1246,7 +1280,13 @@ function feat(k) {
 }
 window.feat = feat;
 const VIEW_FEAT = { asks: 'askfor', inst: 'inst', rank: 'rank', restock: 'restock', dataquality: 'quality', ledger: 'ledger', tax: 'tax', vatcheck: 'tax', licenses: 'licenses', displayset: 'display' };
-async function saveSetting(k, v) { const value = typeof v === 'object' ? JSON.stringify(v) : String(v); await api('upsert', { table: 'Settings', rows: [{ key: k, value }] }); S.settings[k] = value; LS.set('settings', S.settings); }
+async function saveSetting(k, v) {
+  const value = typeof v === 'object' ? JSON.stringify(v) : String(v);
+  // ช่องใน Google Sheets รับได้ไม่เกิน 50,000 ตัวอักษร — เกินแล้วบันทึกไม่ขึ้น (เดิมขึ้นข้อความภาษาอังกฤษจาก Google)
+  if (value.length > 49000) throw new Error(`ข้อมูลใหญ่เกินไป บันทึกไม่ได้ (${Math.round(value.length / 1000)}k ตัวอักษร · Google Sheets รับได้ 50k ต่อช่อง) — ใช้รูปที่เล็กลง/ตัดขอบให้เหลือเฉพาะส่วนที่ต้องการ`);
+  await api('upsert', { table: 'Settings', rows: [{ key: k, value }] }); S.settings[k] = value; LS.set('settings', S.settings);
+  if (!/^(posLayout|dqHistory|lastBackup|ioHistory)$/.test(k)) SetSync.bump();   // v2.7.15: แจ้งทุกเครื่องให้ดึงการตั้งค่าใหม่ (ไม่นับประวัติที่ไม่มีผลกับเครื่องอื่น)
+}
 const catColor = name => (S.categories.find(c => c.name === name) || {}).color || '#9E9E9E';
 async function loadTable(t) { const r = await api('list', { table: t }); return r.rows; }
 
@@ -3965,24 +4005,24 @@ window.addEventListener('hashchange', () => { if (Nav.ready) return; const v = l
 loadScript('https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.6/JsBarcode.all.min.js', 'JsBarcode').catch(() => { });
 </script>
 <!-- ไฟล์ js ใส่ ?v=เวอร์ชัน เพื่อให้เบราว์เซอร์โหลดของใหม่ทันทีที่อัปเดต (ต้องตรงกับ APP_VER) -->
-<script src="qr.js?v=2.7.14"></script>
-<script src="logic.js?v=2.7.14"></script>
-<script src="cache.js?v=2.7.14"></script>
-<script src="offline.js?v=2.7.14"></script>
-<script src="scanner.js?v=2.7.14"></script>
-<script src="printer.js?v=2.7.14"></script>
-<script src="pos.js?v=2.7.14"></script>
-<script src="idle.js?v=2.7.14"></script>
-<script src="display.js?v=2.7.14"></script>
-<script src="reports.js?v=2.7.14"></script>
-<script src="inventory.js?v=2.7.14"></script>
-<script src="people.js?v=2.7.14"></script>
-<script src="quality.js?v=2.7.14"></script>
-<script src="services.js?v=2.7.14"></script>
-<script src="owner.js?v=2.7.14"></script>
-<script src="books.js?v=2.7.14"></script>
-<script src="restock.js?v=2.7.14"></script>
-<script src="asks.js?v=2.7.14"></script>
+<script src="qr.js?v=2.7.15"></script>
+<script src="logic.js?v=2.7.15"></script>
+<script src="cache.js?v=2.7.15"></script>
+<script src="offline.js?v=2.7.15"></script>
+<script src="scanner.js?v=2.7.15"></script>
+<script src="printer.js?v=2.7.15"></script>
+<script src="pos.js?v=2.7.15"></script>
+<script src="idle.js?v=2.7.15"></script>
+<script src="display.js?v=2.7.15"></script>
+<script src="reports.js?v=2.7.15"></script>
+<script src="inventory.js?v=2.7.15"></script>
+<script src="people.js?v=2.7.15"></script>
+<script src="quality.js?v=2.7.15"></script>
+<script src="services.js?v=2.7.15"></script>
+<script src="owner.js?v=2.7.15"></script>
+<script src="books.js?v=2.7.15"></script>
+<script src="restock.js?v=2.7.15"></script>
+<script src="asks.js?v=2.7.15"></script>
 <script>
 boot();
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
