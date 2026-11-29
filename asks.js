@@ -72,7 +72,7 @@ const Asks = {
       $$('[data-ps]', sg).forEach(x => x.onclick = () => { const p = IDX.bySku[x.dataset.ps]; if (!p) return; sku = p.sku; nm.value = p.name; sg.innerHTML = `<div class="tiny" style="color:var(--green);padding:2px 4px">✓ สินค้าในระบบ (ของหมด/ไม่มีหน้าร้าน)</div>`; });
     }, 180); };
     $$('[data-tg]', ov).forEach(b => b.onclick = () => { const g = top[+b.dataset.tg]; this.add(g.name, 1, '', g.sku); ov.remove(); });
-    $('#aksv', ov).onclick = () => { if (!nm.value.trim()) { nm.focus(); return toast('ใส่ชื่อสินค้าที่ลูกค้าถามหา', 1); } this.add(nm.value, qty, $('#akt', ov).value.trim(), sku); ov.remove(); };
+    $('#aksv', ov).onclick = () => { if (!nm.value.trim()) { if (!touchUI()) nm.focus(); return toast('ใส่ชื่อสินค้าที่ลูกค้าถามหา', 1); } this.add(nm.value, qty, $('#akt', ov).value.trim(), sku); ov.remove(); };
     if (!touchUI()) setTimeout(() => nm.focus(), 50);
     return ov;
   },

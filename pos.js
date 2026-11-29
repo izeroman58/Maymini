@@ -372,7 +372,7 @@ function customerForm(c0, done) {
     CustQ.push('upsert', { table: 'Customers', rows: [o] });
     ov.remove(); toast('บันทึกลูกค้าแล้ว'); done && done(saved || o);
   };
-  setTimeout(() => $('#c_name', ov).focus(), 150);
+  if (!touchUI()) setTimeout(() => $('#c_name', ov).focus(), 150);
 }
 
 /* ---------- PromptPay ---------- */
@@ -453,6 +453,7 @@ function keypad(title, init, cb, opt = {}) {
   document.body.appendChild(ov);
   const show = () => { $('#kv', ov).textContent = (money ? '฿' : '') + (v || '0'); ov.querySelectorAll('[data-kv]').forEach(x => x.textContent = v || '0'); ov.classList.toggle('kfresh', !!fresh && v !== ''); if (opt.onShow) try { opt.onShow(v, ov); } catch (e) { } };
   const close = () => { ov.remove(); window._kpClosed = Date.now(); document.removeEventListener('keydown', kd, true); const sw = e => { e.stopPropagation(); e.preventDefault(); }; const off = () => { document.removeEventListener('click', sw, true); document.removeEventListener('mousedown', sw, true); document.removeEventListener('pointerdown', off, true); }; document.addEventListener('click', sw, true); document.addEventListener('mousedown', sw, true); setTimeout(() => document.addEventListener('pointerdown', off, true), 0); setTimeout(off, 600); setTimeout(() => { try { const ae = document.activeElement; if (ae && /INPUT|TEXTAREA/.test(ae.tagName) && typeof touchUI === 'function' && touchUI() && !ae.closest('.kpov')) ae.blur(); } catch (e) { } }, 30); };   // กันคลิกทะลุไปโดนหน้าต่างด้านล่าง
+  ov.close = close;   // ปุ่มย้อนกลับของมือถือ = ✕
   const ok = () => { if (opt.raw) { close(); return cb(v); } const n = num(v); if (opt.min != null && n <= opt.min) { Scanner.err && Scanner.err(); return toast('กรุณาใส่ตัวเลข', 1); } close(); cb(n); };
   let fresh = !!opt.replace;   // ค่าเดิมแสดงไว้ กดตัวเลขแรก = พิมพ์ทับใหม่ทั้งหมด
   const press = k => {
@@ -519,6 +520,7 @@ const Calc = {
     ov.addEventListener('click', e => e.preventDefault());
     const kd = e => { if (!ov.isConnected) return; const m = { Enter: '=', '=': '=', Backspace: 'bk', Escape: 'x', Delete: 'C', x: '*', X: '*' }; const k = m[e.key] || (/^[\d.+\-*/%]$/.test(e.key) ? e.key : null); if (k) { e.preventDefault(); e.stopPropagation(); press(k); } };
     document.addEventListener('keydown', kd, true);
+    ov.close = close;
     function close() { ov.remove(); window._kpClosed = Date.now(); document.removeEventListener('keydown', kd, true); const sw = e => { e.stopPropagation(); e.preventDefault(); }; document.addEventListener('click', sw, true); document.addEventListener('mousedown', sw, true); setTimeout(() => { document.removeEventListener('click', sw, true); document.removeEventListener('mousedown', sw, true); }, 500); }
     try { const ae = document.activeElement; if (ae && /INPUT|TEXTAREA/.test(ae.tagName)) ae.blur(); } catch (e) { }
     show();
@@ -956,7 +958,7 @@ const POS = {
       $('#nir', ov).style.display = '';
       const p = IDX.bySku[t.ref];
       $('#refw', ov).innerHTML = `<div class="row"><div class="grow small">${p ? `<b>${esc(p.name)}</b> · ${baht(p.price)}` : '<span class="muted">ยังไม่เลือกสินค้า</span>'}</div><button class="btn sm" id="pk">เลือกสินค้า</button></div>`;
-      $('#pk', ov).onclick = () => { let q = ''; const o2 = sheet('เลือกสินค้า', `<input class="in" id="q" placeholder="ค้นหา..."><div class="list" id="l" style="margin-top:8px;max-height:58vh;overflow-y:auto"></div>`); const dr = () => { const R = searchProducts(q); $('#l', o2).innerHTML = R.length ? R.slice(0, 80).map(p => `<div class="item" data-s="${esc(p.sku)}">${pthumb(p, 44)}<div class="grow"><div class="t">${esc(p.name)}</div><div class="m">${esc(p.category || '')}${p.barcode ? ' · ' + esc(p.barcode) : ''}</div></div><div class="price" style="font-size:16px;white-space:nowrap">${baht(p.price)}</div></div>`).join('') + (R.length > 80 ? `<div class="item small muted center">พิมพ์ค้นหาเพื่อดูเพิ่ม (พบ ${R.length.toLocaleString()} รายการ)</div>` : '') : `<div class="empty small">${S.products.length ? 'ไม่พบสินค้าที่ค้นหา' : 'เครื่องนี้ยังไม่มีรายการสินค้า' + (S.apiUrl ? ' — กำลังโหลด…' : ' (โหมดทดลอง ยังไม่ได้เชื่อมฐานข้อมูลร้าน)')}</div>`; $$('[data-s]', o2).forEach(x => x.onclick = () => { t.ref = x.dataset.s; o2.remove(); refw(); }); }; $('#q', o2).oninput = e => { q = e.target.value; dr(); }; dr(); setTimeout(() => $('#q', o2).focus(), 100); };
+      $('#pk', ov).onclick = () => { let q = ''; const o2 = sheet('เลือกสินค้า', `<input class="in" id="q" placeholder="ค้นหา..."><div class="list" id="l" style="margin-top:8px;max-height:58vh;overflow-y:auto"></div>`); const dr = () => { const R = searchProducts(q); $('#l', o2).innerHTML = R.length ? R.slice(0, 80).map(p => `<div class="item" data-s="${esc(p.sku)}">${pthumb(p, 44)}<div class="grow"><div class="t">${esc(p.name)}</div><div class="m">${esc(p.category || '')}${p.barcode ? ' · ' + esc(p.barcode) : ''}</div></div><div class="price" style="font-size:16px;white-space:nowrap">${baht(p.price)}</div></div>`).join('') + (R.length > 80 ? `<div class="item small muted center">พิมพ์ค้นหาเพื่อดูเพิ่ม (พบ ${R.length.toLocaleString()} รายการ)</div>` : '') : `<div class="empty small">${S.products.length ? 'ไม่พบสินค้าที่ค้นหา' : 'เครื่องนี้ยังไม่มีรายการสินค้า' + (S.apiUrl ? ' — กำลังโหลด…' : ' (โหมดทดลอง ยังไม่ได้เชื่อมฐานข้อมูลร้าน)')}</div>`; $$('[data-s]', o2).forEach(x => x.onclick = () => { t.ref = x.dataset.s; o2.remove(); refw(); }); }; $('#q', o2).oninput = e => { q = e.target.value; dr(); }; dr(); if (!touchUI()) setTimeout(() => $('#q', o2).focus(), 100); };
     };
     seg('tt', 't', 't'); seg('sh', 'shape', 's'); refw();
     $$('#sw .swatch', ov).forEach(s => s.onclick = () => { t.color = s.dataset.c; $$('#sw .swatch', ov).forEach(x => x.classList.toggle('on', x === s)); });
@@ -1044,7 +1046,7 @@ const POS = {
       `${can('clearTicket') ? `<button class="btn ghost grow" id="rm" style="color:var(--red)">${I(IC.trash, 18)} ลบ</button>` : ''}<button class="btn grow green" id="ok">ตกลง</button>`);
     ov.setAttribute('data-scan-close', '');   // ยิงชิ้นถัดไประหว่างเปิดหน้าต่างนี้ = ปิดหน้าต่าง (ไม่บันทึก) แล้วเพิ่มสินค้าใหม่
     const q = $('#q', ov), step = it.byWeight === 'Y' ? .1 : 1; let canPr = pe;
-    const unl = $('#unl', ov); if (unl) unl.onclick = async () => { if (await gate('priceEdit')) { canPr = true; $('#pr', ov).readOnly = false; $('#pr', ov).focus(); unl.remove(); } };
+    const unl = $('#unl', ov); if (unl) unl.onclick = async () => { if (await gate('priceEdit')) { canPr = true; $('#pr', ov).readOnly = false; if (!touchUI()) $('#pr', ov).focus(); unl.remove(); } };
     $('#m', ov).onclick = () => q.value = Math.max(step, Math.round((num(q.value) - step) * 1000) / 1000);
     $('#p', ov).onclick = () => q.value = Math.round((num(q.value) + step) * 1000) / 1000;
     $('#ok', ov).onclick = async () => { const v = num(q.value); if (v <= 0) { if (!(await gate('clearTicket'))) return; this.t.items.splice(i, 1); } else { if (v < num(it.qty) && !(await gate('clearTicket'))) return; it.qty = v; if (canPr) { it.price = num($('#pr', ov).value); if (it.cp) it.cost = Math.round(it.price * it.cp) / 100; } } ov.remove(); this.save(); };
@@ -1067,7 +1069,7 @@ const POS = {
     let type = d.type; const f = () => $$('#dt button', ov).forEach(b => b.classList.toggle('on', b.dataset.t === type)); $$('#dt button', ov).forEach(b => b.onclick = () => { type = b.dataset.t; f(); }); f();
     $('#ok', ov).onclick = () => { const v = num($('#dv', ov).value); this.t.discount = v > 0 ? { type, value: v } : null; ov.remove(); this.save(); };
     $('#dx', ov).onclick = () => { this.t.discount = null; ov.remove(); this.save(); };
-    setTimeout(() => $('#dv', ov).focus(), 100);
+    if (!touchUI()) setTimeout(() => $('#dv', ov).focus(), 100);
   },
   pointsDlg() {
     const c = this.t.customer, pc = ptsCfg();

@@ -65,6 +65,7 @@ function customerDetail(c0) {
   const ov = sheet(esc(c0.name), `<div id="cdb"></div><div id="cinst"></div><div class="card"><h3>ความเคลื่อนไหว <span id="txs" class="tiny muted" style="font-weight:400"></span></h3><div id="tx"></div></div>`,
     `<button class="btn ghost grow" id="ed">${I(IC.edit, 16)} แก้ไข</button><button class="btn ghost grow" id="pt">± แต้ม</button>${own ? '<button class="btn ghost grow" id="cr">± ยอดค้าง</button>' : ''}<span id="pyw" style="display:contents"></span>${own ? `<button class="btn ghost" id="rm" title="ลบลูกค้า" style="color:var(--red)">${I(IC.trash, 18)}</button>` : ''}`);
   $('.sheet', ov).classList.add('cdx');
+  ov.dataset.re = 'cu:' + id;   // v2.7.12: ย้อนกลับมาเปิดหน้ารายละเอียดลูกค้านี้ได้
   const pend = () => typeof custPending === 'function' ? custPending(id) : 0;
   const paint = () => {
     if (!ov.isConnected) return document.removeEventListener('mm:customers', paint);
@@ -123,7 +124,7 @@ function customerDetail(c0) {
       <input class="in" id="cn" placeholder="เหตุผล (เช่น ยกยอดจากสมุดหนี้ / ยกหนี้ให้)">`, '<button class="btn block" id="ok">บันทึก</button>');
     let m = 'set'; const nv = () => { const v = num($('#cv', o2).value); return Math.max(0, Math.round((m === 'set' ? v : m === 'add' ? now + v : now - v) * 100) / 100); };
     const pv = () => { const d = nv() - now; $('#cpv', o2).textContent = `ยอดค้างใหม่ ${money(nv())} (${d >= 0 ? '+' : ''}${money(d)})`; };
-    $$('#cm button', o2).forEach(b => b.onclick = () => { m = b.dataset.m; $$('#cm button', o2).forEach(x => x.classList.toggle('on', x === b)); $('#cv', o2).value = m === 'set' ? now : ''; pv(); $('#cv', o2).focus(); });
+    $$('#cm button', o2).forEach(b => b.onclick = () => { m = b.dataset.m; $$('#cm button', o2).forEach(x => x.classList.toggle('on', x === b)); $('#cv', o2).value = m === 'set' ? now : ''; pv(); if (!touchUI()) $('#cv', o2).focus(); });
     $('#cv', o2).oninput = pv; pv();
     $('#ok', o2).onclick = () => {
       const v = nv(), d = Math.round((v - now) * 100) / 100; if (!d) return o2.remove();
