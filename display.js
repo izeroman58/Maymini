@@ -103,6 +103,7 @@ const Display = {
       let ch = false;
       rows.forEach(x => { if (!x || !x.key || /^secret/.test(x.key) || x.key === 'posLayout') return; const v = x.value == null ? '' : String(x.value); if (S.settings[x.key] !== v) { S.settings[x.key] = v; ch = true; } });
       if (ch) { try { LS.set('settings', S.settings); } catch (e) { } this.A = null; this.repush(); }
+      return ch;
     } catch (e) { } finally { this.spBusy = 0; }
   },
   cancelAsk() { if (!this.askSt) return; const cb = this.askCb; this.askSt = null; this.askCb = null; clearTimeout(this.askTO); clearTimeout(this.askPT); this.repush(); cb && cb.res(null); },
@@ -538,7 +539,9 @@ VIEWS.display = (root, hash) => {
 VIEWS.displayset = el => {
   const code = LS.get('dispCode', ''); const dc = cfg('displayCfg', { welcome: 'ยินดีต้อนรับ', promo: '' });
   const base = location.href.split('#')[0];
-  el.innerHTML = vhead('จอแสดงผลฝั่งลูกค้า', '', 'more') + `
+  // v2.7.14: การตั้งค่าหน้าจอ/โฆษณา/โลโก้ = ค่ากลางของร้าน (เก็บใน Google) เจ้าของตั้งจากมือถือหรือเครื่องไหนก็ได้ → จอลูกค้าของทุกเครื่องขาย (รวมเครื่องพนักงาน) ดึงไปใช้เอง
+  //   ส่วนการจับคู่จอ (แบบที่ 1/2) เป็นของแต่ละเครื่องขาย
+  const pairH = `
    <div class="card"><h3>แบบที่ 1 · จอที่สองของเครื่องนี้</h3><p class="small muted" style="margin-top:0">สำหรับคอมพิวเตอร์ที่ต่อจอเสริม หรือแท็บเล็ตที่ต่อจอ — เปิดหน้าต่างจอลูกค้า ลากไปไว้จอที่ 2 แล้วกด “เต็มจอ”</p><button class="btn block" id="op">${I(IC.monitor, 18)} เปิดหน้าต่างจอลูกค้า</button></div>
    <div class="card"><h3>แบบที่ 2 · ใช้แท็บเล็ต/มือถืออีกเครื่องเป็นจอลูกค้า</h3>
      ${!S.apiUrl ? '<div class="alert amber">ต้องเชื่อมต่อเซิร์ฟเวอร์ Google ก่อน (โหมดทดลองใช้ได้เฉพาะแบบที่ 1)</div>' : ''}
@@ -546,12 +549,17 @@ VIEWS.displayset = el => {
        <div class="row" style="margin-top:10px"><button class="btn ghost grow" id="cp">คัดลอกลิงก์</button><button class="btn ghost grow" id="off" style="color:var(--red)">ยกเลิกการจับคู่</button></div>`
       : `<button class="btn block" id="pair" ${S.apiUrl ? '' : 'disabled'}>สร้างรหัสจับคู่จอลูกค้า</button>`}
    </div>
-   ${isOwner() ? `<div class="card" id="lgw"><h3>โลโก้แถบบนของจอลูกค้า</h3>
+`;
+  const shH = (t, sub) => `<div style="margin:16px 2px 8px"><div style="font-weight:800;font-size:17px">${t}</div>${sub ? `<div class="small muted">${sub}</div>` : ''}</div>`;
+  el.innerHTML = vhead('จอแสดงผลฝั่งลูกค้า', '', 'more') + (isOwner()
+    ? shH('🌐 ตั้งค่ากลาง · ใช้กับจอลูกค้าทุกเครื่องขาย', 'หน้าจอตอนว่าง โฆษณา โลโก้ และข้อความ — ตั้งจากมือถือหรือเครื่องไหนก็ได้ เครื่องขายทุกเครื่อง (รวมเครื่องที่พนักงานใช้) ดึงไปแสดงเองภายใน ~2 นาที ไม่ต้องตั้งซ้ำทีละเครื่อง') + `<div class="card" id="lgw"><h3>โลโก้แถบบนของจอลูกค้า</h3>
      <label class="row" style="margin-bottom:6px"><input type="radio" name="lgm" value="mark" ${(dc.logoMode || 'mark') === 'mark' ? 'checked' : ''}> โลโก้ร้าน (ตั้งที่ ตั้งค่า › โลโก้ร้าน) — ค่าเริ่มต้น</label>
      <label class="row" style="margin-bottom:6px"><input type="radio" name="lgm" value="image" ${dc.logoMode === 'image' ? 'checked' : ''}> รูปโลโก้ของร้าน (แนวนอน · พื้นโปร่งใสจะสวยที่สุด)</label>
      <label class="row" style="margin-bottom:8px"><input type="radio" name="lgm" value="name" ${dc.logoMode === 'name' ? 'checked' : ''}> ชื่อร้านแบบตัวอักษร</label>
      <div id="lgup" style="margin-bottom:8px"><label class="btn ghost sm">อัปโหลดรูปโลโก้<input type="file" accept="image/*" id="lgf" hidden></label></div>
-     <div id="lgp"></div><div class="tiny muted" style="margin-top:6px">กดบันทึกด้านล่าง แล้วจอลูกค้าจะเปลี่ยนภายใน ~2 นาที (เครื่องขายดึงการตั้งค่าใหม่เอง)</div></div><div class="card" id="idc"></div><div class="card" id="cic"></div><div class="card" id="adc"></div><div class="card"><h3>ข้อความบนจอ</h3><label class="f"><span>ข้อความต้อนรับ</span><input class="in" id="wc" value="${esc(dc.welcome)}"></label><label class="f"><span>ข้อความโปรโมชัน (แสดงตอนว่าง)</span><input class="in" id="pm" value="${esc(dc.promo)}" placeholder="เช่น ส่งฟรี! สั่งครบ 300 บาท โทร 092-806-5163"></label><button class="btn green block" id="sv">บันทึก</button></div>` : ''}`;
+     <div id="lgp"></div><div class="tiny muted" style="margin-top:6px">กดบันทึกด้านล่าง แล้วจอลูกค้าทุกเครื่องจะเปลี่ยนภายใน ~2 นาที</div></div><div class="card" id="idc"></div><div class="card" id="cic"></div><div class="card" id="adc"></div><div class="card"><h3>ข้อความบนจอ</h3><label class="f"><span>ข้อความต้อนรับ</span><input class="in" id="wc" value="${esc(dc.welcome)}"></label><label class="f"><span>ข้อความโปรโมชัน (แสดงตอนว่าง)</span><input class="in" id="pm" value="${esc(dc.promo)}" placeholder="เช่น ส่งฟรี! สั่งครบ 300 บาท โทร 092-806-5163"></label><button class="btn green block" id="sv">บันทึก</button></div>` + shH('🔌 เชื่อมจอลูกค้ากับเครื่องนี้', 'ทำที่เครื่องขายแต่ละเครื่อง (ครั้งเดียว)') + pairH
+    : pairH + `<div class="card"><h3>หน้าจอ · โฆษณา · โลโก้บนจอลูกค้า</h3><div class="small muted" style="margin-bottom:10px">เจ้าของร้านเป็นผู้ตั้งค่า (จากมือถือหรือเครื่องไหนก็ได้) — เครื่องนี้ดึงการตั้งค่าใหม่ไปแสดงบนจอลูกค้าเองทุก ~2 นาที</div><button class="btn ghost block" id="dpull">🔄 ดึงการตั้งค่าล่าสุดตอนนี้</button></div>`);
+  const dpl = $('#dpull', el); if (dpl) dpl.onclick = async () => { if (!S.apiUrl) return toast('ยังไม่ได้เชื่อมต่อเซิร์ฟเวอร์', 1); dpl.disabled = true; const ch = await Display.pullSettings(true); dpl.disabled = false; toast(ch ? '✓ อัปเดตจอลูกค้าตามการตั้งค่าล่าสุดแล้ว' : ch === false ? '✓ การตั้งค่าเป็นล่าสุดแล้ว' : 'ดึงการตั้งค่าไม่สำเร็จ — ตรวจอินเทอร์เน็ต', ch == null ? 1 : 0); };
   $('#op', el).onclick = async () => {
     // ถ้ามีจอที่สอง: เปิดหน้าต่างจอลูกค้าเต็มพื้นที่จอนั้นเลย (Chrome จะถามสิทธิ์ "จัดการหน้าต่าง" ครั้งแรก)
     try { if ('getScreenDetails' in window) { const sd = await window.getScreenDetails(); const ext = sd.screens.find(x => x !== sd.currentScreen) || null; if (ext) { const w2 = window.open(base + '#display', 'mmdisplay', `popup,left=${ext.availLeft},top=${ext.availTop},width=${ext.availWidth},height=${ext.availHeight}`); if (w2) { toast('เปิดจอลูกค้าบนจอที่สองแล้ว — คลิกที่จอลูกค้า 1 ครั้งเพื่อเต็มจอ'); return; } } } } catch (e) { }

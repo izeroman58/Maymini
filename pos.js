@@ -207,12 +207,14 @@ const Sync = {
     let el = $('#obx'); const nb = this.box.length, nc = window.CustQ ? CustQ.list.length : 0, na = window.ProdQ ? ProdQ.list.filter(x => x.k === 'tbl').length : 0, np = (window.ProdQ ? ProdQ.n() : 0) - na + (window.StkQ ? StkQ.n() : 0), n = nb + nc + np + na;
     if (!n) { el && el.remove(); return; }
     if (!el) { el = document.createElement('div'); el.id = 'obx'; el.className = 'outbox'; el.onclick = () => this.panel(); document.body.appendChild(el); }
-    el.textContent = 'รอส่ง ' + [nb && nb + ' บิล', nc && nc + ' รายการลูกค้า', np && np + ' รายการสินค้า', na && na + ' รายการจด'].filter(Boolean).join(' · ');
+    const bad = (window.ProdQ ? ProdQ.bad() : 0) + (window.StkQ && StkQ.err ? StkQ.n() : 0);   // v2.7.14: ส่งไม่ผ่าน → แถบสีแดง แตะดูว่าติดอะไร
+    el.classList.toggle('bad', !!bad);
+    el.textContent = (bad ? '⚠ ' : '') + 'รอส่ง ' + [nb && nb + ' บิล', nc && nc + ' รายการลูกค้า', np && np + ' รายการสินค้า', na && na + ' รายการจด'].filter(Boolean).join(' · ') + (bad ? ` · ติดปัญหา ${bad} — แตะดู` : '');
   },
   async flush(manual) {
     if (window.Clock) Clock.flush().catch(() => { });
     if (manual && window.ProdQ) ProdQ.tblWait = 0;
-    if (window.ProdQ && ProdQ.n()) ProdQ.flush(); if (window.StkQ && StkQ.n()) StkQ.flush();
+    if (window.ProdQ && ProdQ.n()) ProdQ.flush(manual ? { manual: 1 } : {}); if (window.StkQ && StkQ.n()) StkQ.flush(manual ? { manual: 1 } : {});
     if (this.busy || !S.user) { if (manual && this.busy) toast('กำลังส่งอยู่…'); return; } const b = this.box; if (!b.length) { await CustQ.flush(); if (manual) toast(CustQ.list.length ? `ส่งรายการลูกค้าไม่สำเร็จ — ค้าง ${CustQ.list.length} รายการ (ตรวจเน็ต)` : '✓ ไม่มีบิลค้าง ส่งครบแล้ว', CustQ.list.length ? 1 : 0); this.lastOk = Date.now(); this.lastErr = ''; this.ping(); return this.badge(); }
     this.busy = true;
     try {
@@ -234,15 +236,48 @@ const Sync = {
   },
   ping() { try { dispatchEvent(new Event('mm:sync')); } catch (e) { } },
   // ☰ › ส่งบิลค้าง: หน้าดูบิลที่ยังไม่ขึ้น Google + ส่งเดี๋ยวนี้
+  // v2.7.14: รายการข้อมูลสินค้าที่รอส่ง (แก้ไขสินค้า/รูป/ลบ/ปรับสต็อก/จด) — เห็นว่าค้างอะไร ติดปัญหาอะไร ลองใหม่หรือทิ้งได้
+  pqHtml() {
+    const L = window.ProdQ ? ProdQ.list : [], sq = window.StkQ ? StkQ.q() : {}, sk = Object.keys(sq);
+    if (!L.length && !sk.length) return '';
+    const KL = { u: '✏️ แก้ไขสินค้า', img: '🖼 เปลี่ยนรูปสินค้า', imgDel: '🖼 ลบรูปสินค้า', del: '🗑 ลบสินค้า', cat: '📁 เพิ่มหมวด', sc: '📋 ประวัตินับสต็อก', tbl: '📝 จดรายการ' };
+    const FL = { name: 'ชื่อ', price: 'ราคา', cost: 'ต้นทุน', costPct: 'ต้นทุน', stock: 'สต็อก', barcode: 'บาร์โค้ด', category: 'หมวด', unit: 'หน่วย', active: 'เปิด/ปิดขาย', minStock: 'จุดสั่งซื้อ', wholesale: 'ราคาส่ง', supplier: 'ผู้ขาย' };
+    const tm = t => { if (!t) return ''; const d = new Date(+t), td = new Date().toDateString() === d.toDateString(); return d.toLocaleString('th-TH', td ? { hour: '2-digit', minute: '2-digit' } : { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }); };
+    const pn = sku => { const p = typeof IDX !== 'undefined' && IDX.bySku && IDX.bySku[sku]; return p ? p.name : ''; };
+    const now = Date.now(), busy = window.ProdQ && ProdQ.busy;
+    const st = (e, n, nt, pin) => e ? `<div class="small" style="color:var(--red);margin-top:2px">⚠ ${pin ? `${esc(e)} — กด "ลองอีกครั้ง" แล้วใส่รหัสเจ้าของร้าน` : `ส่งไม่ผ่าน${n > 1 ? ` (ลอง ${n} ครั้ง)` : ''}: ${esc(e)}`}</div><div class="tiny muted">${nt > now ? 'ระบบจะลองเองอีกครั้ง ' + tm(nt) + ' น.' : ''}</div>` : `<div class="tiny muted">${busy ? 'กำลังส่ง…' : 'รอคิวส่ง'}</div>`;
+    const btn = (attr, key, bad) => `<div style="display:flex;flex-direction:column;gap:6px;flex:none">${bad ? `<button class="btn sm" ${attr}r="${esc(key)}">↻ ลองอีกครั้ง</button>` : ''}<button class="btn sm ghost" ${attr}d="${esc(key)}" style="color:var(--red)">🗑 ทิ้ง</button></div>`;
+    const rows = L.slice(0, 80).map(x => {
+      let nm = x.k === 'cat' ? (x.name || '') : x.k === 'tbl' ? ((x.row && (x.row.name || x.row.note)) || x.sku || '') : (pn(x.sku) || (x.row && x.row.name) || x.sku || '');
+      let det = '';
+      if (x.k === 'u' && x.row) { const ks = Object.keys(x.row).filter(k => !/^(sku|updatedAt|updatedBy|createdAt)$/.test(k)); const lb = [...new Set(ks.map(k => FL[k]).filter(Boolean))]; det = ks.length > 8 ? 'ข้อมูลทั้งรายการ (สินค้าใหม่/นำเข้า)' : lb.length ? 'แก้: ' + lb.slice(0, 4).join(', ') + (ks.length > lb.length ? ' …' : '') : ''; }
+      if (x.k === 'tbl') det = x.table === 'Asks' ? 'ของที่ลูกค้าถามหา' : x.table;
+      return `<div class="item" style="cursor:default;align-items:flex-start;gap:8px"><div class="grow" style="min-width:0"><div class="tiny muted">${KL[x.k] || x.k} · ${tm(x.at)}</div><b>${esc(nm || '(ไม่มีชื่อ)')}</b>${det ? `<div class="tiny muted">${esc(det)}</div>` : ''}${st(x.e, x.n, x.nt, x.pin)}</div>${btn('data-pq', ProdQ.key(x), !!x.e)}</div>`;
+    });
+    sk.slice(0, 80).forEach(sku => rows.push(`<div class="item" style="cursor:default;align-items:flex-start;gap:8px"><div class="grow" style="min-width:0"><div class="tiny muted">📦 ปรับยอดสต็อก</div><b>${esc(pn(sku) || sku)}</b><div class="tiny muted">ยอดใหม่ → ${esc(String(sq[sku]))}</div>${st(StkQ.err, StkQ.fails, StkQ.nt, StkQ.pin)}</div>${btn('data-sk', sku, !!StkQ.err)}</div>`));
+    const more = L.length + sk.length - rows.length;
+    return `<div style="margin-top:14px;padding-top:10px;border-top:1px solid var(--line)"><div style="font-weight:700">ข้อมูลสินค้ารอส่ง ${L.length + sk.length} รายการ</div><div class="tiny muted" style="margin-bottom:6px">ไม่ใช่บิลขาย — เป็นสิ่งที่แก้ในเครื่องนี้ (สินค้า รูป สต็อก ฯลฯ) ซึ่งใช้งานในเครื่องได้แล้ว แต่ยังไม่ขึ้น Google</div><div class="list">${rows.join('')}</div>${more > 0 ? `<div class="tiny muted center">…และอีก ${more} รายการ</div>` : ''}</div>`;
+  },
   panel() {
     const body = () => {
       const b = this.box, nc = (window.CustQ && CustQ.list.length) || 0, on = navigator.onLine;
       const st = this.busy ? `<span class="spin dark" style="width:14px;height:14px;vertical-align:-2px"></span> กำลังส่ง…` : this.lastErr ? `<span style="color:var(--red)">⚠ ${esc(this.lastErr)}</span>` : this.lastOk ? `✓ ส่งล่าสุด ${new Date(this.lastOk).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}` : '';
-      return `<div class="row" style="gap:10px;margin-bottom:10px"><div class="grow"><div style="font-size:22px;font-weight:700">${b.length ? `รอส่ง ${b.length} บิล` : '✓ ไม่มีบิลค้าง'}</div><div class="small muted">${nc ? `รายการลูกค้ารอส่ง ${nc} รายการ · ` : ''}${window.ProdQ && (ProdQ.n() + (window.StkQ ? StkQ.n() : 0)) ? `ข้อมูลรอส่ง ${ProdQ.n() + (window.StkQ ? StkQ.n() : 0)} รายการ · ` : ''}เน็ต: ${on ? '<b style="color:var(--green)">เชื่อมต่อ</b>' : '<b style="color:var(--red)">ไม่มีเน็ต</b>'} · ระบบส่งเองทุก 20 วินาที</div><div class="small" style="margin-top:4px">${st}</div>${window.ProdQ && ProdQ.tblWait > Date.now() && ProdQ.list.some(x => x.k === 'tbl') ? `<div class="small" style="margin-top:4px;color:#C25E00">⚠ รายการ "ลูกค้าถามหา" ยังส่งขึ้น Google ไม่ได้ (เก็บไว้ในเครื่องแล้ว): ${esc(ProdQ.tblErr || '')} — ถ้าขึ้นว่าไม่พบตาราง ให้เจ้าของร้านอัปเดต Apps Script</div>` : ''}</div></div>
-        ${b.length ? `<div class="list">${b.slice().reverse().slice(0, 60).map(o => { const its = Logic.J(o.items, []); return `<div class="item" style="cursor:default"><div class="grow"><b>${esc(o.id)}</b><div class="small muted">${esc(String(o.date || '').replace('T', ' ').slice(0, 16))} · ${its.length} รายการ · ${esc(o.cashierName || o.cashier || '')}${its.some(i => i.job) ? ' · <span style="color:var(--amber,#e0a000)">มีงานโอน/บิล</span>' : ''}</div></div><b>${money(o.total)}</b></div>`; }).join('')}</div>` : '<div class="empty small">บิลทุกใบในเครื่องนี้ขึ้น Google แล้ว</div>'}
-        <div class="tiny muted" style="margin-top:10px">⚠ อย่าล้างข้อมูลเบราว์เซอร์ (Clear data) ระหว่างที่ยังมีบิลรอส่ง บิลจะหายถาวร</div>`;
+      return `<div class="row" style="gap:10px;margin-bottom:10px"><div class="grow"><div style="font-size:22px;font-weight:700">${b.length ? `รอส่ง ${b.length} บิล` : '✓ ไม่มีบิลค้าง'}</div><div class="small muted">${nc ? `รายการลูกค้ารอส่ง ${nc} รายการ · ` : ''}${window.ProdQ && (ProdQ.n() + (window.StkQ ? StkQ.n() : 0)) ? `ข้อมูลสินค้ารอส่ง ${ProdQ.n() + (window.StkQ ? StkQ.n() : 0)} รายการ (ดูด้านล่าง) · ` : ''}เน็ต: ${on ? '<b style="color:var(--green)">เชื่อมต่อ</b>' : '<b style="color:var(--red)">ไม่มีเน็ต</b>'} · ระบบส่งเองทุก 20 วินาที</div><div class="small" style="margin-top:4px">${st}</div>${window.ProdQ && ProdQ.tblWait > Date.now() && ProdQ.list.some(x => x.k === 'tbl') ? `<div class="small" style="margin-top:4px;color:#C25E00">⚠ รายการ "ลูกค้าถามหา" ยังส่งขึ้น Google ไม่ได้ (เก็บไว้ในเครื่องแล้ว): ${esc(ProdQ.tblErr || '')} — ถ้าขึ้นว่าไม่พบตาราง ให้เจ้าของร้านอัปเดต Apps Script</div>` : ''}</div></div>
+        ${b.length ? `<div class="list">${b.slice().reverse().slice(0, 60).map(o => { const its = Logic.J(o.items, []); return `<div class="item" style="cursor:default"><div class="grow"><b>${esc(o.id)}</b><div class="small muted">${esc(String(o.date || '').replace('T', ' ').slice(0, 16))} · ${its.length} รายการ · ${esc(o.cashierName || o.cashier || '')}${its.some(i => i.job) ? ' · <span style="color:var(--amber,#e0a000)">มีงานโอน/บิล</span>' : ''}</div></div><b>${money(o.total)}</b></div>`; }).join('')}</div>` : (window.ProdQ && ProdQ.n()) || (window.StkQ && StkQ.n()) ? '<div class="small muted">บิลทุกใบในเครื่องนี้ขึ้น Google แล้ว</div>' : '<div class="empty small">บิลทุกใบในเครื่องนี้ขึ้น Google แล้ว</div>'}
+        ${this.pqHtml()}
+        <div class="tiny muted" style="margin-top:10px">⚠ อย่าล้างข้อมูลเบราว์เซอร์ (Clear data) ระหว่างที่ยังมีบิลหรือข้อมูลรอส่ง ข้อมูลจะหายถาวร</div>`;
     };
-    const ov = sheet('ส่งบิลค้าง', `<div id="sbx">${body()}</div>`, `<button class="btn primary block" id="snow">📤 ส่งตอนนี้</button>`);
+    const ov = sheet('ข้อมูลรอส่ง', `<div id="sbx">${body()}</div>`, `<button class="btn primary block" id="snow">📤 ส่งตอนนี้</button>`);
+    // v2.7.14: ลองส่งรายการเดียว / ทิ้งรายการที่ส่งไม่ได้
+    ov.addEventListener('click', async e => {
+      const r = e.target.closest('[data-pqr],[data-pqd],[data-skr],[data-skd]'); if (!r) return;
+      if (r.dataset.pqr != null) { r.disabled = true; await ProdQ.retry(r.dataset.pqr); re(); return; }
+      if (r.dataset.skr != null) { r.disabled = true; StkQ.nt = 0; await StkQ.flush({ manual: 1 }); re(); return; }
+      const nm = r.closest('.item') ? $('b', r.closest('.item')).textContent : '';
+      if (!await confirmDlg(`ทิ้ง "${esc(nm)}" ไม่ส่งขึ้น Google?<div class="small muted" style="margin-top:6px">สิ่งที่แก้ไว้ในเครื่องนี้จะไม่ถูกบันทึกขึ้นระบบ และจะกลับเป็นข้อมูลตาม Google เมื่อโหลดข้อมูลใหม่</div>`, '🗑 ทิ้งรายการนี้', 1)) return;
+      if (r.dataset.pqd != null) ProdQ.drop(r.dataset.pqd); else StkQ.drop(r.dataset.skd);
+      toast('ทิ้งรายการแล้ว'); re();
+    });
     const re = () => { if (!ov.isConnected) return removeEventListener('mm:sync', re); $('#sbx', ov).innerHTML = body(); const b = $('#snow', ov); if (b) b.disabled = !!this.busy; };
     addEventListener('mm:sync', re);
     $('#snow', ov).onclick = () => { const p = this.flush(true); re(); Promise.resolve(p).then(re); };
@@ -594,7 +629,7 @@ document.addEventListener('mm:kblang', () => KbLang.paint());
 /* ---------- ขอสิทธิ์ชั่วคราวด้วยรหัสเจ้าของ (สำหรับการกระทำที่ทำในเครื่อง เช่น แก้ราคา ส่วนลด ลบรายการ) ---------- */
 // เจ้าของร้านใส่รหัสครั้งเดียวตอนเข้าใช้ฟังก์ชัน (เช่น นับสต็อก) แล้วใช้งานต่อได้จนออกจากหน้านั้น
 // ยืนยันแบบลอยเหนือหน้ากล้องสแกน
-function confirmDlgZ(msg) { return new Promise(res => { const ov = sheet('ยืนยัน', `<p>${esc(msg)}</p>`, `<button class="btn ghost grow" id="n">ยกเลิก</button><button class="btn grow" id="y" style="background:var(--red)">ตกลง</button>`); ov.style.zIndex = 90; $('#n', ov).onclick = () => { ov.remove(); res(false); }; $('#y', ov).onclick = () => { ov.remove(); res(true); }; }); }
+function confirmDlgZ(msg) { return new Promise(res => { const ov = sheet('ยืนยัน', `<p>${esc(msg)}</p>`, `<button class="btn ghost grow" id="n">ยกเลิก</button><button class="btn grow" id="y" style="background:var(--red)">ตกลง</button>`, { onClose: () => res(false) }); ov.style.zIndex = 90; $('#n', ov).onclick = () => { ov.remove(); res(false); }; $('#y', ov).onclick = () => { ov.remove(); res(true); }; }); }
 // รหัสเจ้าของที่เครื่องนี้เคยยืนยันกับ Google แล้ว → อนุมัติทันทีในเครื่อง (ไม่ต้องรอเน็ต) แล้วยืนยันซ้ำเบื้องหลัง
 // (คำสั่งสำคัญอย่างคืนเงิน Apps Script ยังตรวจรหัสอีกครั้งเสมอ)
 async function localApprove(pin, perm, scope) {

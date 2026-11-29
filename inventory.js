@@ -8,14 +8,26 @@ const StkQ = {
   set(p, v) {
     p.stock = String(v); p.trackStock = 'Y';
     try { if (window.Cache) Cache.staleBefore = Date.now(); } catch (e) { }
-    const q = this.q(); q[p.sku] = v; LS.set('stkQ', q); clearTimeout(this.t); this.t = setTimeout(() => this.flush(), 700);
+    const q = this.q(); q[p.sku] = v; LS.set('stkQ', q); this.userAt = Date.now(); this.nt = 0; clearTimeout(this.t); this.t = setTimeout(() => this.flush(), 700);
   },
-  async flush() {
-    if (this.busy) return; const q = this.q(), rows = Object.entries(q).map(([sku, stock]) => ({ sku, stock }));
-    this.rt = null; if (!rows.length) return; this.busy = true;
-    try { await api('adjustStock', { rows }); const now = this.q(); rows.forEach(r => { if (now[r.sku] === r.stock) delete now[r.sku]; }); LS.set('stkQ', now); }
-    catch (e) { clearTimeout(this.rt); this.rt = setTimeout(() => this.flush(), 20000); if (!e.offline) toast('ส่งยอดสต็อกไม่สำเร็จ จะลองใหม่: ' + e.message, 1); }
-    this.busy = false; this.onchange && this.onchange(); try { window.Sync && Sync.badge(); } catch (e) { }
+  // v2.7.14: ส่งไม่ผ่าน → จำข้อผิดพลาด + เว้นระยะลองใหม่ (20 วิ → 40 … สูงสุด 10 นาที) · ไม่เด้งถามรหัสเจ้าของร้านเองถ้าผู้ใช้ไม่ได้เพิ่งกด
+  drop(sku) { const q = this.q(); delete q[sku]; LS.set('stkQ', q); if (!this.n()) { this.err = ''; this.fails = 0; } try { window.Sync && (Sync.badge(), Sync.ping()); } catch (e) { } },
+  async flush(o = {}) {
+    if (this.busy) { if (Date.now() - (this.busyAt || 0) < 150000) return; this.busy = false; }
+    const q = this.q(), rows = Object.entries(q).map(([sku, stock]) => ({ sku, stock }));
+    clearTimeout(this.rt); this.rt = null; if (!rows.length) { this.err = ''; this.fails = 0; return; }
+    if (!o.manual && this.nt > Date.now()) { this.rt = setTimeout(() => this.flush(), this.nt - Date.now()); return; }
+    this.busy = true; this.busyAt = Date.now(); let wait = 0;
+    const ia = o.manual || Date.now() - (this.userAt || 0) < 15000;
+    try {
+      await (ia ? api('adjustStock', { rows }) : api('adjustStock', { rows }, true)); const now = this.q(); rows.forEach(r => { if (now[r.sku] === r.stock) delete now[r.sku]; }); LS.set('stkQ', now);
+      this.err = ''; this.fails = 0; this.pin = 0; this.nt = 0;
+    } catch (e) {
+      if (e.offline) wait = 20000;
+      else { this.fails = (this.fails || 0) + 1; this.err = e.message; this.pin = e.pin ? 1 : 0; this.lt = Date.now(); wait = e.pin ? 600000 : Math.min(20000 * Math.pow(2, this.fails - 1), 600000); this.nt = Date.now() + wait; if (this.fails === 1 || o.manual) toast(e.pin ? 'ยอดสต็อกรอรหัสเจ้าของร้าน — แตะแถบ "รอส่ง" มุมขวาบนเพื่อส่ง' : 'ส่งยอดสต็อกไม่สำเร็จ: ' + e.message, 1); }
+      this.rt = setTimeout(() => this.flush(), wait);
+    }
+    this.busy = false; this.onchange && this.onchange(); try { window.Sync && (Sync.badge(), Sync.ping()); } catch (e) { }
     if (this.n() && !this.rt) this.t = setTimeout(() => this.flush(), 1500);
   }
 };

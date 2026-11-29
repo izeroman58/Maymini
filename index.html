@@ -118,6 +118,7 @@ body.full main{max-width:none;padding:0}
 body.kiosk .nav{display:none}
 body.kiosk main{padding-bottom:calc(24px + var(--safe-b))}
 .outbox{position:fixed;right:10px;top:calc(64px + var(--safe-t));z-index:40;background:var(--amber);color:#fff;border-radius:99px;padding:3px 10px;font-size:12px;font-weight:600;box-shadow:var(--sh)}
+.outbox.bad{background:var(--red)}
 .nav .fab .c{width:58px;height:58px;border-radius:50%;background:var(--red);color:#fff;display:flex;align-items:center;justify-content:center;box-shadow:0 6px 16px rgba(214,0,28,.4);border:4px solid var(--bg)}
 /* sheet / modal */
 .ov{position:fixed;inset:0;background:rgba(20,10,12,.45);z-index:50;display:flex;align-items:flex-end;justify-content:center;animation:fi .15s}
@@ -480,7 +481,7 @@ html.dark .cit .cdebt b,html.dark .cdred,html.dark .csum .cs-debt .v{color:#FF5C
    May MiniMart — แอปจัดการร้าน (ไฟล์เดียว)
    ========================================================= */
 'use strict';
-const APP_VER = '2.7.13';
+const APP_VER = '2.7.14';
 /* โลโก้ร้าน: ตั้งได้ที่ ตั้งค่า › โลโก้ร้าน (เก็บในฐานข้อมูล) · ไม่ตั้ง = ใช้ไฟล์ logo.png / logo-white.png */
 const Brand = {
   color() { return (window.S && S.settings && S.settings.brandLogo) || 'logo.png'; },      // พื้นสว่าง
@@ -1106,12 +1107,12 @@ async function api(action, payload = {}, _retry) {
       if (/^PIN_BAD/.test(e.message)) { Elev.clear(); toast(e.message.replace(/^PIN_BAD:\s*/, ''), 1); }
       const was = busyEl ? $('div', busyEl) && $('div', busyEl).textContent : null; busy(0);
       const pin = await ownerPinDlg(e.message.replace(/^PIN_\w+:\s*/, ''));
-      if (!pin) throw new Error('ยกเลิก — ต้องใช้รหัสเจ้าของร้าน');
+      if (!pin) { const er = new Error('ยกเลิก — ต้องใช้รหัสเจ้าของร้าน'); er.pin = 1; throw er; }
       if (was) busy(1, was);
       const r = await api(action, { ...payload, ownerPin: pin }, true);
       Elev.set(pin, ELEV_AREA.includes(S.view) ? 'products' : ''); return r;
     }
-    e.message = e.message.replace(/^PIN_\w+:\s*/, ''); throw e;
+    if (/^PIN_/.test(e.message)) e.pin = 1; e.message = e.message.replace(/^PIN_\w+:\s*/, ''); throw e;
   }
 }
 async function apiRaw(action, payload, tokenOverride) {
@@ -2562,18 +2563,20 @@ const ProdQ = {
   get list() { return LS.get('prodQ', []); }, set list(v) { LS.set('prodQ', v); },
   busy: false, t: null, rt: null,
   add(items) {
-    const L = this.list;
+    const L = this.list; this.userAt = Date.now();
+    const fresh = o => { delete o.n; delete o.e; delete o.nt; delete o.pin; };   // แก้ใหม่ = ลองส่งใหม่ทันที
     items.forEach(it => {
-      if (it.k === 'u') { const j = L.findIndex(x => x.k === 'u' && x.sku === it.sku); if (j >= 0) { L[j].row = { ...L[j].row, ...it.row }; L[j].v = (L[j].v || 0) + 1; return; } }
+      if (it.k === 'u') { const j = L.findIndex(x => x.k === 'u' && x.sku === it.sku); if (j >= 0) { L[j].row = { ...L[j].row, ...it.row }; L[j].v = (L[j].v || 0) + 1; fresh(L[j]); return; } }
       if (it.k === 'img' || it.k === 'imgDel') { for (let j = L.length - 1; j >= 0; j--) if ((L[j].k === 'img' || L[j].k === 'imgDel') && L[j].sku === it.sku) L.splice(j, 1); }
       if (it.k === 'del') { for (let j = L.length - 1; j >= 0; j--) if (L[j].sku === it.sku && L[j].k !== 'del') L.splice(j, 1); }
-      if (it.k === 'sc') { const j = L.findIndex(x => x.k === 'sc' && x.sku === it.sku); if (j >= 0) { L[j].row = it.row; L[j].v = (L[j].v || 0) + 1; return; } }
-      if (it.k === 'tbl') { const j = L.findIndex(x => x.k === 'tbl' && x.table === it.table && x.sku === it.sku); if (j >= 0) { L[j].row = { ...L[j].row, ...it.row }; L[j].v = (L[j].v || 0) + 1; return; } }   // แถวตารางทั่วไป (เช่น Asks) sku = รหัสแถว
+      if (it.k === 'sc') { const j = L.findIndex(x => x.k === 'sc' && x.sku === it.sku); if (j >= 0) { L[j].row = it.row; L[j].v = (L[j].v || 0) + 1; fresh(L[j]); return; } }
+      if (it.k === 'tbl') { const j = L.findIndex(x => x.k === 'tbl' && x.table === it.table && x.sku === it.sku); if (j >= 0) { L[j].row = { ...L[j].row, ...it.row }; L[j].v = (L[j].v || 0) + 1; fresh(L[j]); return; } }   // แถวตารางทั่วไป (เช่น Asks) sku = รหัสแถว
       L.push({ ...it, v: 1, at: Date.now() });
     });
     this.list = L; this.kick(600);
   },
   n() { return this.list.length; },
+  bad() { return this.list.filter(x => x.e && x.k !== 'tbl').length; },   // v2.7.14: รายการที่ส่งไม่ผ่าน (มีข้อความผิดพลาด)
   kick(ms) { clearTimeout(this.t); this.t = setTimeout(() => this.flush(), ms || 600); try { window.Sync && Sync.badge(); } catch (e) { } },
   // ข้อมูลใหม่จาก Google ยังไม่มีการแก้ที่รอส่ง → ทับด้วยของในเครื่อง ไม่ให้ค่าที่เพิ่งแก้เด้งกลับ
   overlay(rows) {
@@ -2583,31 +2586,71 @@ const ProdQ = {
     try { if (window.StkQ) Object.entries(StkQ.q()).forEach(([sku, v]) => { if (by[sku]) { by[sku].stock = String(v); by[sku].trackStock = 'Y'; } }); } catch (e) { }
     return rows.filter(r => !r._gone);
   },
-  async flush() {
-    if (this.busy || !S.user) return; let L = this.list; if (!L.length) return;
-    this.busy = true; clearTimeout(this.rt); this.rt = null;
-    try {
-      const ups = L.filter(x => x.k === 'u');
-      for (let i = 0; i < ups.length; i += 200) { const part = ups.slice(i, i + 200); await api('upsert', { table: 'Products', rows: part.map(x => x.row) }); this.done(part); }
-      for (const x of this.list.filter(x => x.k === 'cat')) { try { await api('renameCategory', { from: '', to: x.name }); } catch (e) { if (e.offline) throw e; } this.done([x]); }
-      for (const x of this.list.filter(x => x.k === 'img')) { await api('upsert', { table: 'Images', rows: [{ sku: x.sku, data: x.data }] }); this.done([x]); }
-      for (const x of this.list.filter(x => x.k === 'imgDel')) { await api('remove', { table: 'Images', ids: [x.sku] }); this.done([x]); }
-      for (const x of this.list.filter(x => x.k === 'del')) { await api('remove', { table: 'Products', ids: [x.sku] }); this.done([x]); }
-      if (!(this.tblWait > Date.now())) {   // ตารางทั่วไป: ส่งเป็นชุดต่อตาราง · ถ้าเซิร์ฟเวอร์ยังไม่รองรับ (ยังไม่อัปเดต Apps Script) เก็บไว้ในเครื่อง ลองใหม่ทุก 5 นาที
-        const T = {}; this.list.filter(x => x.k === 'tbl').forEach(x => (T[x.table] = T[x.table] || []).push(x));
-        for (const [t, xs] of Object.entries(T)) for (let i = 0; i < xs.length; i += 200) { const part = xs.slice(i, i + 200); try { await api('upsert', { table: t, rows: part.map(x => x.row) }); this.done(part); } catch (e) { if (e.offline) throw e; this.tblWait = Date.now() + 300000; this.tblErr = e.message; break; } }
-      }
-      for (const x of this.list.filter(x => x.k === 'sc')) { try { await api('upsert', { table: 'StockCounts', rows: [x.row] }); } catch (e) { if (e.offline) throw e; } this.done([x]); }   // ประวัตินับ/ปรับสต็อกระหว่างวัน (ไม่มีสิทธิ์ = ข้าม)
-      this.err = '';
-    } catch (e) { this.err = e.message; this.rt = setTimeout(() => this.flush(), e.offline ? 20000 : 30000); if (!e.offline) toast('ส่งข้อมูลสินค้าไม่สำเร็จ จะลองใหม่: ' + e.message, 1); }
-    this.busy = false; try { window.Sync && Sync.badge(); } catch (e) { }
-    const pend = this.list.filter(x => !(x.k === 'tbl' && this.tblWait > Date.now())).length;
-    if (pend && !this.rt) this.kick(1500); else if (this.n() && !this.rt) this.rt = setTimeout(() => { this.rt = null; this.flush(); }, 300000);
+  same(d, x) { return d.k === x.k && d.sku === x.sku && d.at === x.at && (d.v || 1) === (x.v || 1) && (d.name || '') === (x.name || '') && (d.table || '') === (x.table || ''); },
+  // v2.7.14: ส่งไม่ผ่าน → จำข้อผิดพลาดรายชิ้น + เว้นระยะลองใหม่ (30 วิ → 1 → 2 … สูงสุด 10 นาที) รายการอื่นยังส่งต่อได้ ไม่ค้างทั้งคิว
+  fail(items, e) {
+    const now = Date.now(), L = this.list; let first = 0;
+    L.forEach(x => { if (!items.some(d => this.same(d, x))) return; x.n = (x.n || 0) + 1; if (x.n === 1) first++; x.e = String(e.message || e).slice(0, 200); x.lt = now; x.pin = e.pin ? 1 : 0; x.nt = now + (e.pin ? 600000 : Math.min(30000 * Math.pow(2, x.n - 1), 600000)); });
+    this.list = L; return first;
   },
-  done(items) { const L = this.list.filter(x => !items.some(d => d.k === x.k && d.sku === x.sku && d.at === x.at && (d.v || 1) === (x.v || 1) && (d.name || '') === (x.name || '') && (d.table || '') === (x.table || ''))); this.list = L; }
+  // ลองใหม่ทันที (ปุ่ม "ส่งตอนนี้" / "ลองอีกครั้ง")
+  key(x) { return x.k + '|' + (x.table || '') + '|' + (x.sku || x.name || '') + '|' + x.at; },
+  retry(key) { const L = this.list; L.forEach(x => { if (key == null || this.key(x) === key) delete x.nt; }); this.list = L; return this.flush({ manual: 1 }); },
+  drop(key) { this.list = this.list.filter(x => this.key(x) !== key); try { window.Sync && (Sync.badge(), Sync.ping()); } catch (e) { } },
+  async flush(o = {}) {
+    if (!S.user) return;
+    if (this.busy) { if (Date.now() - (this.busyAt || 0) < 150000) return; this.busy = false; }   // กันค้าง: งานเดิมไม่จบเกิน 2.5 นาที → เริ่มใหม่
+    const now0 = Date.now(), due = x => o.manual || !(x.nt > now0);
+    if (!this.list.some(due)) { this.sched(); return; }
+    this.busy = true; this.busyAt = now0; clearTimeout(this.rt); this.rt = null;
+    // ถามรหัสเจ้าของร้านได้เฉพาะตอนผู้ใช้เพิ่งกดบันทึก/กดส่งเอง — ส่งเบื้องหลังจะไม่เด้งหน้าต่างขึ้นมาเอง
+    let ia = !!o.manual || now0 - (this.userAt || 0) < 15000, budget = 40, firstFail = 0, lastErr = null;
+    const call = (a, p) => { budget--; return ia ? api(a, p) : api(a, p, true); };
+    const general = e => e.pin || /สิทธิ์|AUTH|เข้าสู่ระบบ|ไม่พบตาราง/.test(e.message || '');
+    const run = async (xs, fn) => {
+      if (!xs.length) return;
+      try { await fn(xs); this.done(xs); }
+      catch (e) {
+        if (e.offline) throw e;
+        lastErr = e; if (e.pin) ia = false;   // ยกเลิก/ไม่มีรหัส → ส่วนที่เหลือรอบนี้ไม่ถามซ้ำ
+        if (xs.length > 1 && !general(e) && budget > 0) { const h = Math.ceil(xs.length / 2); await run(xs.slice(0, h), fn); await run(xs.slice(h), fn); return; }   // แยกครึ่งหาแถวที่มีปัญหา
+        firstFail += this.fail(xs, e);
+      }
+    };
+    try {
+      const pick = k => this.list.filter(x => x.k === k && due(x));
+      const ups = pick('u');
+      for (let i = 0; i < ups.length; i += 200) await run(ups.slice(i, i + 200), xs => call('upsert', { table: 'Products', rows: xs.map(x => x.row) }));
+      for (const x of pick('cat')) { try { await call('renameCategory', { from: '', to: x.name }); } catch (e) { if (e.offline) throw e; } this.done([x]); }
+      for (const x of pick('img')) await run([x], async ([y]) => {
+        let d = y.data || '';
+        if (d.length > 45000 && window.Img && Img.shrink) { try { d = await Img.shrink(await (await fetch(d)).blob(), 240); if (Img.map) { Img.map[y.sku] = d; Img.persist(); } } catch (e) { } }   // ช่องใน Google Sheets รับได้ไม่เกิน 50,000 ตัวอักษร
+        await call('upsert', { table: 'Images', rows: [{ sku: y.sku, data: d }] });
+      });
+      for (const x of pick('imgDel')) await run([x], ([y]) => call('remove', { table: 'Images', ids: [y.sku] }));
+      for (const x of pick('del')) await run([x], ([y]) => call('remove', { table: 'Products', ids: [y.sku] }));
+      if (!(this.tblWait > Date.now()) || o.manual) {   // ตารางทั่วไป: ส่งเป็นชุดต่อตาราง · ถ้าเซิร์ฟเวอร์ยังไม่รองรับ (ยังไม่อัปเดต Apps Script) เก็บไว้ในเครื่อง ลองใหม่ทุก 5 นาที
+        const T = {}; this.list.filter(x => x.k === 'tbl').forEach(x => (T[x.table] = T[x.table] || []).push(x));
+        for (const [t, xs] of Object.entries(T)) for (let i = 0; i < xs.length; i += 200) { const part = xs.slice(i, i + 200); try { await call('upsert', { table: t, rows: part.map(x => x.row) }); this.done(part); } catch (e) { if (e.offline) throw e; this.tblWait = Date.now() + 300000; this.tblErr = e.message; break; } }
+      }
+      for (const x of pick('sc')) { try { await call('upsert', { table: 'StockCounts', rows: [x.row] }); } catch (e) { if (e.offline) throw e; } this.done([x]); }   // ประวัตินับ/ปรับสต็อกระหว่างวัน (ไม่มีสิทธิ์ = ข้าม)
+      this.err = lastErr ? lastErr.message : ''; this.off = 0;
+      if (lastErr && (firstFail || o.manual)) toast(lastErr.pin ? 'ข้อมูลสินค้ารอรหัสเจ้าของร้าน — แตะแถบ "รอส่ง" มุมขวาบนเพื่อส่ง' : 'ส่งข้อมูลสินค้าไม่สำเร็จบางรายการ: ' + lastErr.message, 1);
+    } catch (e) { this.err = e.message; this.off = 1; this.rt = setTimeout(() => { this.rt = null; this.flush(); }, 20000); if (o.manual) toast('ยังส่งข้อมูลสินค้าไม่ได้: ' + e.message, 1); }
+    this.busy = false; try { window.Sync && (Sync.badge(), Sync.ping()); } catch (e) { }
+    this.sched();
+  },
+  // นัดรอบถัดไป: รายการที่ถึงเวลาแล้ว → ส่งต่อทันที · ไม่งั้นรอถึงเวลาลองใหม่ของรายการที่ใกล้ที่สุด
+  sched() {
+    if (this.rt || this.busy) return; const L = this.list; if (!L.length) return;
+    const now = Date.now(), nx = Math.min(...L.map(x => x.k === 'tbl' && this.tblWait > now ? this.tblWait : (x.nt || 0)));
+    const w = Math.max(1500, Math.min(nx - now, 600000));
+    this.rt = setTimeout(() => { this.rt = null; this.flush(); }, w);
+  },
+  done(items) { const L = this.list.filter(x => !items.some(d => this.same(d, x))); this.list = L; }
 };
 window.ProdQ = ProdQ;
-addEventListener('online', () => ProdQ.flush()); document.addEventListener('mm:booted', () => setTimeout(() => ProdQ.flush(), 1500)); setInterval(() => { if (ProdQ.n() && !ProdQ.busy && !ProdQ.rt) ProdQ.flush(); }, 30000);
+addEventListener('online', () => { const L = ProdQ.list; L.forEach(x => { if (!x.pin) delete x.nt; }); ProdQ.list = L; ProdQ.flush(); }); document.addEventListener('mm:booted', () => setTimeout(() => ProdQ.flush(), 1500)); setInterval(() => { if (ProdQ.n() && !ProdQ.busy && !ProdQ.rt) ProdQ.flush(); }, 30000);
 // ลบสินค้าในเครื่องทันที แล้วส่งเบื้องหลัง
 function removeProductLocal(sku) { S.products = S.products.filter(x => x.sku !== sku); LS.set('products', S.products); buildIndex(); ProdQ.add([{ k: 'del', sku }]); }
 async function editProduct(p0) {
@@ -3922,24 +3965,24 @@ window.addEventListener('hashchange', () => { if (Nav.ready) return; const v = l
 loadScript('https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.6/JsBarcode.all.min.js', 'JsBarcode').catch(() => { });
 </script>
 <!-- ไฟล์ js ใส่ ?v=เวอร์ชัน เพื่อให้เบราว์เซอร์โหลดของใหม่ทันทีที่อัปเดต (ต้องตรงกับ APP_VER) -->
-<script src="qr.js?v=2.7.13"></script>
-<script src="logic.js?v=2.7.13"></script>
-<script src="cache.js?v=2.7.13"></script>
-<script src="offline.js?v=2.7.13"></script>
-<script src="scanner.js?v=2.7.13"></script>
-<script src="printer.js?v=2.7.13"></script>
-<script src="pos.js?v=2.7.13"></script>
-<script src="idle.js?v=2.7.13"></script>
-<script src="display.js?v=2.7.13"></script>
-<script src="reports.js?v=2.7.13"></script>
-<script src="inventory.js?v=2.7.13"></script>
-<script src="people.js?v=2.7.13"></script>
-<script src="quality.js?v=2.7.13"></script>
-<script src="services.js?v=2.7.13"></script>
-<script src="owner.js?v=2.7.13"></script>
-<script src="books.js?v=2.7.13"></script>
-<script src="restock.js?v=2.7.13"></script>
-<script src="asks.js?v=2.7.13"></script>
+<script src="qr.js?v=2.7.14"></script>
+<script src="logic.js?v=2.7.14"></script>
+<script src="cache.js?v=2.7.14"></script>
+<script src="offline.js?v=2.7.14"></script>
+<script src="scanner.js?v=2.7.14"></script>
+<script src="printer.js?v=2.7.14"></script>
+<script src="pos.js?v=2.7.14"></script>
+<script src="idle.js?v=2.7.14"></script>
+<script src="display.js?v=2.7.14"></script>
+<script src="reports.js?v=2.7.14"></script>
+<script src="inventory.js?v=2.7.14"></script>
+<script src="people.js?v=2.7.14"></script>
+<script src="quality.js?v=2.7.14"></script>
+<script src="services.js?v=2.7.14"></script>
+<script src="owner.js?v=2.7.14"></script>
+<script src="books.js?v=2.7.14"></script>
+<script src="restock.js?v=2.7.14"></script>
+<script src="asks.js?v=2.7.14"></script>
 <script>
 boot();
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
