@@ -26,6 +26,12 @@ const idleCfg = dc => { const c = { ...IDLE_DEF, ...((dc && dc.idle) || {}) }; c
 const idleVLay = c => { const v = c && c.vlay; return ['full', 'split', 'band', 'pip', 'free'].includes(v) ? v : (c && c.vfull === false ? 'split' : 'full'); };
 // v2.7.17: free = เจ้าของลากวาง/ย่อขยายกรอบวิดีโอเอง (เก็บเป็น % ของจอ) · ข้อมูลร้านจัดฝั่งซ้ายแบบ split
 const IDLE_VBOX = { x: 37, y: 8, w: 60 };
+// v2.7.18: ตำแหน่งชุดข้อมูลร้าน (รูปแบบ กำหนดเอง) — x,y เป็น % ของจอ · s = ขนาด (เท่า)
+const IDLE_POS = { logo: { x: 11, y: 3, s: 1 }, qr: { x: 11, y: 58.5, s: 1 }, ph: { x: 3, y: 85, s: 1 },
+  // v2.7.18: ข้อความแต่ละบรรทัดย้าย/ปรับขนาดแยกกัน (x = กึ่งกลางบรรทัด)
+  wel: { x: 17.5, y: 20, s: 1 }, sub: { x: 17.5, y: 45, s: 1 }, note: { x: 17.5, y: 50.5, s: 1 }, promo: { x: 17.5, y: 54.5, s: 1 } };
+const idlePosDef = k => IDLE_POS[k] || (/^ln\d+$/.test(k) ? { x: 17.5, y: 31 + 4.5 * +k.slice(2), s: 1 } : { x: 10, y: 10, s: 1 });
+const idlePos = (c, keys) => { const P = (c && c.pos) || {}, o = {}; [...new Set([...Object.keys(IDLE_POS), ...(keys || []), ...Object.keys(P)])].forEach(k => { const d = idlePosDef(k), v = P[k] || {}; o[k] = { x: Math.max(-5, Math.min(105, isFinite(+v.x) && v.x !== '' && v.x != null ? +v.x : d.x)), y: Math.max(-5, Math.min(98, isFinite(+v.y) && v.y != null && v.y !== '' ? +v.y : d.y)), s: Math.max(.3, Math.min(5, +v.s || d.s)) }; }); return o; };
 const idleVBox = c => { const b = { ...IDLE_VBOX, ...((c && c.vbox) || {}) }; b.w = Math.max(15, Math.min(100, +b.w || 60)); b.x = Math.max(0, Math.min(100 - b.w, +b.x || 0)); b.y = Math.max(0, Math.min(95, +b.y || 0)); return b; };
 // v2.7.16: วิดีโอหลายคลิปเล่นต่อกัน — { t:'f', id } = ไฟล์ที่อัปโหลด (เก็บในเครื่องจอลูกค้า เล่นได้แม้ไม่มีเน็ต) · { t:'yt', v } = YouTube (ต้องมีเน็ต) · { t:'url', v } = ลิงก์ .mp4
 function idleVids(c) {
@@ -89,12 +95,16 @@ function idleScene(s, preview) {
       ${scooter ? `<g transform="translate(0 700)">${scooter}</g>` : ''}
     </svg>
     <div class="iconf">${conf}</div>
+    ${vl === 'free' ? (() => {
+      const P = idlePos(c, lines.map((_, i) => 'ln' + i)), it = (k, h, ctr) => h ? `<div class="ifx ifx-${k}${ctr ? ' ifc' : ''}" data-fk="${k}" style="left:${P[k].x}%;top:${P[k].y}%;--s:${P[k].s}">${h}</div>` : '';
+      return `<div class="ilay ifree">${it('logo', `<img class="ilogo" src="${s.brandC || 'logo.png'}" alt="">`)}${it('wel', s.welcome ? `<div class="iwel">${esc(s.welcome)}</div>` : '', 1)}${lines.map((l, i) => it('ln' + i, `<div class="iln${i ? '' : ' b'}">${esc(l)}</div>`, 1)).join('')}${it('sub', c.sub ? `<div class="isub">${esc(c.sub)}</div>` : '', 1)}${it('note', c.note ? `<div class="inote">${esc(c.note)}</div>` : '', 1)}${it('promo', s.promo ? `<div class="ipromo">${esc(s.promo)}</div>` : '', 1)}${it('qr', c.qr ? `<div class="iqr" data-qr="${esc(c.qr)}"></div>` : '')}${it('ph', c.phone ? `<div class="iph">📞 สั่งเลย โทร. <b>${esc(c.phone)}</b></div>` : '')}<div class="iright"><div class="ivw">${vid}</div></div></div></div>`;
+    })() : `
     <div class="ilay">
       <div class="ileft"><img class="ilogo" src="${s.brandC || 'logo.png'}" alt="">${s.welcome ? `<div class="iwel">${esc(s.welcome)}</div>` : ''}${lines.map((l, i) => `<div class="iln${i ? '' : ' b'}">${esc(l)}</div>`).join('')}</div>
       <div class="iright">${vid ? `<div class="ivw">${vid}</div>${head.replace('class="ihd"', 'class="ihd sm"')}` : head}</div>
       <div class="ibot">${c.sub ? `<div class="isub">${esc(c.sub)}</div>` : ''}${c.note ? `<div class="inote">${esc(c.note)}</div>` : ''}${s.promo ? `<div class="ipromo">${esc(s.promo)}</div>` : ''}</div>
       <div class="icta">${c.qr ? `<div class="iqr" data-qr="${esc(c.qr)}"></div>` : ''}${c.phone ? `<div class="iph">📞 สั่งเลย โทร. <b>${esc(c.phone)}</b></div>` : ''}</div>
-    </div></div>`;
+    </div></div>`}`;
 }
 // วาด QR ในหน้าจอว่าง (ทำหลังใส่ HTML)
 function idleSlides(root) {
@@ -163,6 +173,9 @@ function idleAfter(root) {
 .idsc.vl-split .iright{grid-column:2;grid-row:1/4;align-self:stretch;justify-content:center}
 .idsc.vl-split .iright .ihd{display:none}
 .idsc.vl-split .ivw{width:min(100%,calc(80cqh*16/9));max-width:none;margin:0;border:.6cqmin solid #fff}
+.idsc.vl-free .ilay.ifree{display:block;padding:0}.idsc.vl-free .ifx{position:absolute;transform-origin:0 0;transform:scale(var(--s,1));z-index:5}
+.idsc.vl-free .ifx.ifc{transform-origin:50% 0;transform:translateX(-50%) scale(var(--s,1));width:max-content;white-space:nowrap;text-align:center}.idsc.vl-free .ifx.ifc.ifx-wel{white-space:normal;max-width:34cqw}.idsc.vl-free .ifx-sub,.idsc.vl-free .ifx-note{text-shadow:0 0 1cqmin #fff,0 0 2cqmin #fff}
+.idsc.vl-free .ifx-ph .iph{animation:none}.idsc.vl-free .iright{position:static}
 .idsc.vl-free .ivw{box-sizing:border-box;position:absolute;left:var(--vx);top:var(--vy);width:var(--vw)!important;height:auto;aspect-ratio:16/9;max-width:none;z-index:4;margin:0}
 .idsc.vl-band .ilay{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr) auto;grid-template-rows:minmax(0,1fr) auto;padding:2.5cqh 3cqw 2.5cqh;gap:2cqh 2cqw}
 .idsc.vl-band .ilay::before{content:"";grid-column:1/4;grid-row:2;margin:-1.2cqh -1.5cqw;background:#fffffff2;border-radius:2cqmin;box-shadow:0 .6cqmin 2.5cqmin #0002}

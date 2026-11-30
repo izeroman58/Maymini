@@ -296,10 +296,11 @@ const IdleVid = {
       let started = 0;
       this.yt = new YT.Player(d, {
         videoId: it.v, host: 'https://www.youtube-nocookie.com', width: '100%', height: '100%',
-        playerVars: { autoplay: 1, mute: 1, controls: 0, playsinline: 1, rel: 0, modestbranding: 1, iv_load_policy: 3, disablekb: 1, fs: 0 },
+        playerVars: { autoplay: 1, mute: 1, controls: 0, playsinline: 1, rel: 0, modestbranding: 1, iv_load_policy: 3, disablekb: 1, fs: 0, cc_load_policy: 0 },
         events: {
-          onReady: e => { this.ytSound(); e.target.playVideo(); },
-          onStateChange: e => { if (e.data === 2 && this.yt === e.target && !this.parked) { try { e.target.mute(); e.target.playVideo(); } catch (er) { } if (DispSound.want()) DispSound.need(); } if (e.data === 1) { started = 1; this.fails = 0; this.empty(false); } if (e.data === 0) { if (one) { e.target.seekTo(0); e.target.playVideo(); } else this.next(); } },
+          onReady: e => { this.ytNoCC(e.target); this.ytSound(); e.target.playVideo(); },
+          onApiChange: e => this.ytNoCC(e.target),   // v2.7.18: ปิดคำบรรยาย (CC) อัตโนมัติ
+          onStateChange: e => { if (e.data === 1 && !this.ccOff) { this.ccOff = 1; this.ytNoCC(e.target); } if (e.data === -1 || e.data === 0) this.ccOff = 0; if (e.data === 2 && this.yt === e.target && !this.parked) { try { e.target.mute(); e.target.playVideo(); } catch (er) { } if (DispSound.want()) DispSound.need(); } if (e.data === 1) { started = 1; this.fails = 0; this.empty(false); } if (e.data === 0) { if (one) { e.target.seekTo(0); e.target.playVideo(); } else this.next(); } },
           onError: () => skip()
         }
       });
@@ -317,6 +318,8 @@ const IdleVid = {
     DispSound.apply(v); if (v.paused) v.play().catch(() => { });
     this.t = setTimeout(() => this.next(), one ? 6 * 3600e3 : 10 * 60000);   // กันคลิปค้าง
   },
+  // ปิดคำบรรยาย/ซับไตเติลของ YouTube (เปิดค้างไว้จากบัญชีหรือเจ้าของคลิปบังคับ) · ซับที่ฝังในภาพมาจากต้นคลิป ปิดไม่ได้
+  ytNoCC(p) { try { p.unloadModule && (p.unloadModule('captions'), p.unloadModule('cc')); p.setOption && p.setOption('captions', 'track', {}); } catch (e) { } },
   // YouTube: เปิด/ปิดเสียงตามการตั้งค่า · เบราว์เซอร์ไม่ยอม (ยังไม่แตะจอ) → เงียบไว้ก่อน
   ytSound() {
     const p = this.yt; if (!p || !p.mute) return;
@@ -352,6 +355,12 @@ VIEWS.display = (root, hash) => {
    .dsp [hidden]{display:none!important}
    .dsp .bd{flex:1;display:flex;min-height:0}
 .dsp .bd{position:relative}.dsp.vfs .ft{display:none}.dsp .bd>.ivw.ivfull .ivs,.dsp .bd>.ivw.ivfull .ivp{width:100%;height:100%}.dsp .bd>.ivw.ivfull video,.dsp .bd>.ivw.ivfull iframe{width:100%;height:100%;border:0;display:block;object-fit:contain;background:#000}.dsp .bd>.ivw.ivfull{position:absolute;inset:0;z-index:5;max-width:none;width:100%;height:100%;aspect-ratio:auto;border-radius:0;margin:0;box-shadow:none;background:#000}
+/* v2.7.18: เต็มจอจริง — วิดีโอเต็มทั้งจอ แถบแดง (โลโก้+เวลา) วางทับด้านบน · ขยายให้เต็มกรอบไม่มีขอบดำ (ตัดขอบที่เกินเล็กน้อย) */
+.dsp.vfs .hd{position:relative;z-index:20;box-shadow:0 2px 10px #0004}
+.dsp.vfs .bd>.ivw.ivfull{position:fixed;inset:0;z-index:5;overflow:hidden}
+.dsp.vfs .bd>.ivw.ivfull .ivp{position:relative;overflow:hidden}
+.dsp.vfs .bd>.ivw.ivfull video{object-fit:cover}
+.dsp.vfs .bd>.ivw.ivfull iframe{position:absolute;left:50%;top:50%;width:max(100vw,177.78vh)!important;height:max(100vh,56.25vw)!important;transform:translate(-50%,-50%)}
    .dsp .lst{flex:2;min-width:0;min-height:0;padding:1.5vmin 3vmin;display:flex;flex-direction:column;justify-content:flex-start}
    .dsp .rp{flex:1;min-width:0;background:var(--red);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:1.2vmin;padding:2vmin}
    .dsp .rp .rl{font-size:clamp(16px,4.6vmin,40px);font-weight:600}
@@ -743,7 +752,7 @@ function idleSettings(box) {
     const p = $('#ipv', box);
     if (c.style === 'off') { p.innerHTML = '<div class="center muted" style="height:100%;display:flex;align-items:center;justify-content:center">แบบเดิม: โลโก้ร้าน + ข้อความต้อนรับ + โปรโมชัน</div>'; return; }
     p.innerHTML = idleScene({ idle: { ...c }, welcome: dc.welcome, promo: dc.promo, shop: S.settings.shopName, brandC: S.settings.brandLogo }, true);
-    if (idleVLay(c) === 'free' && idleVids(c).length) vboxEdit(p);
+    if (idleVLay(c) === 'free' && idleVids(c).length) { vboxEdit(p); const ph = $('.ivph', p); }
     if (idleVLay(c) === 'full' && idleVids(c).length) { const w = $('.ivw', p), sc = $('.idsc', p); if (w && sc) { sc.style.position = 'relative'; w.style.cssText = 'position:absolute;inset:0;z-index:5;max-width:none;width:100%;height:100%;border-radius:0;margin:0'; sc.appendChild(w); } }
     idleAfter(p);
   };
@@ -751,19 +760,40 @@ function idleSettings(box) {
   const saveNow = async () => { await saveSetting('displayCfg', { ...cfg('displayCfg', {}), idle: { ...c } }); Display.repush && Display.repush(); };
   // ---- v2.7.17: ลากย้าย/ย่อขยายกรอบวิดีโอบนตัวอย่าง (รูปแบบ กำหนดเอง) ----
   let vbDirty = false;
+  // v2.7.18: ลากย้าย/ย่อขยาย กรอบวิดีโอ + โลโก้ ข้อความ ข้อความโปรโมชัน QR เบอร์โทร บนตัวอย่าง (รูปแบบ กำหนดเอง)
   const vboxEdit = p => {
-    const sc = $('.idsc', p), w = sc && $('.ivw', sc); if (!w) return;
-    w.style.cursor = 'move'; w.style.outline = '2px dashed #4E9BD6'; w.style.touchAction = 'none';
-    const hd = document.createElement('div'); hd.style.cssText = 'position:absolute;right:-8px;bottom:-8px;width:22px;height:22px;border-radius:50%;background:#4E9BD6;border:3px solid #fff;cursor:nwse-resize;z-index:6;touch-action:none'; w.appendChild(hd); w.style.overflow = 'visible';
-    const tip = $('.ivph', w); if (tip) tip.textContent = '✥ ลากเพื่อย้าย · ลากจุดฟ้ามุมขวาล่างเพื่อย่อ/ขยาย';
-    const apply = () => { const b = idleVBox(c); c.vbox = b; sc.style.setProperty('--vx', b.x + '%'); sc.style.setProperty('--vy', b.y + '%'); sc.style.setProperty('--vw', b.w + '%'); };
-    const start = (e, mode) => {
-      e.preventDefault(); e.stopPropagation(); const R = sc.getBoundingClientRect(), b0 = idleVBox(c), x0 = e.clientX, y0 = e.clientY;
-      const mv = ev => { const dx = (ev.clientX - x0) / R.width * 100, dy = (ev.clientY - y0) / R.height * 100; c.vbox = mode === 'm' ? { ...b0, x: Math.round((b0.x + dx) * 2) / 2, y: Math.round((b0.y + dy) * 2) / 2 } : { ...b0, w: Math.round((b0.w + dx) * 2) / 2 }; apply(); vbDirty = true; const sv = $('#vbsv', box); if (sv) sv.disabled = false; };
-      const up = () => { removeEventListener('pointermove', mv); removeEventListener('pointerup', up); removeEventListener('pointercancel', up); };
-      addEventListener('pointermove', mv); addEventListener('pointerup', up); addEventListener('pointercancel', up);
+    const sc = $('.idsc', p); if (!sc) return;
+    const handle = el => { const hd = document.createElement('div'); hd.className = 'vbh'; hd.style.cssText = 'position:absolute;right:-9px;bottom:-9px;width:20px;height:20px;border-radius:50%;background:#4E9BD6;border:3px solid #fff;cursor:nwse-resize;z-index:9;touch-action:none'; el.appendChild(hd); return hd; };
+    const dirty = () => { vbDirty = true; const sv = $('#vbsv', box); if (sv) sv.disabled = false; };
+    const drag = (el, hd, get, set) => {
+      el.style.cursor = 'move'; el.style.outline = '2px dashed #4E9BD6'; el.style.outlineOffset = '2px'; el.style.touchAction = 'none';
+      const start = (e, mode) => {
+        e.preventDefault(); e.stopPropagation(); const R = sc.getBoundingClientRect(), b0 = get(), x0 = e.clientX, y0 = e.clientY, ew = el.getBoundingClientRect().width || 1;
+        const mv = ev => { const dx = ev.clientX - x0, dy = ev.clientY - y0; set(b0, mode, dx / R.width * 100, dy / R.height * 100, dx / ew); dirty(); };
+        const up = () => { removeEventListener('pointermove', mv); removeEventListener('pointerup', up); removeEventListener('pointercancel', up); };
+        addEventListener('pointermove', mv); addEventListener('pointerup', up); addEventListener('pointercancel', up);
+      };
+      el.addEventListener('pointerdown', e => start(e, 'm')); hd.addEventListener('pointerdown', e => start(e, 'r'));
     };
-    w.addEventListener('pointerdown', e => start(e, 'm')); hd.addEventListener('pointerdown', e => start(e, 'r'));
+    const r2 = v => Math.round(v * 2) / 2;
+    // กรอบวิดีโอ
+    const w = $('.ivw', sc);
+    if (w) {
+      w.style.overflow = 'visible'; const tip = $('.ivph', w); if (tip) tip.textContent = '🎬 วิดีโอ — ลากย้าย · จุดฟ้า = ย่อ/ขยาย';
+      drag(w, handle(w), () => idleVBox(c), (b0, m, dx, dy) => {
+        c.vbox = m === 'm' ? { ...b0, x: r2(b0.x + dx), y: r2(b0.y + dy) } : { ...b0, w: r2(b0.w + dx) };
+        const b = idleVBox(c); c.vbox = b; sc.style.setProperty('--vx', b.x + '%'); sc.style.setProperty('--vy', b.y + '%'); sc.style.setProperty('--vw', b.w + '%');
+      });
+    }
+    // ชุดข้อมูลร้าน
+    $$('.ifx', sc).forEach(el => {
+      const k = el.dataset.fk;
+      drag(el, handle(el), () => idlePos(c, [k])[k], (b0, m, dx, dy, rel) => {
+        const P = idlePos(c, [k]);
+        P[k] = m === 'm' ? { ...b0, x: r2(b0.x + dx), y: r2(b0.y + dy) } : { ...b0, s: Math.max(.3, Math.min(5, Math.round(b0.s * (1 + (el.classList.contains('ifc') ? 2 * rel : rel)) * 20) / 20)) };
+        c.pos = P; const q = idlePos(c, [k])[k]; el.style.left = q.x + '%'; el.style.top = q.y + '%'; el.style.setProperty('--s', q.s);
+      });
+    });
   };
   // ---- v2.7.16: วิดีโอหลายคลิป (เล่นต่อกันวนไป) ----
   c.vids = idleVids(c); c.yt = '';
@@ -777,7 +807,7 @@ function idleSettings(box) {
         <button class="btn ghost sm" data-vu="${i}" ${i ? '' : 'disabled'}>▲</button><button class="btn ghost sm" data-vd="${i}" ${i < L.length - 1 ? '' : 'disabled'}>▼</button>
         <button class="btn ghost sm" data-vr="${i}" style="color:var(--red)">${I(IC.trash, 16)}</button></div>`).join('') : '<div class="small muted" style="padding:6px 0">ยังไม่มีวิดีโอ</div>'}
       ${L.length ? `<div class="small" style="margin-top:10px;font-weight:700">รูปแบบเมื่อเล่นวิดีโอ</div><div class="seg" id="ivlay" style="margin-top:6px;display:grid;grid-template-columns:repeat(auto-fit,minmax(88px,1fr));gap:6px">${[['full', 'เต็มจอ', '🖥️'], ['split', 'ซ้ายข้อมูล ขวาวิดีโอ', '◧'], ['band', 'วิดีโอใหญ่ + แถบล่าง', '⬒'], ['pip', 'วิดีโอมุมขวาบน', '◳'], ['free', 'กำหนดเอง (ลากวาง)', '✥']].map(([k, t, ic]) => `<button class="btn ${idleVLay(c) === k ? 'primary' : 'ghost'}" data-vl="${k}" style="flex-direction:column;padding:8px 4px;font-size:13px;line-height:1.25;min-height:64px"><span style="font-size:22px">${ic}</span>${t}</button>`).join('')}</div>` : ''}
-      ${L.length && idleVLay(c) === 'free' ? `<div class="small muted" style="margin-top:8px">ลากกรอบวิดีโอบน <b>ตัวอย่างด้านบน</b> เพื่อย้าย · ลากจุดฟ้ามุมขวาล่างเพื่อย่อ/ขยาย (สัดส่วน 16:9) แล้วกดบันทึก — ข้อมูลร้านอยู่ฝั่งซ้าย ระวังวางกรอบทับ</div><div class="row" style="gap:8px;margin-top:6px"><button class="btn primary grow" id="vbsv" disabled>💾 บันทึกตำแหน่งวิดีโอ</button><button class="btn ghost" id="vbrs">↺ ค่าเริ่มต้น</button></div>` : ''}
+      ${L.length && idleVLay(c) === 'free' ? `<div class="small muted" style="margin-top:8px">บน <b>ตัวอย่างด้านบน</b> ลากย้าย <b>วิดีโอ · โลโก้ · ข้อความทีละบรรทัด · QR · เบอร์โทร</b> ได้อิสระ · ลากจุดฟ้ามุมขวาล่างของแต่ละชิ้นเพื่อย่อ/ขยาย (ตัวหนังสือแต่ละบรรทัดปรับขนาดแยกกัน) แล้วกดบันทึก</div><div class="row" style="gap:8px;margin-top:6px;flex-wrap:wrap"><button class="btn ghost" id="vbbig">⛶ จัดบนจอใหญ่</button><button class="btn primary grow" id="vbsv" disabled>💾 บันทึกตำแหน่ง</button><button class="btn ghost" id="vbrs">↺ ค่าเริ่มต้น</button></div>` : ''}
       <div class="row" style="gap:8px;margin-top:8px"><input class="in grow" id="iyt" placeholder="วางลิงก์ YouTube (วางหลายลิงก์พร้อมกันได้)"><button class="btn ghost" id="iyta">+ เพิ่มลิงก์</button></div>
       <label class="btn ghost block" style="margin-top:8px" ${L.length >= 20 ? 'style="opacity:.5;pointer-events:none"' : ''}>💾 อัปโหลดคลิปวิดีโอ (MP4 ไม่เกิน 10 MB) — เล่นได้แม้ไม่มีเน็ต<input type="file" id="ivf" accept="video/mp4,video/webm" hidden multiple></label>
       <div class="tiny muted" style="margin-top:6px;line-height:1.55">• <b>คลิปที่อัปโหลด</b> เก็บใน Google Drive แล้วจอลูกค้าโหลดมาเก็บในเครื่องครั้งเดียว เล่นวนได้แม้เน็ตหลุด ไม่เปลืองเน็ต<br>• <b>ลิงก์ YouTube</b> เล่นจาก YouTube ทุกรอบ ต้องมีเน็ต (ระบบดาวน์โหลดคลิปจาก YouTube ไม่ได้ — ถ้าเป็นคลิปของช่องร้านเอง ดาวน์โหลด MP4 ได้จาก YouTube Studio แล้วอัปโหลดที่ปุ่ม 💾)<br>• แนะนำคลิปแนวนอน 16:9 เช่น 1280×720 ยาวไม่เกิน 30–60 วินาที · เสียงตั้งที่การ์ด 🔊 เสียงบนจอลูกค้า</div>`;
@@ -787,8 +817,20 @@ function idleSettings(box) {
     $$('[data-vd]', w).forEach(b => b.onclick = () => mv(+b.dataset.vd, +b.dataset.vd + 1));
     $$('[data-vr]', w).forEach(b => b.onclick = async () => { const x = c.vids[+b.dataset.vr]; if (!(await confirmDlg('ลบวิดีโอนี้ออกจากรายการ?', 'ลบ', true))) return; c.vids.splice(+b.dataset.vr, 1); if (x.t === 'f') { api('adDelete', { id: x.id }).catch(() => { }); AdFiles.drop(x.id); } sv('ลบแล้ว'); });
     $$('[data-vl]', w).forEach(b => b.onclick = () => { c.vlay = b.dataset.vl; delete c.vfull; sv('เปลี่ยนรูปแบบแล้ว — ดูตัวอย่างด้านบน'); });
-    const vbs = $('#vbsv', w); if (vbs) vbs.onclick = () => { c.vbox = idleVBox(c); vbDirty = false; sv('บันทึกตำแหน่งวิดีโอแล้ว — จอลูกค้าทุกเครื่องเปลี่ยนภายใน ~30 วินาที'); };
-    const vbr = $('#vbrs', w); if (vbr) vbr.onclick = () => { c.vbox = { ...IDLE_VBOX }; vbDirty = false; sv('กลับเป็นตำแหน่งเริ่มต้นแล้ว'); };
+    // จัดตำแหน่งบนตัวอย่างขนาดใหญ่ (มือถือแนะนำหมุนแนวนอน) — ตำแหน่งเก็บเป็น % จึงเหมือนกันทุกขนาด
+    const vbb = $('#vbbig', w); if (vbb) vbb.onclick = () => {
+      const ip = $('#ipv', box); if (!ip) return; const ph = document.createComment('ipv'); ip.before(ph);
+      const ov = document.createElement('div'); ov.style.cssText = 'position:fixed;inset:0;z-index:300;background:#111d;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:10px';
+      const bar = document.createElement('div'); bar.style.cssText = 'display:flex;gap:8px;flex-wrap:wrap;justify-content:center';
+      bar.innerHTML = '<span style="color:#fff;align-self:center;font-size:13px">ลากชิ้นงานเพื่อย้าย · จุดฟ้า = ย่อ/ขยาย · มือถือหมุนแนวนอนจะจัดง่ายขึ้น</span><button class="btn primary" data-s>💾 บันทึกตำแหน่ง</button><button class="btn" data-x>✕ ปิด</button>';
+      const fit = () => { const W = innerWidth - 20, H = innerHeight - 90; const w0 = Math.min(W, H * 16 / 9); ip.style.width = w0 + 'px'; };
+      ov.append(ip, bar); document.body.appendChild(ov); ip.style.marginBottom = '0'; fit(); addEventListener('resize', fit);
+      const close = () => { removeEventListener('resize', fit); ip.style.width = ''; ip.style.marginBottom = '10px'; ph.replaceWith(ip); ov.remove(); };
+      ov.close = close; $('[data-x]', bar).onclick = close;
+      $('[data-s]', bar).onclick = () => { close(); c.vbox = idleVBox(c); c.pos = idlePos(c); vbDirty = false; sv('บันทึกตำแหน่งแล้ว — จอลูกค้าทุกเครื่องเปลี่ยนภายใน ~30 วินาที'); };
+    };
+    const vbs = $('#vbsv', w); if (vbs) vbs.onclick = () => { c.vbox = idleVBox(c); c.pos = idlePos(c); vbDirty = false; sv('บันทึกตำแหน่งแล้ว — จอลูกค้าทุกเครื่องเปลี่ยนภายใน ~30 วินาที'); };
+    const vbr = $('#vbrs', w); if (vbr) vbr.onclick = async () => { if (!(await confirmDlg('กลับเป็นตำแหน่งและขนาดเริ่มต้นทั้งหมด?', 'กลับค่าเริ่มต้น'))) return; c.vbox = { ...IDLE_VBOX }; delete c.pos; vbDirty = false; sv('กลับเป็นตำแหน่งเริ่มต้นแล้ว'); };
     $('#iyta', w).onclick = () => {
       const raw = $('#iyt', w).value.split(/[\s,]+/).map(x => x.trim()).filter(Boolean); if (!raw.length) return toast('วางลิงก์ YouTube ก่อน', 1);
       let n = 0, bad = 0;
