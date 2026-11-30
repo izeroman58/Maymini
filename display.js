@@ -45,11 +45,11 @@ const Display = {
   last: null, t: null, dc: null, pc: null, offerId: '', sigT: null,
   // โลโก้/โฆษณา (ข้อมูลใหญ่) แยกจากรายการขาย — ส่งเฉพาะเมื่อเปลี่ยน ทุกการสแกนส่งแค่รายการ (เล็กมาก → เร็ว)
   assets() {
-    const st = S.settings || {}, sm = v => { v = String(v || ''); return v.length + ':' + v.slice(0, 48) + v.slice(-48); }, sig = [st.shopName, sm(st.displayCfg), sm(st.adsCfg), sm(st.displayAds), sm(st.brandLogo), sm(st.brandLogoW), Brand.custom() ? 1 : 0].join('|');
+    const st = S.settings || {}, sm = v => { v = String(v || ''); return v.length + ':' + v.slice(0, 48) + v.slice(-48); }, sig = [st.shopName, sm(st.displayCfg), sm(st.adsCfg), sm(st.displayAds), sm(st.displaySound), sm(st.brandLogo), sm(st.brandLogoW), Brand.custom() ? 1 : 0].join('|');
     if (this.A && this.A.sig === sig) return this.A;
     const dc = cfg('displayCfg', { welcome: 'ยินดีต้อนรับ', promo: '' });
     let h = 0; for (let i = 0; i < sig.length; i++) h = (Math.imul(h, 31) + sig.charCodeAt(i)) | 0;
-    return this.A = { sig, k: 'a' + (h >>> 0).toString(36) + sig.length.toString(36), v: { shop: st.shopName || 'ร้านเมย์ มินิมาร์ท', welcome: dc.welcome, promo: dc.promo, logoMode: dc.logoMode || 'mark', logo: dc.logoMode === 'image' ? dc.logo || '' : '', brandW: Brand.custom() ? Brand.white() : '', brandC: st.brandLogo || '', ads: adsCfg(), idle: idleCfg(dc) } };
+    return this.A = { sig, k: 'a' + (h >>> 0).toString(36) + sig.length.toString(36), v: { shop: st.shopName || 'ร้านเมย์ มินิมาร์ท', welcome: dc.welcome, promo: dc.promo, logoMode: dc.logoMode || 'mark', logo: dc.logoMode === 'image' ? dc.logo || '' : '', brandW: Brand.custom() ? Brand.white() : '', brandC: st.brandLogo || '', ads: adsCfg(), idle: idleCfg(dc), snd: sndCfg() } };
   },
   dev: (() => { let d = ''; try { d = localStorage.getItem('mm_dispSrc') || ''; if (!d) { d = Math.random().toString(36).slice(2, 10); localStorage.setItem('mm_dispSrc', d); } } catch (e) { } return d; })(),
   seq: 0,
@@ -57,7 +57,7 @@ const Display = {
     if (!feat('display')) return;
     const A = this.assets();
     this.seq = Math.max(this.seq + 1, Date.now());
-    const { shop, welcome, promo, logoMode, logo, brandW, brandC, ads, idle, ...dyn } = state || {};   // repush ส่งของเดิมกลับมา → ตัดส่วนใหญ่ออกก่อน
+    const { shop, welcome, promo, logoMode, logo, brandW, brandC, ads, idle, snd, ...dyn } = state || {};   // repush ส่งของเดิมกลับมา → ตัดส่วนใหญ่ออกก่อน
     const s = { ...dyn, ak: A.k, src: this.dev, seq: this.seq, cashier: (S.user && S.user.name) || '', ver: APP_VER, at: Date.now(), ask: this.askSt || null, pv: this.askSt ? null : (this.pvSt || null) };
     const full = { ...s, ...A.v };
     this.last = full;
@@ -169,7 +169,8 @@ const AdFiles = {
     })().finally(() => delete this.wait[id]);
   },
   async put(id, dataUrl) { await Cache.set('ad_' + id, dataUrl); delete Cache.mem['ad_' + id]; },
-  drop(id) { Cache.del('ad_' + id); if (this.urls[id]) { URL.revokeObjectURL(this.urls[id]); delete this.urls[id]; } }
+  drop(id) { Cache.del('ad_' + id); if (this.urls[id]) { URL.revokeObjectURL(this.urls[id]); delete this.urls[id]; } },
+  drop0(id) { if (this.urls[id]) { URL.revokeObjectURL(this.urls[id]); delete this.urls[id]; } }   // คืนหน่วยความจำ (ไฟล์ยังเก็บในเครื่อง)
 };
 // เล่นวนทีละรายการ: รูปค้างตามวินาทีที่ตั้ง · วิดีโอเล่นจนจบ (ปิดเสียง) · ไฟล์ไหนโหลดไม่ได้ข้ามไป
 const AdPlayer = {
@@ -194,14 +195,133 @@ const AdPlayer = {
       const v = document.createElement('video'); v.src = u; v.muted = true; v.playsInline = true; v.autoplay = true; v.setAttribute('playsinline', ''); v.setAttribute('muted', '');
       if (this.list.length === 1) v.loop = true; else v.onended = () => this.next();
       v.onerror = () => { this.fails++; this.next(); };
-      this.el.replaceChildren(v); v.play().catch(() => { });
+      this.el.replaceChildren(v); DispSound.apply(v); if (v.paused) v.play().catch(() => { });
       this.t = setTimeout(() => this.next(), 5 * 60000); // กันวิดีโอค้าง
     } else {
       const im = new Image(); im.src = u; im.alt = ''; this.el.replaceChildren(im);
       if (this.list.length > 1) this.t = setTimeout(() => this.next(), it.s * 1000);
     }
   },
-  mount(slot) { if (!slot || !this.el) return; slot.appendChild(this.el); const v = this.el.querySelector('video'); if (v) v.play().catch(() => { }); }
+  mount(slot) { if (!slot || !this.el) return; slot.appendChild(this.el); const v = this.el.querySelector('video'); if (v) { DispSound.apply(v); if (v.paused) v.play().catch(() => { }); } }
+};
+/* ---------- v2.7.16: เสียงบนจอลูกค้า (เจ้าของตั้งครั้งเดียว ใช้กับจอลูกค้าทุกเครื่อง) ----------
+   - เปิด/ปิดเสียง · ระดับเสียง · เงียบระหว่างคิดเงิน (ค่าเริ่มต้น) ให้พนักงานคุยกับลูกค้าได้
+   - เบราว์เซอร์ไม่ยอมให้เล่นเสียงเองจนกว่าจะแตะจอ 1 ครั้ง (ยกเว้นติดตั้งเป็นแอป "May จอลูกค้า") → เล่นแบบเงียบไปก่อน + ป้าย "แตะจอเพื่อเปิดเสียง" */
+const SND_DEF = { on: false, vol: 80, sale: false };
+const sndCfg = () => { const c = cfg('displaySound', SND_DEF); return { on: !!c.on, vol: Math.max(5, Math.min(100, +c.vol || 80)), sale: !!c.sale }; };
+const DispSound = {
+  c: { ...SND_DEF }, mode: 'idle', blocked: false,
+  set(c, mode) { const k = JSON.stringify([c, mode]); this.c = { ...SND_DEF, ...(c || {}) }; this.mode = mode; if (k !== this.k) { this.k = k; this.applyAll(); } },
+  want() { return !!this.c.on && (this.mode === 'idle' || this.c.sale); },
+  vol() { return Math.max(.05, Math.min(1, (+this.c.vol || 80) / 100)); },
+  // <video>: ต้องการเสียง → ลองเปิดเสียง ถ้าเบราว์เซอร์ไม่ยอม กลับเป็นเงียบแล้วรอแตะจอ
+  apply(v) {
+    if (!v || !v.isConnected) return; v.volume = this.vol();
+    if (!this.want()) { if (!v.muted) v.muted = true; if (v.paused) v.play().catch(() => { }); return; }
+    if (!v.muted && !v.paused) return;
+    v.muted = false;
+    v.play().then(() => this.ok()).catch(e => { this.err = e && e.name; if (e && e.name === 'AbortError') return setTimeout(() => this.apply(v), 300); v.muted = true; v.play().catch(() => { }); this.need(); });
+  },
+  applyAll() { [AdPlayer.el, IdleVid.el].forEach(el => el && el.querySelectorAll('video').forEach(v => this.apply(v))); IdleVid.ytSound(); },
+  ok() { this.blocked = false; const b = document.getElementById('sndb'); if (b) b.remove(); },
+  need() {
+    this.blocked = true; if (document.getElementById('sndb') || !document.querySelector('.dsp')) return;
+    const b = document.createElement('div'); b.id = 'sndb'; b.textContent = '🔇 แตะจอ 1 ครั้งเพื่อเปิดเสียง';
+    b.style.cssText = 'position:fixed;left:50%;bottom:2vmin;transform:translateX(-50%);z-index:60;background:#000b;color:#fff;border-radius:99px;padding:1vmin 3vmin;font-size:2.6vmin;pointer-events:none';
+    document.body.appendChild(b);
+  },
+  // วิดีโอที่ไม่ได้อยู่บนจอแล้ว (เช่น เริ่มคิดเงิน) → หยุด ไม่ให้เสียงค้าง
+  sweep() {
+    [AdPlayer.el, IdleVid.el].forEach(el => { if (el && !el.isConnected) el.querySelectorAll('video').forEach(v => { try { v.pause(); } catch (e) { } }); });
+    if (IdleVid.el && !IdleVid.el.isConnected) IdleVid.park();
+  }
+};
+// แตะจอครั้งแรก = อนุญาตเสียง (ใช้ร่วมกับแตะเพื่อเต็มจอ)
+['pointerdown', 'pointerup', 'click', 'touchend', 'keydown'].forEach(ev => addEventListener(ev, () => { if (DispSound.blocked) { DispSound.blocked = false; DispSound.ok(); DispSound.applyAll(); } }, true));   // เรียกเล่นในจังหวะที่แตะทันที (เบราว์เซอร์นับเป็นการอนุญาต)
+
+// YouTube IFrame API (โหลดเมื่อมีคลิป YouTube ในรายการเท่านั้น)
+const YTApi = {
+  p: null, failAt: 0,
+  load() {
+    if (window.YT && YT.Player) return Promise.resolve();
+    if (Date.now() - this.failAt < 300000) return Promise.reject(new Error('yt-off'));
+    if (this.p) return this.p;
+    return this.p = new Promise((res, rej) => {
+      const prev = window.onYouTubeIframeAPIReady; window.onYouTubeIframeAPIReady = () => { try { prev && prev(); } catch (e) { } res(); };
+      const s = document.createElement('script'); s.src = 'https://www.youtube.com/iframe_api'; s.onerror = () => rej(new Error('yt-load')); document.head.appendChild(s);
+      setTimeout(() => rej(new Error('yt-timeout')), 15000);
+    }).catch(e => { this.p = null; this.failAt = Date.now(); throw e; });
+  }
+};
+
+// วิดีโอหน้าจอตอนว่าง: หลายคลิปเล่นต่อกันวนไป · ไฟล์ที่อัปโหลดโหลดมาเก็บในเครื่องครั้งเดียว (เล่นได้แม้เน็ตหลุด) · YouTube เล่นเมื่อมีเน็ต · คลิปไหนเล่นไม่ได้ข้ามไป
+const IdleVid = {
+  el: null, key: '', list: [], i: -1, t: null, fails: 0, yt: null, url: '', slot: null,
+  set(list) {
+    if (!this.el) { this.el = document.createElement('div'); this.el.className = 'ivp'; }
+    const key = JSON.stringify(list || []);
+    if (key === this.key) return;
+    this.key = key; this.list = list || []; this.i = -1; this.fails = 0; this.stop();
+    this.prefetch();
+    if (this.list.length) this.next();
+  },
+  // โหลดไฟล์คลิปทุกตัวมาเก็บในเครื่องล่วงหน้า (ทีละไฟล์ ไม่กินหน่วยความจำ)
+  async prefetch() {
+    const key = this.key;
+    for (const x of this.list) { if (key !== this.key) return; if (x.t !== 'f') continue; try { const ce = await Cache.get('ad_' + x.id); delete Cache.mem['ad_' + x.id]; if (!ce && S.apiUrl) { const r = await fetch(S.apiUrl, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ action: 'adGet', payload: { id: x.id } }) }).then(z => z.json()); if (r.ok) await AdFiles.put(x.id, 'data:' + r.mime + ';base64,' + r.base64); } } catch (e) { } }
+  },
+  stop() { clearTimeout(this.t); if (this.yt) { try { this.yt.destroy(); } catch (e) { } this.yt = null; } if (this.el) this.el.replaceChildren(); if (this.cur) { AdFiles.drop0(this.cur); this.cur = ''; } },
+  park() { clearTimeout(this.t); if (this.yt) { try { this.yt.destroy(); } catch (e) { } this.yt = null; } if (this.el) this.el.querySelectorAll('video').forEach(v => { try { v.pause(); } catch (e) { } }); this.parked = 1; },
+  mount(slot) {
+    if (!slot || !this.el) return; this.slot = slot; slot.appendChild(this.el); this.empty(false);
+    if (this.parked) { this.parked = 0; const v = this.el.querySelector('video'); if (v) DispSound.apply(v); else this.next(); }
+    else { const v = this.el.querySelector('video'); if (v) DispSound.apply(v); }
+  },
+  empty(on) { const w = this.slot && this.slot.closest('.ivw'); if (!w) return; w.style.display = on ? 'none' : ''; const h = w.parentElement && w.parentElement.querySelector('.ihd'); if (h) h.classList.toggle('sm', !on); },
+  async next() {
+    clearTimeout(this.t); if (!this.list.length || this.parked) return;
+    if (this.fails >= this.list.length) { this.fails = 0; this.empty(true); this.t = setTimeout(() => this.next(), 60000); return; }   // ไม่มีคลิปไหนเล่นได้ → ซ่อนกรอบ ลองใหม่ทุก 1 นาที
+    this.i = (this.i + 1) % this.list.length; const it = this.list[this.i], key = this.key, one = this.list.length === 1;
+    const skip = () => { if (key !== this.key) return; this.fails++; this.next(); };
+    if (this.yt) { try { this.yt.destroy(); } catch (e) { } this.yt = null; }
+    if (it.t === 'yt') {
+      if (!navigator.onLine) return skip();
+      try { await YTApi.load(); } catch (e) { return skip(); }
+      if (key !== this.key || this.parked) return;
+      const d = document.createElement('div'); this.el.replaceChildren(d); if (this.cur) { AdFiles.drop0(this.cur); this.cur = ''; }
+      let started = 0;
+      this.yt = new YT.Player(d, {
+        videoId: it.v, host: 'https://www.youtube-nocookie.com', width: '100%', height: '100%',
+        playerVars: { autoplay: 1, mute: 1, controls: 0, playsinline: 1, rel: 0, modestbranding: 1, iv_load_policy: 3, disablekb: 1, fs: 0 },
+        events: {
+          onReady: e => { this.ytSound(); e.target.playVideo(); },
+          onStateChange: e => { if (e.data === 1) { started = 1; this.fails = 0; this.empty(false); } if (e.data === 0) { if (one) { e.target.seekTo(0); e.target.playVideo(); } else this.next(); } },
+          onError: () => skip()
+        }
+      });
+      this.t = setTimeout(() => { if (!started && key === this.key) skip(); }, 20000);   // โหลดไม่ขึ้นใน 20 วิ → ข้าม
+      return;
+    }
+    let u;
+    try { u = it.t === 'f' ? await AdFiles.url(it.id) : it.v; } catch (e) { return skip(); }
+    if (key !== this.key || this.parked) return;
+    const v = document.createElement('video'); v.src = u; v.muted = true; v.playsInline = true; v.autoplay = true; v.setAttribute('playsinline', '');
+    if (one) v.loop = true; else v.onended = () => this.next();
+    v.onerror = () => skip(); v.onplaying = () => { this.fails = 0; this.empty(false); };
+    const prev = this.cur; this.el.replaceChildren(v); this.cur = it.t === 'f' ? it.id : '';
+    if (prev && prev !== this.cur) AdFiles.drop0(prev);
+    DispSound.apply(v); if (v.paused) v.play().catch(() => { });
+    this.t = setTimeout(() => this.next(), one ? 6 * 3600e3 : 10 * 60000);   // กันคลิปค้าง
+  },
+  // YouTube: เปิด/ปิดเสียงตามการตั้งค่า · เบราว์เซอร์ไม่ยอม (ยังไม่แตะจอ) → เงียบไว้ก่อน
+  ytSound() {
+    const p = this.yt; if (!p || !p.mute) return;
+    try {
+      if (!DispSound.want()) { p.mute(); return; }
+      p.setVolume(Math.round(DispSound.vol() * 100)); p.unMute(); p.playVideo();
+      setTimeout(() => { try { if (this.yt !== p) return; if (p.getPlayerState() !== 1 || p.isMuted()) { p.mute(); p.playVideo(); DispSound.need(); } else DispSound.ok(); } catch (e) { } }, 1800);
+    } catch (e) { }
+  }
 };
 const dispLogoHTML = (m, img, shop, brandW, big) => m === 'image' && img ? `<img src="${img}" alt="" style="height:${big ? 'clamp(60px,22vmin,200px)' : 'clamp(26px,7vmin,60px)'};width:auto;max-width:${big ? '92%' : '60vw'};object-fit:contain;display:block">` : m === 'name' ? `<b>${esc(shop || 'ร้านเมย์ มินิมาร์ท')}</b>` : `<img src="${brandW || 'logo-white.png'}" alt="ร้านเมย์ Mini Mart" style="height:${big ? 'clamp(60px,22vmin,200px)' : 'clamp(28px,7.5vmin,64px)'};width:auto;max-width:${big ? '92%' : '60vw'};object-fit:contain;display:block">`;
 const bkk = () => new Date().toLocaleTimeString('th-TH', { timeZone: 'Asia/Bangkok', hour: '2-digit', minute: '2-digit' });
@@ -379,6 +499,8 @@ VIEWS.display = (root, hash) => {
   const draw = s => {
     askDraw(s && s.ask, s && s.pv);
     cur = s;
+    DispSound.set(s && s.snd, !s || !s.mode || s.mode === 'idle' || s.mode === 'done' ? 'idle' : 'sale');
+    queueMicrotask(() => DispSound.sweep());
     const lg = (s && s.logo) || '', lm = (s && s.logoMode) || 'mark';
     $('#sh', root).innerHTML = dispLogoHTML(lm, lg, (s && s.shop) || S.settings.shopName, s && s.brandW);
     $('#cs', root).textContent = s && s.cashier ? 'พนักงาน: ' + s.cashier : '';
@@ -387,11 +509,13 @@ VIEWS.display = (root, hash) => {
       tt.hidden = true;
       // หน้าจอว่างแบบใหม่ (ภาพเคลื่อนไหว) — ไม่วาดซ้ำถ้าเนื้อหาเดิม (ไม่ให้ภาพ/วิดีโอเริ่มใหม่ทุกครั้ง)
       if (s && s.idle && s.idle.style !== 'off' && window.idleScene) {
-        const adsIdle = !s.idle.yt && s.ads && s.ads.on && s.ads.idle && s.ads.items && s.ads.items.length;
+        const vids = (window.idleVids ? idleVids(s.idle) : []);
+        const adsIdle = !vids.length && s.ads && s.ads.on && s.ads.idle && s.ads.items && s.ads.items.length;
         const ik = JSON.stringify([s.idle, s.welcome, s.promo, s.shop, (s.brandC || '').length, adsIdle ? s.ads : 0]);
-        if (bd.dataset.ik === ik && $('.idsc', bd)) return;
+        if (bd.dataset.ik === ik && $('.idsc', bd)) { if (vids.length && IdleVid.el && !IdleVid.el.isConnected) IdleVid.mount($('.ivs', bd)); return; }
         bd.dataset.ik = ik;
         bd.innerHTML = idleScene(s);
+        if (vids.length && $('.ivs', bd)) { IdleVid.set(vids); IdleVid.mount($('.ivs', bd)); } else IdleVid.set([]);
         if (adsIdle) { const r = $('.iright', bd); r.insertAdjacentHTML('afterbegin', '<div class="ivw"><div class="adslot" id="ads" style="width:100%;height:100%"></div></div>'); const h = $('.ihd', r); h && h.classList.add('sm'); AdPlayer.set(s.ads); AdPlayer.mount($('#ads', root)); }
         idleAfter(bd);
         return;
@@ -424,7 +548,7 @@ VIEWS.display = (root, hash) => {
   };
   // โลโก้/โฆษณาที่ได้รับล่าสุด (ส่งมาเฉพาะตอนเปลี่ยน)
   let AS = null; try { AS = JSON.parse(localStorage.getItem('mm_dispAssets') || 'null'); } catch (e) { }
-  const AK = ['shop', 'welcome', 'promo', 'logoMode', 'logo', 'brandW', 'brandC', 'ads', 'idle'];
+  const AK = ['shop', 'welcome', 'promo', 'logoMode', 'logo', 'brandW', 'brandC', 'ads', 'idle', 'snd'];
   let lastSrc = '', lastSeq = 0;
   const accept = s => {
     // เครื่องขายใช้เวอร์ชันใหม่กว่า → จอลูกค้าโหลดตัวเองใหม่ (ไม่ต้องไปกดรีเฟรชที่จอลูกค้า)
@@ -543,7 +667,7 @@ VIEWS.displayset = el => {
      <label class="row" style="margin-bottom:6px"><input type="radio" name="lgm" value="image" ${dc.logoMode === 'image' ? 'checked' : ''}> รูปโลโก้ของร้าน (แนวนอน · พื้นโปร่งใสจะสวยที่สุด)</label>
      <label class="row" style="margin-bottom:8px"><input type="radio" name="lgm" value="name" ${dc.logoMode === 'name' ? 'checked' : ''}> ชื่อร้านแบบตัวอักษร</label>
      <div id="lgup" style="margin-bottom:8px"><label class="btn ghost sm">อัปโหลดรูปโลโก้<input type="file" accept="image/*" id="lgf" hidden></label></div>
-     <div id="lgp"></div><div class="tiny muted" style="margin-top:6px">กดบันทึกด้านล่าง แล้วจอลูกค้าทุกเครื่องจะเปลี่ยนภายใน ~30 วินาที</div></div><div class="card" id="idc"></div><div class="card" id="cic"></div><div class="card" id="adc"></div><div class="card"><h3>ข้อความบนจอ</h3><label class="f"><span>ข้อความต้อนรับ</span><input class="in" id="wc" value="${esc(dc.welcome)}"></label><label class="f"><span>ข้อความโปรโมชัน (แสดงตอนว่าง)</span><input class="in" id="pm" value="${esc(dc.promo)}" placeholder="เช่น ส่งฟรี! สั่งครบ 300 บาท โทร 092-806-5163"></label><button class="btn green block" id="sv">บันทึก</button></div>` + shH('🔌 เชื่อมจอลูกค้ากับเครื่องนี้', 'ทำที่เครื่องขายแต่ละเครื่อง (ครั้งเดียว)') + pairH
+     <div id="lgp"></div><div class="tiny muted" style="margin-top:6px">กดบันทึกด้านล่าง แล้วจอลูกค้าทุกเครื่องจะเปลี่ยนภายใน ~30 วินาที</div></div><div class="card" id="snc"></div><div class="card" id="idc"></div><div class="card" id="cic"></div><div class="card" id="adc"></div><div class="card"><h3>ข้อความบนจอ</h3><label class="f"><span>ข้อความต้อนรับ</span><input class="in" id="wc" value="${esc(dc.welcome)}"></label><label class="f"><span>ข้อความโปรโมชัน (แสดงตอนว่าง)</span><input class="in" id="pm" value="${esc(dc.promo)}" placeholder="เช่น ส่งฟรี! สั่งครบ 300 บาท โทร 092-806-5163"></label><button class="btn green block" id="sv">บันทึก</button></div>` + shH('🔌 เชื่อมจอลูกค้ากับเครื่องนี้', 'ทำที่เครื่องขายแต่ละเครื่อง (ครั้งเดียว)') + pairH
     : pairH + `<div class="card"><h3>หน้าจอ · โฆษณา · โลโก้บนจอลูกค้า</h3><div class="small muted" style="margin-bottom:10px">เจ้าของร้านเป็นผู้ตั้งค่า (จากมือถือหรือเครื่องไหนก็ได้) — เครื่องนี้ดึงการตั้งค่าใหม่ไปแสดงบนจอลูกค้าเองภายใน ~30 วินาทีหลังเจ้าของบันทึก</div><button class="btn ghost block" id="dpull">🔄 ดึงการตั้งค่าล่าสุดตอนนี้</button></div>`);
   const dpl = $('#dpull', el); if (dpl) dpl.onclick = async () => { if (!S.apiUrl) return toast('ยังไม่ได้เชื่อมต่อเซิร์ฟเวอร์', 1); dpl.disabled = true; const ch = await Display.pullSettings(true); dpl.disabled = false; toast(ch ? '✓ อัปเดตจอลูกค้าตามการตั้งค่าล่าสุดแล้ว' : ch === false ? '✓ การตั้งค่าเป็นล่าสุดแล้ว' : 'ดึงการตั้งค่าไม่สำเร็จ — ตรวจอินเทอร์เน็ต', ch == null ? 1 : 0); };
   $('#op', el).onclick = async () => {
@@ -564,6 +688,7 @@ VIEWS.displayset = el => {
   }
   const adc = $('#adc', el); if (adc) adSettings(adc);
   const idc = $('#idc', el); if (idc) idleSettings(idc);
+  const snc = $('#snc', el); if (snc) soundSettings(snc);
   const cic = $('#cic', el);
   if (cic) { const dr = () => { cic.innerHTML = `<h3>ลูกค้ากรอกข้อมูลบนจอลูกค้า</h3><label class="row" style="margin:4px 0"><input type="checkbox" id="ci" ${custInputOn() ? 'checked' : ''}> <b>เปิดให้ลูกค้ากดกรอกเลขบัญชี / เบอร์โทร / เลขบิล ที่จอลูกค้า</b></label>
       <div class="small muted">ใช้ได้เมื่อจอลูกค้าเป็นจอทัชสกรีน (แท็บเล็ต/มือถือ) · ถ้าเป็นจอเสริมที่แตะไม่ได้ ให้ปิด — จอลูกค้าจะแสดงเลขบัญชี ธนาคาร เครือข่าย เบอร์ และยอด ที่พนักงานกรอก ให้ลูกค้าตรวจสอบอย่างเดียว (แสดงทั้งเปิดและปิด)</div>`;
@@ -589,8 +714,8 @@ function idleSettings(box) {
     ${F('sub', 'ข้อความตัวหนาด้านล่าง', 'เช่น *สั่งสินค้าตั้งแต่ 300 บาท ขึ้นไป')}${F('note', 'หมายเหตุตัวเล็ก', 'เช่น *ในระยะทางไม่เกิน 5 กิโลเมตร')}
     ${F('info', 'ข้อความใต้โลโก้ (บรรทัดละ 1 ข้อ เช่น ที่อยู่ เวลาเปิด-ปิด)', 'บ้านกะเลา ต.หมื่นศรี อ.สำโรงทาบ จ.สุรินทร์\nเปิดทุกวัน 06.00 - 20.00 น.', true)}
     ${F('qr', 'QR มุมขวาล่าง (ลิงก์ LINE / เพจ)', 'https://lin.ee/...')}
-    ${F('yt', 'วิดีโอ (ลิงก์ YouTube หรือไฟล์ .mp4 จากเว็บ) — ว่าง = ไม่แสดง', 'https://youtu.be/...')}
-    <div class="tiny muted" style="margin:-4px 0 8px">วิดีโอเล่นบนเครื่องจอลูกค้าเท่านั้น (ปิดเสียง วนซ้ำ) ไม่โหลดผ่านเครื่องขาย จึงไม่ทำให้การขายช้า · เครื่องจอลูกค้าต้องต่อเน็ต · ข้อความ "ยินดีต้อนรับ" และ "โปรโมชัน" ตั้งที่การ์ด ข้อความบนจอ ด้านล่าง</div>
+    <div id="ivl" style="margin-bottom:10px"></div>
+    <div class="tiny muted" style="margin:-4px 0 8px">ข้อความ "ยินดีต้อนรับ" และ "โปรโมชัน" ตั้งที่การ์ด ข้อความบนจอ ด้านล่าง</div>
     <label class="row small" style="margin-bottom:8px"><input type="checkbox" id="iride" ${c.ride !== false ? 'checked' : ''}> รถส่งของวิ่งผ่าน</label></div>
     <button class="btn green block" id="isv">บันทึกหน้าจอตอนว่าง</button>`;
   const read = () => { $$('[data-k]', box).forEach(i => c[i.dataset.k] = i.value.trim()); c.info = ($('[data-k=info]', box).value || '').trim(); c.ride = $('#iride', box).checked; return c; };
@@ -603,12 +728,51 @@ function idleSettings(box) {
     drawSlides();
     const p = $('#ipv', box);
     if (c.style === 'off') { p.innerHTML = '<div class="center muted" style="height:100%;display:flex;align-items:center;justify-content:center">แบบเดิม: โลโก้ร้าน + ข้อความต้อนรับ + โปรโมชัน</div>'; return; }
-    p.innerHTML = idleScene({ idle: { ...c, yt: c.yt ? '' : '' }, welcome: dc.welcome, promo: dc.promo, shop: S.settings.shopName, brandC: S.settings.brandLogo }, true);
-    if (c.yt) { const r = $('.iright', p); const ok = !!idleVideoHTML(c.yt); r.insertAdjacentHTML('afterbegin', `<div class="ivw" style="display:flex;align-items:center;justify-content:center;color:#fff;font-size:3cqmin">${ok ? '▶ วิดีโอจะเล่นตรงนี้บนจอลูกค้า' : '⚠ ลิงก์วิดีโอไม่ถูกต้อง'}</div>`); const h = $('.ihd', r); h && h.classList.add('sm'); }
+    p.innerHTML = idleScene({ idle: { ...c }, welcome: dc.welcome, promo: dc.promo, shop: S.settings.shopName, brandC: S.settings.brandLogo }, true);
     idleAfter(p);
   };
   // ---- สไลด์โชว์ภาพของร้าน ----
   const saveNow = async () => { await saveSetting('displayCfg', { ...cfg('displayCfg', {}), idle: { ...c } }); Display.repush && Display.repush(); };
+  // ---- v2.7.16: วิดีโอหลายคลิป (เล่นต่อกันวนไป) ----
+  c.vids = idleVids(c); c.yt = '';
+  const drawVids = () => {
+    const w = $('#ivl', box); if (!w) return; const L = c.vids;
+    w.innerHTML = `<div style="font-weight:700;margin-bottom:4px">🎬 วิดีโอ (เล่นต่อกันวนไป · ว่าง = ไม่แสดง)</div>
+      ${L.length ? L.map((x, i) => `<div class="row" style="gap:6px;padding:6px 0;border-bottom:1px solid var(--line)">
+        <div style="width:56px;height:32px;border-radius:4px;overflow:hidden;background:#000;flex:none;display:flex;align-items:center;justify-content:center;font-size:18px">${x.t === 'yt' ? `<img src="https://i.ytimg.com/vi/${esc(x.v)}/mqdefault.jpg" alt="" style="width:100%;height:100%;object-fit:cover" onerror="this.replaceWith('▶️')">` : x.t === 'f' ? '💾' : '🔗'}</div>
+        <div class="grow" style="min-width:0"><div style="font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(x.t === 'f' ? (x.name || 'คลิป') : x.t === 'yt' ? 'YouTube · ' + x.v : x.v)}</div>
+          <div class="tiny ${x.t === 'f' ? '' : 'muted'}" style="${x.t === 'f' ? 'color:var(--green)' : ''}">${x.t === 'f' ? `เก็บในเครื่องจอลูกค้า · เล่นได้แม้เน็ตหลุด${x.kb ? ' · ' + (x.kb / 1024).toFixed(1) + ' MB' : ''}` : 'เล่นจากเน็ต (เน็ตหลุด = ข้ามคลิปนี้)'}</div></div>
+        <button class="btn ghost sm" data-vu="${i}" ${i ? '' : 'disabled'}>▲</button><button class="btn ghost sm" data-vd="${i}" ${i < L.length - 1 ? '' : 'disabled'}>▼</button>
+        <button class="btn ghost sm" data-vr="${i}" style="color:var(--red)">${I(IC.trash, 16)}</button></div>`).join('') : '<div class="small muted" style="padding:6px 0">ยังไม่มีวิดีโอ</div>'}
+      <div class="row" style="gap:8px;margin-top:8px"><input class="in grow" id="iyt" placeholder="วางลิงก์ YouTube (วางหลายลิงก์พร้อมกันได้)"><button class="btn ghost" id="iyta">+ เพิ่มลิงก์</button></div>
+      <label class="btn ghost block" style="margin-top:8px" ${L.length >= 20 ? 'style="opacity:.5;pointer-events:none"' : ''}>💾 อัปโหลดคลิปวิดีโอ (MP4 ไม่เกิน 10 MB) — เล่นได้แม้ไม่มีเน็ต<input type="file" id="ivf" accept="video/mp4,video/webm" hidden multiple></label>
+      <div class="tiny muted" style="margin-top:6px;line-height:1.55">• <b>คลิปที่อัปโหลด</b> เก็บใน Google Drive แล้วจอลูกค้าโหลดมาเก็บในเครื่องครั้งเดียว เล่นวนได้แม้เน็ตหลุด ไม่เปลืองเน็ต<br>• <b>ลิงก์ YouTube</b> เล่นจาก YouTube ทุกรอบ ต้องมีเน็ต (ระบบดาวน์โหลดคลิปจาก YouTube ไม่ได้ — ถ้าเป็นคลิปของช่องร้านเอง ดาวน์โหลด MP4 ได้จาก YouTube Studio แล้วอัปโหลดที่ปุ่ม 💾)<br>• แนะนำคลิปแนวนอน 16:9 เช่น 1280×720 ยาวไม่เกิน 30–60 วินาที · เสียงตั้งที่การ์ด 🔊 เสียงบนจอลูกค้า</div>`;
+    const sv = msg => saveNow().then(() => { drawVids(); pv(); if (msg) toast(msg); }).catch(e => toast(e.message, 1));
+    const mv = (i, j) => { [c.vids[i], c.vids[j]] = [c.vids[j], c.vids[i]]; sv(); };
+    $$('[data-vu]', w).forEach(b => b.onclick = () => mv(+b.dataset.vu, +b.dataset.vu - 1));
+    $$('[data-vd]', w).forEach(b => b.onclick = () => mv(+b.dataset.vd, +b.dataset.vd + 1));
+    $$('[data-vr]', w).forEach(b => b.onclick = async () => { const x = c.vids[+b.dataset.vr]; if (!(await confirmDlg('ลบวิดีโอนี้ออกจากรายการ?', 'ลบ', true))) return; c.vids.splice(+b.dataset.vr, 1); if (x.t === 'f') { api('adDelete', { id: x.id }).catch(() => { }); AdFiles.drop(x.id); } sv('ลบแล้ว'); });
+    $('#iyta', w).onclick = () => {
+      const raw = $('#iyt', w).value.split(/[\s,]+/).map(x => x.trim()).filter(Boolean); if (!raw.length) return toast('วางลิงก์ YouTube ก่อน', 1);
+      let n = 0, bad = 0;
+      raw.forEach(u => { const id = ytId(u); if (id) { if (!c.vids.some(x => x.t === 'yt' && x.v === id)) { c.vids.push({ t: 'yt', v: id }); n++; } } else if (/^https?:\/\/.+\.(mp4|webm)(\?.*)?$/i.test(u)) { c.vids.push({ t: 'url', v: u }); n++; } else bad++; });
+      if (!n) return toast(bad ? 'ลิงก์ไม่ถูกต้อง — ใช้ลิงก์ YouTube (youtu.be/… หรือ youtube.com/watch?v=…)' : 'มีลิงก์นี้อยู่แล้ว', 1);
+      sv(`เพิ่ม ${n} ลิงก์แล้ว${bad ? ` · ข้าม ${bad} ลิงก์ที่ไม่ถูกต้อง` : ''}`);
+    };
+    $('#ivf', w).onchange = async e => {
+      const files = [...e.target.files]; e.target.value = ''; let n = 0;
+      for (const f of files) {
+        if (f.size > 10 * 1024 * 1024) { toast(`${f.name} ${(f.size / 1048576).toFixed(1)} MB ใหญ่เกิน 10 MB — ย่อขนาดก่อน (เช่น 1280×720 ยาวไม่เกิน 60 วินาที)`, 1, 7000); continue; }
+        try {
+          busy(1, `กำลังอัปโหลด ${f.name}...`); const du = await fileToDataURL(f);
+          const up = await api('upload', { kind: 'ad', name: f.name, mime: f.type || 'video/mp4', base64: du });
+          await AdFiles.put(up.fileId, du); c.vids.push({ t: 'f', id: up.fileId, name: f.name, kb: Math.round(du.length * .75 / 1024) }); n++;
+          await saveNow(); busy(0);
+        } catch (er) { busy(0); toast('อัปโหลดไม่สำเร็จ: ' + er.message, 1); }
+      }
+      drawVids(); pv(); if (n) toast(`เพิ่มคลิปแล้ว ${n} ไฟล์ — จอลูกค้าจะโหลดเก็บไว้ในเครื่องเอง`);
+    };
+  };
   const drawSlides = () => {
     const w = $('#isl', box); if (c.style !== 'slides') { w.innerHTML = ''; return; }
     const L = c.slides || (c.slides = []);
@@ -665,8 +829,27 @@ function idleSettings(box) {
   let t; box.addEventListener('input', () => { clearTimeout(t); t = setTimeout(pv, 300); });
   $('#iride', box).onchange = pv;
   $$('#ist button', box).forEach(b => b.onclick = () => { read(); c.style = b.dataset.s; pv(); saveNow().then(() => toast('บันทึกแบบหน้าจอตอนว่างแล้ว — จอลูกค้าเปลี่ยนภายใน ~30 วินาที')).catch(e => toast(e.message, 1)); });   // v2.7.13: แตะเลือกแบบ = บันทึกเลย
-  $('#isv', box).onclick = async () => { read(); if (c.yt && !idleVideoHTML(c.yt)) return toast('ลิงก์วิดีโอไม่ถูกต้อง (ใช้ลิงก์ YouTube หรือไฟล์ .mp4)', 1); try { busy(1); await saveSetting('displayCfg', { ...cfg('displayCfg', {}), idle: { ...c } }); busy(0); toast('บันทึกแล้ว — จอลูกค้าเปลี่ยนภายในไม่กี่วินาที'); Display.repush && Display.repush(); } catch (e) { busy(0); toast(e.message, 1); } };
-  pv();
+  $('#isv', box).onclick = async () => { read(); try { busy(1); await saveSetting('displayCfg', { ...cfg('displayCfg', {}), idle: { ...c } }); busy(0); toast('บันทึกแล้ว — จอลูกค้าเปลี่ยนภายในไม่กี่วินาที'); Display.repush && Display.repush(); } catch (e) { busy(0); toast(e.message, 1); } };
+  pv(); drawVids();
+}
+
+// v2.7.16: เสียงบนจอลูกค้า (เจ้าของร้าน) — เปลี่ยนแล้วบันทึกทันที ใช้กับจอลูกค้าทุกเครื่อง
+function soundSettings(box) {
+  const c = sndCfg();
+  box.innerHTML = `<h3 style="margin-bottom:4px">🔊 เสียงบนจอลูกค้า</h3>
+    <div class="small muted" style="margin-bottom:8px">เสียงของวิดีโอหน้าจอตอนว่างและวิดีโอโฆษณา · ใช้กับจอลูกค้าทุกเครื่อง (เปลี่ยนภายใน ~30 วินาที)</div>
+    <label class="row" style="margin-bottom:8px"><input type="checkbox" id="s_on" ${c.on ? 'checked' : ''}> <b>เปิดเสียง</b></label>
+    <div id="s_more" style="${c.on ? '' : 'opacity:.45;pointer-events:none'}">
+      <label class="row small" style="gap:10px;margin-bottom:8px">ระดับเสียง <input type="range" id="s_vol" min="10" max="100" step="5" value="${c.vol}" class="grow"> <b id="s_vl" style="min-width:42px;text-align:right">${c.vol}%</b></label>
+      <label class="row small" style="margin-bottom:6px;align-items:flex-start"><input type="checkbox" id="s_sale" ${c.sale ? 'checked' : ''} style="margin-top:3px"> <span>มีเสียงระหว่างคิดเงินด้วย <span class="muted">(ไม่ติ๊ก = เงียบตอนมีลูกค้า ให้พนักงานคุยกับลูกค้าได้)</span></span></label>
+    </div>
+    <div class="tiny muted" style="margin-top:6px;line-height:1.55">• เสียงดังสุดยังขึ้นกับปุ่มเสียงของเครื่องจอลูกค้าเอง<br>• เบราว์เซอร์ไม่ยอมเปิดเสียงเองจนกว่าจะ <b>แตะจอลูกค้า 1 ครั้ง</b> (จอจะขึ้นป้าย "แตะจอเพื่อเปิดเสียง") — ถ้าติดตั้งเป็นแอป "May จอลูกค้า" มักเปิดเสียงได้เองเลย</div>`;
+  let t;
+  const save = () => { clearTimeout(t); t = setTimeout(() => saveSetting('displaySound', c).then(() => { Display.A = null; Display.repush && Display.repush(); toast(c.on ? `เปิดเสียงจอลูกค้า ${c.vol}% แล้ว` : 'ปิดเสียงจอลูกค้าแล้ว'); }).catch(e => toast(e.message, 1)), 500); };
+  $('#s_on', box).onchange = e => { c.on = e.target.checked; $('#s_more', box).style.cssText = c.on ? '' : 'opacity:.45;pointer-events:none'; save(); };
+  $('#s_vol', box).oninput = e => { c.vol = +e.target.value; $('#s_vl', box).textContent = c.vol + '%'; };
+  $('#s_vol', box).onchange = () => save();
+  $('#s_sale', box).onchange = e => { c.sale = e.target.checked; save(); };
 }
 
 // ตั้งค่าโฆษณาฝั่งขวาของจอลูกค้า (เจ้าของร้าน) — เปลี่ยนแล้วบันทึกทันที
@@ -689,7 +872,7 @@ function adSettings(box) {
      <div style="display:block;margin-top:10px;background:#F4F7FB;border-radius:10px;padding:10px 12px;font-size:13px;line-height:1.55">
       <b>ขนาดที่แนะนำ</b> (จอลูกค้าไม่เกิน 11 นิ้ว)<br>
       • <b>รูปภาพ</b>: แนวตั้ง สัดส่วน 2:3 เช่น <b>800×1200 px</b> (JPG/PNG) — ระบบย่อให้อัตโนมัติ เหลือไฟล์ละประมาณ 100–250 KB<br>
-      • <b>วิดีโอ</b>: MP4 (H.264) แนวตั้ง <b>720×1080</b> ยาว 10–30 วินาที <b>ไม่เกิน 10 MB</b> · จอเล่นแบบปิดเสียง<br>
+      • <b>วิดีโอ</b>: MP4 (H.264) แนวตั้ง <b>720×1080</b> ยาว 10–30 วินาที <b>ไม่เกิน 10 MB</b> · เสียงตั้งที่การ์ด 🔊 เสียงบนจอลูกค้า<br>
       • สูงสุด 10 รายการ · ช่องโฆษณากว้างประมาณ 1/3 ของจอ สัดส่วนจริงต่างกันไปตามจอ ถ้าเลือก “แสดงทั้งภาพ” จะไม่ถูกตัดขอบ<br>
       • ไฟล์เก็บใน Google Drive (โฟลเดอร์ “โฆษณาจอลูกค้า”) ไม่ได้เก็บใน Google Sheet จึงไม่ทำให้ฐานข้อมูลหนัก · จอลูกค้าโหลดครั้งเดียวแล้วเก็บไว้ในเครื่อง</div>`;
     A.items.forEach((x, i) => { if (x.t !== 'v') AdFiles.url(x.id).then(u => { const t = $(`[data-th="${i}"]`, box); if (t) t.innerHTML = `<img src="${u}" style="width:100%;height:100%;object-fit:cover">`; }).catch(() => { }); });

@@ -6,7 +6,7 @@
    - ใช้หน่วย cq (ขนาดตามกล่อง) → ตัวอย่างในหน้าตั้งค่าหน้าตาเหมือนจอจริง
    - เคลื่อนไหวด้วย CSS transform/opacity ล้วน (ใช้การ์ดจอ เบามาก)
    ========================================================= */
-const IDLE_DEF = { style: 'festive', top: 'ยินดีต้อนรับสู่', big: 'ร้านเมย์', tag: 'MINI MART', sub: '', note: '', info: '', phone: '', qr: '', yt: '', ride: true, font: 'prompt', fontId: '', fontName: '', slides: [], sec: 8, fx: true, fit: 'contain' };
+const IDLE_DEF = { style: 'festive', top: 'ยินดีต้อนรับสู่', big: 'ร้านเมย์', tag: 'MINI MART', sub: '', note: '', info: '', phone: '', qr: '', yt: '', ride: true, font: 'prompt', fontId: '', fontName: '', slides: [], sec: 8, fx: true, fit: 'contain', vids: [] };
 // ฟอนต์หัวข้อ (ไม่มีหัว) — Google Fonts ฟรี หรือไฟล์ฟอนต์ของร้านเอง (เช่น PSL Omyim ที่ร้านมีลิขสิทธิ์)
 const IDLE_FONTS = { prompt: ['Prompt', 'Prompt'], kanit: ['Kanit', 'Kanit'], mitr: ['Mitr', 'Mitr'], anuphan: ['Anuphan', 'Anuphan'], baij: ['Bai Jamjuree', 'Bai+Jamjuree'], custom: ['IdleCustom', ''] };
 const IdleFont = {
@@ -21,7 +21,13 @@ const IdleFont = {
     } catch (e) { delete this.loaded[k]; }
   }
 };
-const idleCfg = dc => ({ ...IDLE_DEF, ...((dc && dc.idle) || {}) });
+const idleCfg = dc => { const c = { ...IDLE_DEF, ...((dc && dc.idle) || {}) }; c.vids = idleVids(c); return c; };
+// v2.7.16: วิดีโอหลายคลิปเล่นต่อกัน — { t:'f', id } = ไฟล์ที่อัปโหลด (เก็บในเครื่องจอลูกค้า เล่นได้แม้ไม่มีเน็ต) · { t:'yt', v } = YouTube (ต้องมีเน็ต) · { t:'url', v } = ลิงก์ .mp4
+function idleVids(c) {
+  const L = Array.isArray(c && c.vids) ? c.vids.filter(x => x && (x.t === 'f' ? x.id : x.v)) : [];
+  if (!L.length && c && c.yt) { const id = ytId(c.yt); if (id) L.push({ t: 'yt', v: id }); else if (/^https?:\/\/.+\.(mp4|webm)(\?.*)?$/i.test(String(c.yt).trim())) L.push({ t: 'url', v: String(c.yt).trim() }); }   // ค่าเดิม (ลิงก์เดียว)
+  return L;
+}
 function ytId(u) {
   u = String(u || '').trim(); if (!u) return '';
   const m = u.match(/(?:youtu\.be\/|youtube(?:-nocookie)?\.com\/(?:watch\?(?:.*&)?v=|embed\/|shorts\/|live\/))([\w-]{11})/); return m ? m[1] : (/^[\w-]{11}$/.test(u) ? u : '');
@@ -41,7 +47,8 @@ function idleScene(s, preview) {
     const L = (c.slides || []).filter(x => x && x.id);
     return `<div class="idsc slides${preview ? ' pv' : ''}" style="--if:${IdleFont.family(c)}" data-sec="${Math.max(3, +c.sec || 8)}" data-fit="${c.fit === 'cover' ? 'cover' : 'contain'}" data-ids="${esc(L.map(x => x.id).join(','))}"><div class="isl"></div>${fx(c.fx !== false)}${L.length ? '' : '<div class="iempty">ยังไม่มีภาพ — เพิ่มภาพที่ เพิ่มเติม › จอลูกค้า › หน้าจอตอนว่าง</div>'}${c.phone ? `<div class="icta" style="position:absolute;right:3cqw;bottom:3cqh"><div class="iph">📞 สั่งเลย โทร. <b>${esc(c.phone)}</b></div></div>` : ''}</div>`;
   }
-  const vid = c.yt ? idleVideoHTML(c.yt) : '';
+  const VL = idleVids(c);
+  const vid = !VL.length ? '' : preview ? `<div class="ivph">🎬 วิดีโอ ${VL.length} คลิป · เล่นตรงนี้บนจอลูกค้า</div>` : '<div class="ivs"></div>';
   const lines = String(c.info || '').split('\n').map(x => x.trim()).filter(Boolean);
   const flags = ['#F4A21C', '#E8432E', '#D96B6B', '#1FC59B', '#4E7FA8', '#F4A21C', '#E8432E'];
   const conf = fest ? Array.from({ length: 16 }, (_, i) => `<i style="left:${(i * 37 + 7) % 100}%;background:${['#E8432E', '#1FB35B', '#F4A21C', '#4E9BD6', '#E84393'][i % 5]};animation-delay:${-(i * 1.13) % 9}s;animation-duration:${7 + (i % 5)}s;transform:rotate(${i * 40}deg)"></i>`).join('') : '';
@@ -127,6 +134,7 @@ function idleAfter(root) {
 @keyframes ipop{0%,100%{transform:scale(1)}50%{transform:scale(1.04)}}
 .idsc .ihd.sm .it1{font-size:4.5cqmin}.idsc .ihd.sm .ibig{font-size:8cqmin}.idsc .ihd.sm .itag{font-size:3cqmin;margin-bottom:1.2cqmin}
 .idsc .ivw{width:100%;max-width:62cqw;aspect-ratio:16/9;border-radius:2cqmin;overflow:hidden;background:#000;box-shadow:0 1cqmin 4cqmin #0003;margin-bottom:1.5cqh}.idsc .iv{width:100%;height:100%;border:0;display:block;object-fit:cover}
+.idsc .ivs,.idsc .ivs>.ivp{width:100%;height:100%}.idsc .ivp video,.idsc .ivp iframe{width:100%;height:100%;border:0;display:block;object-fit:contain;background:#000}.idsc .ivph{width:100%;height:100%;display:flex;align-items:center;justify-content:center;color:#fff;font-size:3cqmin;text-align:center;padding:2cqmin}
 .idsc .ibot{grid-column:1;align-self:end;min-width:0;max-width:36cqw;background:rgba(255,253,251,.82);border-radius:1.5cqmin;padding:.6cqh 1cqw}.idsc .ibot:empty{display:none}
 .idsc .isub{font-family:"Prompt",sans-serif;font-weight:800;font-size:4.2cqmin;line-height:1.15;color:#1E1E1E;text-shadow:0 0 1cqmin #fff}
 .idsc .inote{font-weight:700;font-size:2.6cqmin;text-shadow:0 0 1cqmin #fff}
