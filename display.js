@@ -273,11 +273,15 @@ const IdleVid = {
   stop() { clearTimeout(this.t); if (this.yt) { try { this.yt.destroy(); } catch (e) { } this.yt = null; } if (this.el) this.el.replaceChildren(); if (this.cur) { AdFiles.drop0(this.cur); this.cur = ''; } },
   park() { clearTimeout(this.t); if (this.yt) { try { this.yt.destroy(); } catch (e) { } this.yt = null; } if (this.el) this.el.querySelectorAll('video').forEach(v => { try { v.pause(); } catch (e) { } }); this.parked = 1; },
   mount(slot) {
-    if (!slot || !this.el) return; this.slot = slot; slot.appendChild(this.el); this.empty(false);
+    if (!slot || !this.el) return; this.slot = slot; slot.appendChild(this.el); this.empty(!!this.isEmpty && this.fails > 0);
     if (this.parked) { this.parked = 0; const v = this.el.querySelector('video'); if (v) DispSound.apply(v); else this.next(); }
     else { const v = this.el.querySelector('video'); if (v) DispSound.apply(v); }
   },
-  empty(on) { const w = this.slot && this.slot.closest('.ivw'); if (!w) return; w.style.display = on ? 'none' : ''; const h = w.parentElement && w.parentElement.querySelector('.ihd'); if (h) h.classList.toggle('sm', !on); },
+  empty(on) {
+    this.isEmpty = !!on; const w = this.slot && this.slot.closest('.ivw'); if (!w) return; w.style.display = on ? 'none' : '';
+    const h = (w.classList.contains('ivfull') ? w.parentElement.querySelector('.iright') : w.parentElement); const hd = h && h.querySelector('.ihd'); if (hd && !w.classList.contains('ivfull')) hd.classList.toggle('sm', !on);
+    const dd = document.getElementById('d'); if (dd && w.isConnected) dd.classList.toggle('vfs', !on && w.classList.contains('ivfull'));   // ไม่มีคลิปเล่นได้ → กลับเป็นหน้าจอว่างปกติ
+  },
   async next() {
     clearTimeout(this.t); if (!this.list.length || this.parked) return;
     if (this.fails >= this.list.length) { this.fails = 0; this.empty(true); this.t = setTimeout(() => this.next(), 60000); return; }   // ไม่มีคลิปไหนเล่นได้ → ซ่อนกรอบ ลองใหม่ทุก 1 นาที
@@ -295,7 +299,7 @@ const IdleVid = {
         playerVars: { autoplay: 1, mute: 1, controls: 0, playsinline: 1, rel: 0, modestbranding: 1, iv_load_policy: 3, disablekb: 1, fs: 0 },
         events: {
           onReady: e => { this.ytSound(); e.target.playVideo(); },
-          onStateChange: e => { if (e.data === 1) { started = 1; this.fails = 0; this.empty(false); } if (e.data === 0) { if (one) { e.target.seekTo(0); e.target.playVideo(); } else this.next(); } },
+          onStateChange: e => { if (e.data === 2 && this.yt === e.target && !this.parked) { try { e.target.mute(); e.target.playVideo(); } catch (er) { } if (DispSound.want()) DispSound.need(); } if (e.data === 1) { started = 1; this.fails = 0; this.empty(false); } if (e.data === 0) { if (one) { e.target.seekTo(0); e.target.playVideo(); } else this.next(); } },
           onError: () => skip()
         }
       });
@@ -347,6 +351,7 @@ VIEWS.display = (root, hash) => {
    .dsp .hd .ck{font-weight:800;font-variant-numeric:tabular-nums;font-size:clamp(20px,6vmin,48px);line-height:1}
    .dsp [hidden]{display:none!important}
    .dsp .bd{flex:1;display:flex;min-height:0}
+.dsp .bd{position:relative}.dsp.vfs .ft{display:none}.dsp .bd>.ivw.ivfull .ivs,.dsp .bd>.ivw.ivfull .ivp{width:100%;height:100%}.dsp .bd>.ivw.ivfull video,.dsp .bd>.ivw.ivfull iframe{width:100%;height:100%;border:0;display:block;object-fit:contain;background:#000}.dsp .bd>.ivw.ivfull{position:absolute;inset:0;z-index:5;max-width:none;width:100%;height:100%;aspect-ratio:auto;border-radius:0;margin:0;box-shadow:none;background:#000}
    .dsp .lst{flex:2;min-width:0;min-height:0;padding:1.5vmin 3vmin;display:flex;flex-direction:column;justify-content:flex-start}
    .dsp .rp{flex:1;min-width:0;background:var(--red);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:1.2vmin;padding:2vmin}
    .dsp .rp .rl{font-size:clamp(16px,4.6vmin,40px);font-weight:600}
@@ -500,6 +505,7 @@ VIEWS.display = (root, hash) => {
     askDraw(s && s.ask, s && s.pv);
     cur = s;
     DispSound.set(s && s.snd, !s || !s.mode || s.mode === 'idle' || s.mode === 'done' ? 'idle' : 'sale');
+    { const dd = $('#d', root); if (dd) dd.classList.toggle('vfs', !!(IdleVid.full && (!s || !s.mode || s.mode === 'idle') && s && s.idle && s.idle.style !== 'off' && IdleVid.slot && IdleVid.slot.isConnected && !IdleVid.isEmpty)); }
     queueMicrotask(() => DispSound.sweep());
     const lg = (s && s.logo) || '', lm = (s && s.logoMode) || 'mark';
     $('#sh', root).innerHTML = dispLogoHTML(lm, lg, (s && s.shop) || S.settings.shopName, s && s.brandW);
@@ -510,12 +516,14 @@ VIEWS.display = (root, hash) => {
       // หน้าจอว่างแบบใหม่ (ภาพเคลื่อนไหว) — ไม่วาดซ้ำถ้าเนื้อหาเดิม (ไม่ให้ภาพ/วิดีโอเริ่มใหม่ทุกครั้ง)
       if (s && s.idle && s.idle.style !== 'off' && window.idleScene) {
         const vids = (window.idleVids ? idleVids(s.idle) : []);
+        const vfull = vids.length && idleVLay(s.idle) === 'full';   // v2.7.17: วิดีโอเต็มจอ เหลือแถบแดงบน (ค่าเริ่มต้น)
+        IdleVid.full = !!vfull;
         const adsIdle = !vids.length && s.ads && s.ads.on && s.ads.idle && s.ads.items && s.ads.items.length;
         const ik = JSON.stringify([s.idle, s.welcome, s.promo, s.shop, (s.brandC || '').length, adsIdle ? s.ads : 0]);
         if (bd.dataset.ik === ik && $('.idsc', bd)) { if (vids.length && IdleVid.el && !IdleVid.el.isConnected) IdleVid.mount($('.ivs', bd)); return; }
         bd.dataset.ik = ik;
         bd.innerHTML = idleScene(s);
-        if (vids.length && $('.ivs', bd)) { IdleVid.set(vids); IdleVid.mount($('.ivs', bd)); } else IdleVid.set([]);
+        if (vids.length && $('.ivs', bd)) { if (vfull) { const w = $('.ivs', bd).closest('.ivw'); if (w) { w.classList.add('ivfull'); bd.appendChild(w); } } IdleVid.set(vids); IdleVid.mount($('.ivs', bd)); } else IdleVid.set([]);
         if (adsIdle) { const r = $('.iright', bd); r.insertAdjacentHTML('afterbegin', '<div class="ivw"><div class="adslot" id="ads" style="width:100%;height:100%"></div></div>'); const h = $('.ihd', r); h && h.classList.add('sm'); AdPlayer.set(s.ads); AdPlayer.mount($('#ads', root)); }
         idleAfter(bd);
         return;
@@ -547,7 +555,12 @@ VIEWS.display = (root, hash) => {
     requestAnimationFrame(() => { const box = $('#lst', root), gr = $('#gr', root); if (box && gr) fit(box, gr, all, { a: amt, c: items.reduce((a, x) => a + (x.w === 'Y' ? 1 : num(x.q) || 1), 0) + extra }); fitOne($('#rv', root)); });
   };
   // โลโก้/โฆษณาที่ได้รับล่าสุด (ส่งมาเฉพาะตอนเปลี่ยน)
-  let AS = null; try { AS = JSON.parse(localStorage.getItem('mm_dispAssets') || 'null'); } catch (e) { }
+  let AS = null, rawLast = null; try { AS = JSON.parse(localStorage.getItem('mm_dispAssets') || 'null'); } catch (e) { }
+  // v2.7.17: เครื่องเดียวกัน — ข้อมูลหน้าจอ (โลโก้/หน้าจอว่าง/โฆษณา) มาถึงทีหลังรายการ → วาดใหม่เมื่อมาถึง (เดิมค้างค่าเก่าจนกว่าจะเปลี่ยนอีกครั้ง)
+  addEventListener('storage', e => {
+    if (e.key !== 'mm_dispAssets' || !rawLast || !rawLast.ak || 'brandC' in rawLast) return;
+    try { const L = JSON.parse(e.newValue || 'null'); if (L && L.k === rawLast.ak && (!AS || AS.k !== L.k || JSON.stringify(AS.v) !== JSON.stringify(L.v))) { AS = L; const m = { ...AS.v, ...rawLast }; Display.cur = m; draw(m); } } catch (er) { }
+  });
   const AK = ['shop', 'welcome', 'promo', 'logoMode', 'logo', 'brandW', 'brandC', 'ads', 'idle', 'snd'];
   let lastSrc = '', lastSeq = 0;
   const accept = s => {
@@ -558,6 +571,7 @@ VIEWS.display = (root, hash) => {
     if (s.src) { if (s.src === lastSrc ? s.seq <= lastSeq : (s.at && s.at < lastAt - 3000)) return; lastSrc = s.src; lastSeq = s.seq; }
     else if (s.at && s.at <= lastAt) return;
     lastAt = Math.max(lastAt, s.at || 0);
+    rawLast = s;
     if ('brandC' in s && s.brandC !== undefined) { AS = { k: s.ak, v: {} }; AK.forEach(k => AS.v[k] = s[k]); }
     else {
       if (!AS || AS.k !== s.ak) { try { const L = JSON.parse(localStorage.getItem('mm_dispAssets') || 'null'); if (L && L.k === s.ak) AS = L; } catch (e) { } }
@@ -729,10 +743,28 @@ function idleSettings(box) {
     const p = $('#ipv', box);
     if (c.style === 'off') { p.innerHTML = '<div class="center muted" style="height:100%;display:flex;align-items:center;justify-content:center">แบบเดิม: โลโก้ร้าน + ข้อความต้อนรับ + โปรโมชัน</div>'; return; }
     p.innerHTML = idleScene({ idle: { ...c }, welcome: dc.welcome, promo: dc.promo, shop: S.settings.shopName, brandC: S.settings.brandLogo }, true);
+    if (idleVLay(c) === 'free' && idleVids(c).length) vboxEdit(p);
+    if (idleVLay(c) === 'full' && idleVids(c).length) { const w = $('.ivw', p), sc = $('.idsc', p); if (w && sc) { sc.style.position = 'relative'; w.style.cssText = 'position:absolute;inset:0;z-index:5;max-width:none;width:100%;height:100%;border-radius:0;margin:0'; sc.appendChild(w); } }
     idleAfter(p);
   };
   // ---- สไลด์โชว์ภาพของร้าน ----
   const saveNow = async () => { await saveSetting('displayCfg', { ...cfg('displayCfg', {}), idle: { ...c } }); Display.repush && Display.repush(); };
+  // ---- v2.7.17: ลากย้าย/ย่อขยายกรอบวิดีโอบนตัวอย่าง (รูปแบบ กำหนดเอง) ----
+  let vbDirty = false;
+  const vboxEdit = p => {
+    const sc = $('.idsc', p), w = sc && $('.ivw', sc); if (!w) return;
+    w.style.cursor = 'move'; w.style.outline = '2px dashed #4E9BD6'; w.style.touchAction = 'none';
+    const hd = document.createElement('div'); hd.style.cssText = 'position:absolute;right:-8px;bottom:-8px;width:22px;height:22px;border-radius:50%;background:#4E9BD6;border:3px solid #fff;cursor:nwse-resize;z-index:6;touch-action:none'; w.appendChild(hd); w.style.overflow = 'visible';
+    const tip = $('.ivph', w); if (tip) tip.textContent = '✥ ลากเพื่อย้าย · ลากจุดฟ้ามุมขวาล่างเพื่อย่อ/ขยาย';
+    const apply = () => { const b = idleVBox(c); c.vbox = b; sc.style.setProperty('--vx', b.x + '%'); sc.style.setProperty('--vy', b.y + '%'); sc.style.setProperty('--vw', b.w + '%'); };
+    const start = (e, mode) => {
+      e.preventDefault(); e.stopPropagation(); const R = sc.getBoundingClientRect(), b0 = idleVBox(c), x0 = e.clientX, y0 = e.clientY;
+      const mv = ev => { const dx = (ev.clientX - x0) / R.width * 100, dy = (ev.clientY - y0) / R.height * 100; c.vbox = mode === 'm' ? { ...b0, x: Math.round((b0.x + dx) * 2) / 2, y: Math.round((b0.y + dy) * 2) / 2 } : { ...b0, w: Math.round((b0.w + dx) * 2) / 2 }; apply(); vbDirty = true; const sv = $('#vbsv', box); if (sv) sv.disabled = false; };
+      const up = () => { removeEventListener('pointermove', mv); removeEventListener('pointerup', up); removeEventListener('pointercancel', up); };
+      addEventListener('pointermove', mv); addEventListener('pointerup', up); addEventListener('pointercancel', up);
+    };
+    w.addEventListener('pointerdown', e => start(e, 'm')); hd.addEventListener('pointerdown', e => start(e, 'r'));
+  };
   // ---- v2.7.16: วิดีโอหลายคลิป (เล่นต่อกันวนไป) ----
   c.vids = idleVids(c); c.yt = '';
   const drawVids = () => {
@@ -744,6 +776,8 @@ function idleSettings(box) {
           <div class="tiny ${x.t === 'f' ? '' : 'muted'}" style="${x.t === 'f' ? 'color:var(--green)' : ''}">${x.t === 'f' ? `เก็บในเครื่องจอลูกค้า · เล่นได้แม้เน็ตหลุด${x.kb ? ' · ' + (x.kb / 1024).toFixed(1) + ' MB' : ''}` : 'เล่นจากเน็ต (เน็ตหลุด = ข้ามคลิปนี้)'}</div></div>
         <button class="btn ghost sm" data-vu="${i}" ${i ? '' : 'disabled'}>▲</button><button class="btn ghost sm" data-vd="${i}" ${i < L.length - 1 ? '' : 'disabled'}>▼</button>
         <button class="btn ghost sm" data-vr="${i}" style="color:var(--red)">${I(IC.trash, 16)}</button></div>`).join('') : '<div class="small muted" style="padding:6px 0">ยังไม่มีวิดีโอ</div>'}
+      ${L.length ? `<div class="small" style="margin-top:10px;font-weight:700">รูปแบบเมื่อเล่นวิดีโอ</div><div class="seg" id="ivlay" style="margin-top:6px;display:grid;grid-template-columns:repeat(auto-fit,minmax(88px,1fr));gap:6px">${[['full', 'เต็มจอ', '🖥️'], ['split', 'ซ้ายข้อมูล ขวาวิดีโอ', '◧'], ['band', 'วิดีโอใหญ่ + แถบล่าง', '⬒'], ['pip', 'วิดีโอมุมขวาบน', '◳'], ['free', 'กำหนดเอง (ลากวาง)', '✥']].map(([k, t, ic]) => `<button class="btn ${idleVLay(c) === k ? 'primary' : 'ghost'}" data-vl="${k}" style="flex-direction:column;padding:8px 4px;font-size:13px;line-height:1.25;min-height:64px"><span style="font-size:22px">${ic}</span>${t}</button>`).join('')}</div>` : ''}
+      ${L.length && idleVLay(c) === 'free' ? `<div class="small muted" style="margin-top:8px">ลากกรอบวิดีโอบน <b>ตัวอย่างด้านบน</b> เพื่อย้าย · ลากจุดฟ้ามุมขวาล่างเพื่อย่อ/ขยาย (สัดส่วน 16:9) แล้วกดบันทึก — ข้อมูลร้านอยู่ฝั่งซ้าย ระวังวางกรอบทับ</div><div class="row" style="gap:8px;margin-top:6px"><button class="btn primary grow" id="vbsv" disabled>💾 บันทึกตำแหน่งวิดีโอ</button><button class="btn ghost" id="vbrs">↺ ค่าเริ่มต้น</button></div>` : ''}
       <div class="row" style="gap:8px;margin-top:8px"><input class="in grow" id="iyt" placeholder="วางลิงก์ YouTube (วางหลายลิงก์พร้อมกันได้)"><button class="btn ghost" id="iyta">+ เพิ่มลิงก์</button></div>
       <label class="btn ghost block" style="margin-top:8px" ${L.length >= 20 ? 'style="opacity:.5;pointer-events:none"' : ''}>💾 อัปโหลดคลิปวิดีโอ (MP4 ไม่เกิน 10 MB) — เล่นได้แม้ไม่มีเน็ต<input type="file" id="ivf" accept="video/mp4,video/webm" hidden multiple></label>
       <div class="tiny muted" style="margin-top:6px;line-height:1.55">• <b>คลิปที่อัปโหลด</b> เก็บใน Google Drive แล้วจอลูกค้าโหลดมาเก็บในเครื่องครั้งเดียว เล่นวนได้แม้เน็ตหลุด ไม่เปลืองเน็ต<br>• <b>ลิงก์ YouTube</b> เล่นจาก YouTube ทุกรอบ ต้องมีเน็ต (ระบบดาวน์โหลดคลิปจาก YouTube ไม่ได้ — ถ้าเป็นคลิปของช่องร้านเอง ดาวน์โหลด MP4 ได้จาก YouTube Studio แล้วอัปโหลดที่ปุ่ม 💾)<br>• แนะนำคลิปแนวนอน 16:9 เช่น 1280×720 ยาวไม่เกิน 30–60 วินาที · เสียงตั้งที่การ์ด 🔊 เสียงบนจอลูกค้า</div>`;
@@ -752,6 +786,9 @@ function idleSettings(box) {
     $$('[data-vu]', w).forEach(b => b.onclick = () => mv(+b.dataset.vu, +b.dataset.vu - 1));
     $$('[data-vd]', w).forEach(b => b.onclick = () => mv(+b.dataset.vd, +b.dataset.vd + 1));
     $$('[data-vr]', w).forEach(b => b.onclick = async () => { const x = c.vids[+b.dataset.vr]; if (!(await confirmDlg('ลบวิดีโอนี้ออกจากรายการ?', 'ลบ', true))) return; c.vids.splice(+b.dataset.vr, 1); if (x.t === 'f') { api('adDelete', { id: x.id }).catch(() => { }); AdFiles.drop(x.id); } sv('ลบแล้ว'); });
+    $$('[data-vl]', w).forEach(b => b.onclick = () => { c.vlay = b.dataset.vl; delete c.vfull; sv('เปลี่ยนรูปแบบแล้ว — ดูตัวอย่างด้านบน'); });
+    const vbs = $('#vbsv', w); if (vbs) vbs.onclick = () => { c.vbox = idleVBox(c); vbDirty = false; sv('บันทึกตำแหน่งวิดีโอแล้ว — จอลูกค้าทุกเครื่องเปลี่ยนภายใน ~30 วินาที'); };
+    const vbr = $('#vbrs', w); if (vbr) vbr.onclick = () => { c.vbox = { ...IDLE_VBOX }; vbDirty = false; sv('กลับเป็นตำแหน่งเริ่มต้นแล้ว'); };
     $('#iyta', w).onclick = () => {
       const raw = $('#iyt', w).value.split(/[\s,]+/).map(x => x.trim()).filter(Boolean); if (!raw.length) return toast('วางลิงก์ YouTube ก่อน', 1);
       let n = 0, bad = 0;

@@ -22,6 +22,11 @@ const IdleFont = {
   }
 };
 const idleCfg = dc => { const c = { ...IDLE_DEF, ...((dc && dc.idle) || {}) }; c.vids = idleVids(c); return c; };
+// v2.7.17: รูปแบบเมื่อมีวิดีโอ — full เต็มจอ · split ซ้ายข้อมูลร้าน/ขวาวิดีโอ · band วิดีโอใหญ่ + แถบข้อมูลล่าง · pip วิดีโอมุมขวาบน
+const idleVLay = c => { const v = c && c.vlay; return ['full', 'split', 'band', 'pip', 'free'].includes(v) ? v : (c && c.vfull === false ? 'split' : 'full'); };
+// v2.7.17: free = เจ้าของลากวาง/ย่อขยายกรอบวิดีโอเอง (เก็บเป็น % ของจอ) · ข้อมูลร้านจัดฝั่งซ้ายแบบ split
+const IDLE_VBOX = { x: 37, y: 8, w: 60 };
+const idleVBox = c => { const b = { ...IDLE_VBOX, ...((c && c.vbox) || {}) }; b.w = Math.max(15, Math.min(100, +b.w || 60)); b.x = Math.max(0, Math.min(100 - b.w, +b.x || 0)); b.y = Math.max(0, Math.min(95, +b.y || 0)); return b; };
 // v2.7.16: วิดีโอหลายคลิปเล่นต่อกัน — { t:'f', id } = ไฟล์ที่อัปโหลด (เก็บในเครื่องจอลูกค้า เล่นได้แม้ไม่มีเน็ต) · { t:'yt', v } = YouTube (ต้องมีเน็ต) · { t:'url', v } = ลิงก์ .mp4
 function idleVids(c) {
   const L = Array.isArray(c && c.vids) ? c.vids.filter(x => x && (x.t === 'f' ? x.id : x.v)) : [];
@@ -45,7 +50,7 @@ function idleScene(s, preview) {
   const fx = (on) => on ? `<svg class="ibg fxo" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${[[220, 160, 110, '#F2735E', 0], [1380, 180, 90, '#A98BC9', 1.1], [820, 120, 70, '#F4A21C', 2], [1250, 700, 80, '#1FB35B', .6], [300, 720, 70, '#E84393', 1.7]].map(a => fw(...a)).join('')}</svg><div class="iconf">${Array.from({ length: 22 }, (_, i) => `<i style="left:${(i * 31 + 5) % 100}%;background:${['#E8432E', '#1FB35B', '#F4A21C', '#4E9BD6', '#E84393'][i % 5]};animation-delay:${-(i * 1.07) % 9}s;animation-duration:${6 + (i % 6)}s"></i>`).join('')}</div><div class="isparkle">${Array.from({ length: 10 }, (_, i) => `<b style="left:${(i * 47 + 9) % 96}%;top:${(i * 29 + 7) % 90}%;animation-delay:${i * .37}s">✦</b>`).join('')}</div>` : '';
   if (c.style === 'slides') {
     const L = (c.slides || []).filter(x => x && x.id);
-    return `<div class="idsc slides${preview ? ' pv' : ''}" style="--if:${IdleFont.family(c)}" data-sec="${Math.max(3, +c.sec || 8)}" data-fit="${c.fit === 'cover' ? 'cover' : 'contain'}" data-ids="${esc(L.map(x => x.id).join(','))}"><div class="isl"></div>${fx(c.fx !== false)}${L.length ? '' : '<div class="iempty">ยังไม่มีภาพ — เพิ่มภาพที่ เพิ่มเติม › จอลูกค้า › หน้าจอตอนว่าง</div>'}${c.phone ? `<div class="icta" style="position:absolute;right:3cqw;bottom:3cqh"><div class="iph">📞 สั่งเลย โทร. <b>${esc(c.phone)}</b></div></div>` : ''}</div>`;
+    return `<div class="idsc slides${preview ? ' pv' : ''}" style="--if:${esc(IdleFont.family(c))}" data-sec="${Math.max(3, +c.sec || 8)}" data-fit="${c.fit === 'cover' ? 'cover' : 'contain'}" data-ids="${esc(L.map(x => x.id).join(','))}"><div class="isl"></div>${fx(c.fx !== false)}${L.length ? '' : '<div class="iempty">ยังไม่มีภาพ — เพิ่มภาพที่ เพิ่มเติม › จอลูกค้า › หน้าจอตอนว่าง</div>'}${c.phone ? `<div class="icta" style="position:absolute;right:3cqw;bottom:3cqh"><div class="iph">📞 สั่งเลย โทร. <b>${esc(c.phone)}</b></div></div>` : ''}</div>`;
   }
   const VL = idleVids(c);
   const vid = !VL.length ? '' : preview ? `<div class="ivph">🎬 วิดีโอ ${VL.length} คลิป · เล่นตรงนี้บนจอลูกค้า</div>` : '<div class="ivs"></div>';
@@ -69,7 +74,9 @@ function idleScene(s, preview) {
       <path d="M12 -22 l40 8" stroke="#F2C9A0" stroke-width="8" stroke-linecap="round"/><path d="M60 -30 l10 40" stroke="#444" stroke-width="6"/>
       <g class="puff"><circle cx="-115" cy="95" r="10" fill="#fff"/><circle cx="-135" cy="88" r="14" fill="#fff"/><circle cx="-160" cy="96" r="9" fill="#fff"/></g></g></g>` : '';
   const head = `<div class="ihd">${c.top ? `<div class="it1">${esc(c.top)}</div>` : ''}<div class="ibig">${esc(c.big || '')}${c.tag ? `<span class="itag">${esc(c.tag)}</span>` : ''}</div></div>`;
-  return `<div class="idsc${fest ? ' fest' : ''}${preview ? ' pv' : ''}" style="--if:${IdleFont.family(c)}">
+  const vl = vid ? idleVLay(c) : '';
+  const vb = vl === 'free' ? idleVBox(c) : null;
+  return `<div class="idsc${fest ? ' fest' : ''}${preview ? ' pv' : ''}${vl && vl !== 'full' ? ' vl-' + vl : ''}${vl === 'free' ? ' vl-split' : ''}" style="--if:${esc(IdleFont.family(c))}${vb ? `;--vx:${vb.x}%;--vy:${vb.y}%;--vw:${vb.w}%` : ''}">
     <svg class="ibg" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
       <defs><pattern id="idots" width="22" height="22" patternUnits="userSpaceOnUse"><circle cx="5" cy="5" r="3.2" fill="#F7D9C8"/></pattern></defs>
       <path d="M-50 900 C 80 520 260 420 420 560 C 520 650 470 900 470 900z" fill="#FDE9DC"/><path d="M1650 900 C 1560 520 1400 380 1240 470 C 1110 560 1180 900 1180 900z" fill="#FDE9DC"/>
@@ -143,6 +150,37 @@ function idleAfter(root) {
 .idsc .iqr{background:#fff;padding:1cqmin;border-radius:1.5cqmin;box-shadow:0 .6cqmin 2cqmin #0002}.idsc .iqr img{display:block;width:17cqmin;height:17cqmin;image-rendering:pixelated}
 .idsc .iph{background:#fff;color:#C8102E;border:.7cqmin solid #E31B23;border-radius:99px;padding:1cqh 2.4cqw;font-family:"Prompt",sans-serif;font-weight:700;font-size:3.2cqmin;white-space:nowrap;box-shadow:0 .6cqmin 2cqmin #0002;animation:iph 2.2s ease-in-out infinite}
 .idsc .iph b{font-size:4.4cqmin;font-weight:800}@keyframes iph{0%,100%{transform:translateY(0)}50%{transform:translateY(-.8cqh)}}
+@container (min-aspect-ratio: 1/1){
+.idsc.vl-split .ilay{grid-template-columns:34% 1fr;grid-template-rows:auto auto auto;align-content:space-evenly;padding:3cqh 3cqw 12cqh;gap:2.2cqh 2.5cqw}
+.idsc.vl-split .ileft{grid-column:1;grid-row:1;justify-content:center;gap:.8cqh}
+.idsc.vl-split .ilogo{height:min(17cqh,24cqw);margin:0}
+.idsc.vl-split .iwel{font-size:3.9cqmin;line-height:1.25}.idsc.vl-split .iln{font-size:3cqmin;line-height:1.35}
+.idsc.vl-split .ibot{grid-column:1;grid-row:2;max-width:none;justify-self:stretch;text-align:center;padding:1cqh 1.2cqw}
+.idsc.vl-split .isub{font-size:4.2cqmin}.idsc.vl-split .inote{font-size:2.9cqmin}.idsc.vl-split .ipromo{font-size:3.2cqmin}
+.idsc.vl-split .icta{grid-column:1;grid-row:3;justify-self:center;flex-direction:column;align-items:center;gap:1.6cqh;max-width:100%;min-width:0}
+.idsc.vl-split .iqr{padding:1cqmin}.idsc.vl-split .iqr img{width:min(24cqh,26cqw);height:min(24cqh,26cqw)}
+.idsc.vl-split .iph{font-size:2.9cqmin;padding:.9cqh 2cqw;border-width:.55cqmin}.idsc.vl-split .iph b{font-size:4.1cqmin}
+.idsc.vl-split .iright{grid-column:2;grid-row:1/4;align-self:stretch;justify-content:center}
+.idsc.vl-split .iright .ihd{display:none}
+.idsc.vl-split .ivw{width:min(100%,calc(80cqh*16/9));max-width:none;margin:0;border:.6cqmin solid #fff}
+.idsc.vl-free .ivw{box-sizing:border-box;position:absolute;left:var(--vx);top:var(--vy);width:var(--vw)!important;height:auto;aspect-ratio:16/9;max-width:none;z-index:4;margin:0}
+.idsc.vl-band .ilay{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr) auto;grid-template-rows:minmax(0,1fr) auto;padding:2.5cqh 3cqw 2.5cqh;gap:2cqh 2cqw}
+.idsc.vl-band .ilay::before{content:"";grid-column:1/4;grid-row:2;margin:-1.2cqh -1.5cqw;background:#fffffff2;border-radius:2cqmin;box-shadow:0 .6cqmin 2.5cqmin #0002}
+.idsc.vl-band .iright{grid-column:1/4;grid-row:1;min-height:0}
+.idsc.vl-band .iright .ihd{display:none}
+.idsc.vl-band .ivw{height:100%;width:auto;max-width:100%;margin:0;border:.6cqmin solid #fff}
+.idsc.vl-band .ileft{grid-column:1;grid-row:2;display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:1.5cqw;row-gap:.3cqh;align-items:center;text-align:left;z-index:1}
+.idsc.vl-band .ilogo{grid-row:1/span 3;height:12cqh;margin:0}
+.idsc.vl-band .iwel{font-size:2.8cqmin;line-height:1.2}.idsc.vl-band .iln{font-size:2.1cqmin;line-height:1.25}
+.idsc.vl-band .ibot{grid-column:2;grid-row:2;max-width:none;align-self:center;background:none;padding:0;text-align:center;z-index:1;border-left:.3cqmin solid #eee;padding-left:2cqw}
+.idsc.vl-band .isub{font-size:3cqmin}.idsc.vl-band .inote{font-size:2.1cqmin}.idsc.vl-band .ipromo{font-size:2.3cqmin;margin-top:.4cqh}
+.idsc.vl-band .icta{grid-column:3;grid-row:2;align-self:center;align-items:center;gap:1.2cqw;z-index:1}
+.idsc.vl-band .iph{font-size:2.3cqmin;padding:.7cqh 1.3cqw;border-width:.5cqmin}.idsc.vl-band .iph b{font-size:3.2cqmin}.idsc.vl-band .iqr img{width:10cqmin;height:10cqmin}.idsc.vl-band .iqr{padding:.6cqmin}
+.idsc.vl-pip .iright{justify-content:flex-end;padding-bottom:1cqh}
+.idsc.vl-pip .ivw{position:absolute;top:3cqh;right:3cqw;width:36cqw;max-width:none;margin:0;z-index:3;border:.6cqmin solid #fff}
+.idsc.vl-pip .iright .ihd{margin-top:calc(36cqw*9/16 + 2cqh)}
+.idsc.vl-pip .ibig{font-size:13cqmin}
+}
 @container (max-aspect-ratio: 1/1){.idsc .ilay{grid-template-columns:1fr;grid-template-rows:auto 1fr auto auto;padding-bottom:12cqh}.idsc .ibot,.idsc .icta{grid-column:1;justify-self:center;text-align:center}.idsc .ibig{font-size:15cqmin}}
 .idsc,.idsc .iwel,.idsc .ihd,.idsc .isub,.idsc .iph{font-family:var(--if,"Prompt")}.idsc .iln,.idsc .inote{font-family:var(--if,"Sarabun")}
 .idsc.slides{background:#fff}.idsc .isl{position:absolute;inset:0}.idsc .isl .is{position:absolute;inset:0;width:100%;height:100%;opacity:0;transition:opacity 1.2s ease;animation:ikb1 9s ease-in-out forwards}.idsc .isl .is.on{opacity:1}.idsc .isl .is.kb2{animation-name:ikb2}
