@@ -830,7 +830,8 @@ const POS = {
       }).join('');
     } else if (isCat) {
       const color = catColor(this.cat);
-      html = `<button class="tile" data-back style="background:#fff;color:#555">${I(IC.back, 28)}<br>กลับ</button>` + S.products.filter(p => (p.category || '') === this.cat && p.available !== 'N').sort((a, b) => a.name.localeCompare(b.name, 'th')).map(p => this.prodTile(p, color)).join('');
+      // v2.7.22: การ์ดสินค้าในหมวด สัดส่วน 4:3 ชื่อตัวใหญ่ทับรูป แบบเดียวกับหน้าค้นหา (Loyverse)
+      html = `<button class="stile noimg lt" data-back style="background:#fff;color:#555"><span class="snm" style="color:#555;display:flex;flex-direction:column;align-items:center;gap:4px">${I(IC.back, 30)}กลับ</span></button>` + S.products.filter(p => (p.category || '') === this.cat && p.available !== 'N').sort((a, b) => a.name.localeCompare(b.name, 'th')).map(p => this.stileHTML(p)).join('');
     }
     if (isAll) {
       $('#pmain', this.el).innerHTML = `<div class="row" style="padding:8px;gap:8px"><input class="in grow" id="aq" placeholder="ค้นหาชื่อ / บาร์โค้ด" value="${esc(this.aq || '')}">${this.vtogHTML()}</div><div id="asn" class="small" style="display:none;margin:0 8px 6px;padding:8px 10px;border-radius:10px;background:rgba(46,125,50,.15)"></div><div data-scroll style="overflow:auto;flex:1;min-height:0;padding:0 8px 8px"><div id="al"></div></div>` + this.tabsHTML(tabs);
@@ -853,7 +854,8 @@ const POS = {
     } else {
       const catGrid = isCat && !this.cat, fill = (isPage || (catGrid && this.catSlots(L).length <= L.cols * L.rows)) && !narrow;
       const editBar = this.edit && (isPage || catGrid);
-      $('#pmain', this.el).innerHTML = `<div class="pgrid ${fill ? 'fill' : ''}" style="grid-template-columns:repeat(${cols},1fr);${fill ? `grid-template-rows:repeat(${L.rows},1fr)` : 'grid-auto-rows:minmax(88px,auto)'}">${html}</div>` +
+      const pw = ($('#pmain', this.el) || {}).clientWidth || innerWidth, scols = Math.max(2, Math.min(7, Math.round(pw / 215)));
+      $('#pmain', this.el).innerHTML = (isCat && this.cat ? `<div data-scroll style="overflow:auto;flex:1;min-height:0"><div class="sgrid" style="grid-template-columns:repeat(${scols},1fr)">${html}</div></div>` : `<div class="pgrid ${fill ? 'fill' : ''}" style="grid-template-columns:repeat(${cols},1fr);${fill ? `grid-template-rows:repeat(${L.rows},1fr)` : 'grid-auto-rows:minmax(88px,auto)'}">${html}</div>`) +
         (editBar && isPage ? `<div class="row wrap" style="padding:6px 8px;background:#FFF8E1;gap:6px"><b class="small grow">โหมดแก้ไขหน้าขาย — แตะช่องเพื่อแก้</b><button class="btn ghost sm" id="pgn">ชื่อหน้า</button><button class="btn ghost sm" id="pga">+ หน้าใหม่</button><button class="btn ghost sm" id="pgv">+ ปุ่มบริการ</button>${L.pages.length > 1 ? '<button class="btn ghost sm" id="pgd">ลบหน้า</button>' : ''}<button class="btn ghost sm" id="pgs">ตาราง ${L.cols}×${L.rows}</button><button class="btn sm green" id="pge">เสร็จ</button></div>` : '')
         + (editBar && catGrid ? `<div class="row wrap" style="padding:6px 8px;background:#FFF8E1;gap:6px"><b class="small grow">${this.mv != null ? '👉 แตะช่องปลายทางเพื่อย้าย/สลับ' : 'แก้ตำแหน่งหมวดหมู่ — แตะหมวดแล้วแตะช่องปลายทาง · แตะช่องว่างเพื่อเพิ่ม'}</b><button class="btn ghost sm" id="cgr">เรียงอัตโนมัติ</button><button class="btn ghost sm" id="pgs">ตาราง ${L.cols}×${L.rows}</button><button class="btn sm green" id="pge">เสร็จ</button></div>` : '') + this.tabsHTML(tabs);
       const ed1 = $('#ed1', this.el); if (ed1) ed1.onclick = () => { this.edit = true; this.render(); };
@@ -980,12 +982,12 @@ const POS = {
     return false;
   },
   vtogHTML() { const v = this.av; return `<div class="vtog"><button data-av="grid" class="${v === 'grid' ? 'on' : ''}" title="แบบตาราง">${I(IC.grid, 20)}</button><button data-av="list" class="${v === 'list' ? 'on' : ''}" title="แบบรายการ">${I('<path d="M8 6h13M8 12h13M8 18h13"/><circle cx="3.5" cy="6" r="1"/><circle cx="3.5" cy="12" r="1"/><circle cx="3.5" cy="18" r="1"/>', 20)}</button></div>`; },
-  itemCols() { const w = (this.el && $('#pmain', this.el) ? $('#pmain', this.el).clientWidth : innerWidth) || innerWidth; return Math.max(2, Math.min(7, Math.round(w / 175))); },
+  itemCols() { const w = (this.el && $('#pmain', this.el) ? $('#pmain', this.el).clientWidth : innerWidth) || innerWidth; return Math.max(2, Math.min(7, Math.round(w / 215))); },
   itemsInto(box, list, { hl, onPick, cols } = {}) {
     const grid = this.av === 'grid', N = 60, hs = new Set([].concat(hl || [])); let shown = 0;
-    box.className = grid ? 'agrid' : 'list'; box.style.gridTemplateColumns = grid ? `repeat(${cols || this.itemCols()},1fr)` : '';
+    box.className = grid ? 'sgrid' : 'list'; box.style.gridTemplateColumns = grid ? `repeat(${cols || this.itemCols()},1fr)` : '';
     const row = p => `<div class="item" data-sku="${esc(p.sku)}" style="padding:10px 12px;${hs.has(p.sku) ? 'box-shadow:inset 0 0 0 3px var(--green)' : ''}">${pthumb(p, 44)}<div class="grow"><div class="t">${esc(p.name)}</div><div class="m">${esc(p.barcode || p.sku)}${p.trackStock === 'Y' ? ' · คงเหลือ ' + num(p.stock) : ''}</div></div><div class="price" style="font-size:16px">${num(p.price) ? baht(p.price) : 'ระบุราคา'}</div></div>`;
-    const tile = p => this.prodTile(p, '#6B7078').replace('class="tile', `class="tile${hs.has(p.sku) ? ' hl' : ''}`);
+    const tile = p => this.stileHTML(p, hs.has(p.sku));
     const more = () => {
       const part = list.slice(shown, shown + N); if (!part.length) return;
       box.insertAdjacentHTML('beforeend', part.map(grid ? tile : row).join('')); shown += part.length;
