@@ -120,6 +120,9 @@ body.kiosk main{padding-bottom:calc(24px + var(--safe-b))}
 .outbox{position:fixed;right:10px;top:calc(64px + var(--safe-t));z-index:40;background:var(--amber);color:#fff;border-radius:99px;padding:3px 10px;font-size:12px;font-weight:600;box-shadow:var(--sh)}
 .outbox.bad{background:var(--red)}
 .iconbtn.ppv.off{opacity:.55}
+.cmb{position:fixed;z-index:500;background:var(--card,#fff);border-radius:12px;box-shadow:0 8px 28px #0004;overflow:auto;padding:4px;display:flex;flex-direction:column;border:1px solid var(--line)}
+.cmb button{border:0;background:none;color:var(--ink,#222);text-align:left;font:inherit;font-size:16px;padding:11px 12px;border-radius:8px;cursor:pointer;min-height:44px}
+.cmb button:hover{background:rgba(127,127,127,.12)}.cmb button.on{background:rgba(200,16,46,.12);font-weight:700}
 .pbar{position:relative}.psbar{position:absolute;inset:0;z-index:6;display:flex;align-items:center;gap:6px;padding:0 8px;background:inherit}
 .psbar input{flex:1;min-width:0;height:44px;border:0;outline:0;background:transparent;color:#fff;font-size:22px;font-family:inherit;caret-color:#fff}.psbar input::placeholder{color:#fff9}
 .sgrid{display:grid;gap:10px;padding:10px;align-content:start}
@@ -492,7 +495,7 @@ html.dark .cit .cdebt b,html.dark .cdred,html.dark .csum .cs-debt .v{color:#FF5C
    May MiniMart — แอปจัดการร้าน (ไฟล์เดียว)
    ========================================================= */
 'use strict';
-const APP_VER = '2.7.22';
+const APP_VER = '2.7.23';
 /* โลโก้ร้าน: ตั้งได้ที่ ตั้งค่า › โลโก้ร้าน (เก็บในฐานข้อมูล) · ไม่ตั้ง = ใช้ไฟล์ logo.png / logo-white.png */
 const Brand = {
   color() { return (window.S && S.settings && S.settings.brandLogo) || 'logo.png'; },      // พื้นสว่าง
@@ -1300,6 +1303,33 @@ async function saveSetting(k, v) {
 }
 const catColor = name => (S.categories.find(c => c.name === name) || {}).color || '#9E9E9E';
 async function loadTable(t) { const r = await api('list', { table: t }); return r.rows; }
+
+/* v2.7.23: ช่องที่มีตัวเลือก (หมวดหมู่ ร้านค้าส่ง ผู้ขาย ฯลฯ) — เดิมใช้ datalist ของเบราว์เซอร์ ซึ่งแสดงเฉพาะตัวเลือกที่ตรงกับคำในช่อง
+   (ช่องมีค่าอยู่แล้ว = เห็นแค่ค่าเดิม เปลี่ยนไม่ได้) → แสดงรายการเองทุกตัวเลือก แตะเลือกได้ทันที พิมพ์เพื่อกรอง หรือพิมพ์ค่าใหม่ได้เหมือนเดิม */
+const Combo = {
+  el: null, inp: null,
+  opts(i) { const id = i.dataset.combo; const dl = id && document.getElementById(id); return dl ? [...dl.options].map(o => o.value).filter(Boolean) : []; },
+  open(i, all) {
+    this.close(); const L = this.opts(i); if (!L.length) return;
+    const q = all ? '' : norm(i.value), cur = i.value.trim();
+    let rows = L.filter(v => !q || norm(v).includes(q)); if (!rows.length) rows = L;
+    const m = document.createElement('div'); m.className = 'cmb'; this.el = m; this.inp = i;
+    m.innerHTML = rows.slice(0, 300).map(v => `<button type="button" data-v="${esc(v)}"${v === cur ? ' class="on"' : ''}>${esc(v)}</button>`).join('');
+    document.body.appendChild(m); this.place();
+    m.addEventListener('pointerdown', e => e.preventDefault());   // ไม่ให้ช่องหลุดโฟกัสก่อนเลือก
+    m.onclick = e => { const b = e.target.closest('[data-v]'); if (!b) return; i.value = b.dataset.v; i.dispatchEvent(new Event('input', { bubbles: true })); i.dispatchEvent(new Event('change', { bubbles: true })); this.close(); };
+    const on = m.querySelector('.on'); if (on) on.scrollIntoView({ block: 'nearest' });
+  },
+  place() { const m = this.el, i = this.inp; if (!m || !i || !i.isConnected) return this.close(); const r = i.getBoundingClientRect(), below = innerHeight - r.bottom, up = below < 220 && r.top > below; m.style.left = Math.max(6, r.left) + 'px'; m.style.width = Math.min(r.width, innerWidth - 12) + 'px'; m.style.maxHeight = Math.max(140, Math.min(360, (up ? r.top : below) - 12)) + 'px'; if (up) { m.style.top = ''; m.style.bottom = (innerHeight - r.top + 4) + 'px'; } else { m.style.bottom = ''; m.style.top = (r.bottom + 4) + 'px'; } },
+  close() { if (this.el) this.el.remove(); this.el = null; this.inp = null; }
+};
+document.addEventListener('focusin', e => { const i = e.target; if (!(i instanceof HTMLInputElement)) return; if (i.getAttribute('list')) { i.dataset.combo = i.getAttribute('list'); i.removeAttribute('list'); i.setAttribute('autocomplete', 'off'); } if (i.dataset.combo) Combo.open(i, true); });
+document.addEventListener('input', e => { const i = e.target; if (i instanceof HTMLInputElement && i.dataset.combo && document.activeElement === i) Combo.open(i, false); });
+document.addEventListener('focusout', e => { if (e.target === Combo.inp) setTimeout(() => { if (document.activeElement !== Combo.inp) Combo.close(); }, 150); });
+document.addEventListener('pointerdown', e => { if (Combo.el && !Combo.el.contains(e.target) && e.target !== Combo.inp) Combo.close(); }, true);
+document.addEventListener('scroll', e => { if (Combo.el && !Combo.el.contains(e.target)) Combo.place(); }, true);
+addEventListener('resize', () => Combo.place());
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && Combo.el) { Combo.close(); e.stopPropagation(); } }, true);
 
 /* v2.7.20: แถวเลื่อนแนวนอน (หมวดหมู่/ตัวกรอง) บนคอมพิวเตอร์ — หมุนลูกกลิ้งเมาส์ = เลื่อนซ้าย/ขวา · คลิกค้างแล้วลาก = เลื่อน */
 (function () {
@@ -2732,7 +2762,7 @@ async function editProduct(p0) {
       <input class="in ${num(p.costPct) > 0 ? 'hidden' : ''}" id="f_cost" type="number" inputmode="decimal" step="any" value="${esc(p.cost)}">
       <div class="row ${num(p.costPct) > 0 ? '' : 'hidden'}" id="cpw" style="gap:6px"><input class="in grow" id="f_costPct" type="number" inputmode="decimal" step="any" min="0" max="100" placeholder="เช่น 70" value="${num(p.costPct) > 0 ? esc(p.costPct) : ''}"><b>%</b></div>
       <div class="tiny muted" id="cph" style="margin-top:4px"></div></div></div>
-    <label class="f"><span>หมวดหมู่</span><input class="in" id="f_category" list="catl" value="${esc(p.category)}"><datalist id="catl">${cats.map(c => `<option value="${esc(c)}">`).join('')}</datalist></label>
+    <label class="f"><span>หมวดหมู่ <span class="tiny muted">(แตะเพื่อเลือก หรือพิมพ์ชื่อหมวดใหม่)</span></span><input class="in" id="f_category" list="catl" value="${esc(p.category)}" placeholder="เลือกหมวด / พิมพ์หมวดใหม่"><datalist id="catl">${cats.map(c => `<option value="${esc(c)}">`).join('')}</datalist></label>
     <div class="grid2"><label class="f"><span>รหัส SKU</span><input class="in" id="f_sku" value="${esc(p.sku)}" ${isNew ? '' : 'readonly'}></label>
     <label class="f"><span>หน่วย</span><input class="in" id="f_unit" placeholder="ชิ้น/แพ็ค/กก." value="${esc(p.unit)}"></label></div>
     <div class="card" style="padding:10px 12px">
@@ -4026,24 +4056,24 @@ window.addEventListener('hashchange', () => { if (Nav.ready) return; const v = l
 loadScript('https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.6/JsBarcode.all.min.js', 'JsBarcode').catch(() => { });
 </script>
 <!-- ไฟล์ js ใส่ ?v=เวอร์ชัน เพื่อให้เบราว์เซอร์โหลดของใหม่ทันทีที่อัปเดต (ต้องตรงกับ APP_VER) -->
-<script src="qr.js?v=2.7.22"></script>
-<script src="logic.js?v=2.7.22"></script>
-<script src="cache.js?v=2.7.22"></script>
-<script src="offline.js?v=2.7.22"></script>
-<script src="scanner.js?v=2.7.22"></script>
-<script src="printer.js?v=2.7.22"></script>
-<script src="pos.js?v=2.7.22"></script>
-<script src="idle.js?v=2.7.22"></script>
-<script src="display.js?v=2.7.22"></script>
-<script src="reports.js?v=2.7.22"></script>
-<script src="inventory.js?v=2.7.22"></script>
-<script src="people.js?v=2.7.22"></script>
-<script src="quality.js?v=2.7.22"></script>
-<script src="services.js?v=2.7.22"></script>
-<script src="owner.js?v=2.7.22"></script>
-<script src="books.js?v=2.7.22"></script>
-<script src="restock.js?v=2.7.22"></script>
-<script src="asks.js?v=2.7.22"></script>
+<script src="qr.js?v=2.7.23"></script>
+<script src="logic.js?v=2.7.23"></script>
+<script src="cache.js?v=2.7.23"></script>
+<script src="offline.js?v=2.7.23"></script>
+<script src="scanner.js?v=2.7.23"></script>
+<script src="printer.js?v=2.7.23"></script>
+<script src="pos.js?v=2.7.23"></script>
+<script src="idle.js?v=2.7.23"></script>
+<script src="display.js?v=2.7.23"></script>
+<script src="reports.js?v=2.7.23"></script>
+<script src="inventory.js?v=2.7.23"></script>
+<script src="people.js?v=2.7.23"></script>
+<script src="quality.js?v=2.7.23"></script>
+<script src="services.js?v=2.7.23"></script>
+<script src="owner.js?v=2.7.23"></script>
+<script src="books.js?v=2.7.23"></script>
+<script src="restock.js?v=2.7.23"></script>
+<script src="asks.js?v=2.7.23"></script>
 <script>
 boot();
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
