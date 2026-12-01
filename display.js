@@ -212,7 +212,7 @@ const sndCfg = () => { const c = cfg('displaySound', SND_DEF); return { on: !!c.
 const DispSound = {
   c: { ...SND_DEF }, mode: 'idle', blocked: false,
   set(c, mode) { const k = JSON.stringify([c, mode]); this.c = { ...SND_DEF, ...(c || {}) }; this.mode = mode; if (k !== this.k) { this.k = k; this.applyAll(); } },
-  want() { return !!this.c.on && (this.mode === 'idle' || this.c.sale); },
+  want() { return !!this.c.on && (this.mode === 'idle' || (this.mode === 'sale' && this.c.sale)); },   // ask / hold = เงียบ
   vol() { return Math.max(.05, Math.min(1, (+this.c.vol || 80) / 100)); },
   // <video>: ต้องการเสียง → ลองเปิดเสียง ถ้าเบราว์เซอร์ไม่ยอม กลับเป็นเงียบแล้วรอแตะจอ
   apply(v) {
@@ -510,10 +510,18 @@ VIEWS.display = (root, hash) => {
   };
   // ย่อตัวเลขยอดรวมให้พอดีกว้างของแถบแดง
   const fitOne = el => { if (!el) return; const W = el.parentElement.clientWidth * .92; let f = parseFloat(getComputedStyle(el).fontSize); el.style.fontSize = ''; f = parseFloat(getComputedStyle(el).fontSize); while (el.scrollWidth > W && f > 18) { f -= 2; el.style.fontSize = f + 'px'; } };
+  let saleAt = 0, holdT = null;
   const draw = s => {
     askDraw(s && s.ask, s && s.pv);
     cur = s;
-    DispSound.set(s && s.snd, !s || !s.mode || s.mode === 'idle' || s.mode === 'done' ? 'idle' : 'sale');
+    // v2.7.24: ลูกค้ากดเบอร์/เลขบัญชีบนจอ (ask) หรือดูข้อมูลที่พนักงานกรอก (pv) = เงียบเสมอ · หลังคิดเงินเสร็จ รอ x วินาทีก่อนเล่นวิดีโอต่อ (เจ้าของตั้ง)
+    const busyAsk = !!(s && (s.ask || s.pv)), isIdle = !s || !s.mode || s.mode === 'idle';
+    if (!isIdle) saleAt = Date.now();
+    const vdl = Math.max(0, Math.min(120, s && s.idle && s.idle.vdelay != null && s.idle.vdelay !== '' ? +s.idle.vdelay : 15)) * 1000;
+    const hold = isIdle && saleAt > 0 && Date.now() - saleAt < vdl;
+    clearTimeout(holdT); if (hold) holdT = setTimeout(() => { if (Display.cur) draw(Display.cur); }, vdl - (Date.now() - saleAt) + 80);
+    IdleVid.hold = hold || busyAsk;
+    DispSound.set(s && s.snd, busyAsk ? 'ask' : isIdle ? (hold ? 'hold' : 'idle') : 'sale');
     { const dd = $('#d', root); if (dd) dd.classList.toggle('vfs', !!(IdleVid.full && (!s || !s.mode || s.mode === 'idle') && s && s.idle && s.idle.style !== 'off' && IdleVid.slot && IdleVid.slot.isConnected && !IdleVid.isEmpty)); }
     queueMicrotask(() => DispSound.sweep());
     const lg = (s && s.logo) || '', lm = (s && s.logoMode) || 'mark';
@@ -529,10 +537,13 @@ VIEWS.display = (root, hash) => {
         IdleVid.full = !!vfull;
         const adsIdle = !vids.length && s.ads && s.ads.on && s.ads.idle && s.ads.items && s.ads.items.length;
         const ik = JSON.stringify([s.idle, s.welcome, s.promo, s.shop, (s.brandC || '').length, adsIdle ? s.ads : 0]);
-        if (bd.dataset.ik === ik && $('.idsc', bd)) { if (vids.length && IdleVid.el && !IdleVid.el.isConnected) IdleVid.mount($('.ivs', bd)); return; }
+        const vidOn = slot => { if (!vids.length || !slot) return IdleVid.set([]); IdleVid.set(vids); IdleVid.slot = slot;
+          if (IdleVid.hold) { IdleVid.park(); IdleVid.empty(true); IdleVid.isEmpty = true; return; }   // พักวิดีโอ: แสดงหน้าจอว่างปกติแทน
+          if (!IdleVid.el.isConnected || IdleVid.parked || IdleVid.el.parentElement !== slot) { IdleVid.isEmpty = false; IdleVid.mount(slot); } else IdleVid.empty(false); };
+        if (bd.dataset.ik === ik && $('.idsc', bd)) { vidOn($('.ivs', bd)); return; }
         bd.dataset.ik = ik;
         bd.innerHTML = idleScene(s);
-        if (vids.length && $('.ivs', bd)) { if (vfull) { const w = $('.ivs', bd).closest('.ivw'); if (w) { w.classList.add('ivfull'); bd.appendChild(w); } } IdleVid.set(vids); IdleVid.mount($('.ivs', bd)); } else IdleVid.set([]);
+        if (vids.length && $('.ivs', bd)) { if (vfull) { const w = $('.ivs', bd).closest('.ivw'); if (w) { w.classList.add('ivfull'); bd.appendChild(w); } } vidOn($('.ivs', bd)); } else IdleVid.set([]);
         if (adsIdle) { const r = $('.iright', bd); r.insertAdjacentHTML('afterbegin', '<div class="ivw"><div class="adslot" id="ads" style="width:100%;height:100%"></div></div>'); const h = $('.ihd', r); h && h.classList.add('sm'); AdPlayer.set(s.ads); AdPlayer.mount($('#ads', root)); }
         idleAfter(bd);
         return;
@@ -808,6 +819,7 @@ function idleSettings(box) {
         <button class="btn ghost sm" data-vr="${i}" style="color:var(--red)">${I(IC.trash, 16)}</button></div>`).join('') : '<div class="small muted" style="padding:6px 0">ยังไม่มีวิดีโอ</div>'}
       ${L.length ? `<div class="small" style="margin-top:10px;font-weight:700">รูปแบบเมื่อเล่นวิดีโอ</div><div class="seg" id="ivlay" style="margin-top:6px;display:grid;grid-template-columns:repeat(auto-fit,minmax(88px,1fr));gap:6px">${[['full', 'เต็มจอ', '🖥️'], ['split', 'ซ้ายข้อมูล ขวาวิดีโอ', '◧'], ['band', 'วิดีโอใหญ่ + แถบล่าง', '⬒'], ['pip', 'วิดีโอมุมขวาบน', '◳'], ['free', 'กำหนดเอง (ลากวาง)', '✥']].map(([k, t, ic]) => `<button class="btn ${idleVLay(c) === k ? 'primary' : 'ghost'}" data-vl="${k}" style="flex-direction:column;padding:8px 4px;font-size:13px;line-height:1.25;min-height:64px"><span style="font-size:22px">${ic}</span>${t}</button>`).join('')}</div>` : ''}
       ${L.length && idleVLay(c) === 'free' ? `<div class="small muted" style="margin-top:8px">บน <b>ตัวอย่างด้านบน</b> ลากย้าย <b>วิดีโอ · โลโก้ · ข้อความทีละบรรทัด · QR · เบอร์โทร</b> ได้อิสระ · ลากจุดฟ้ามุมขวาล่างของแต่ละชิ้นเพื่อย่อ/ขยาย (ตัวหนังสือแต่ละบรรทัดปรับขนาดแยกกัน) แล้วกดบันทึก</div><div class="row" style="gap:8px;margin-top:6px;flex-wrap:wrap"><button class="btn ghost" id="vbbig">⛶ จัดบนจอใหญ่</button><button class="btn primary grow" id="vbsv" disabled>💾 บันทึกตำแหน่ง</button><button class="btn ghost" id="vbrs">↺ ค่าเริ่มต้น</button></div>` : ''}
+      ${L.length ? `<label class="row small" style="margin-top:10px;gap:8px;flex-wrap:wrap"><span>⏱️ หลังคิดเงินเสร็จ เล่นวิดีโอต่อเมื่อผ่านไป</span><select class="in" id="ivdl" style="width:auto;min-height:38px">${[0, 5, 10, 15, 20, 30, 45, 60, 90].map(v => `<option value="${v}" ${(c.vdelay != null && c.vdelay !== '' ? +c.vdelay : 15) === v ? 'selected' : ''}>${v ? v + ' วินาที' : 'ทันที'}</option>`).join('')}</select><span class="tiny muted">ระหว่างรอ จอแสดงหน้าจอว่างปกติ (โลโก้ ข้อความ QR) และไม่มีเสียง</span></label>` : ''}
       <div class="row" style="gap:8px;margin-top:8px"><input class="in grow" id="iyt" placeholder="วางลิงก์ YouTube (วางหลายลิงก์พร้อมกันได้)"><button class="btn ghost" id="iyta">+ เพิ่มลิงก์</button></div>
       <label class="btn ghost block" style="margin-top:8px" ${L.length >= 20 ? 'style="opacity:.5;pointer-events:none"' : ''}>💾 อัปโหลดคลิปวิดีโอ (MP4 ไม่เกิน 10 MB) — เล่นได้แม้ไม่มีเน็ต<input type="file" id="ivf" accept="video/mp4,video/webm" hidden multiple></label>
       <div class="tiny muted" style="margin-top:6px;line-height:1.55">• <b>คลิปที่อัปโหลด</b> เก็บใน Google Drive แล้วจอลูกค้าโหลดมาเก็บในเครื่องครั้งเดียว เล่นวนได้แม้เน็ตหลุด ไม่เปลืองเน็ต<br>• <b>ลิงก์ YouTube</b> เล่นจาก YouTube ทุกรอบ ต้องมีเน็ต (ระบบดาวน์โหลดคลิปจาก YouTube ไม่ได้ — ถ้าเป็นคลิปของช่องร้านเอง ดาวน์โหลด MP4 ได้จาก YouTube Studio แล้วอัปโหลดที่ปุ่ม 💾)<br>• แนะนำคลิปแนวนอน 16:9 เช่น 1280×720 ยาวไม่เกิน 30–60 วินาที · เสียงตั้งที่การ์ด 🔊 เสียงบนจอลูกค้า</div>`;
@@ -816,6 +828,7 @@ function idleSettings(box) {
     $$('[data-vu]', w).forEach(b => b.onclick = () => mv(+b.dataset.vu, +b.dataset.vu - 1));
     $$('[data-vd]', w).forEach(b => b.onclick = () => mv(+b.dataset.vd, +b.dataset.vd + 1));
     $$('[data-vr]', w).forEach(b => b.onclick = async () => { const x = c.vids[+b.dataset.vr]; if (!(await confirmDlg('ลบวิดีโอนี้ออกจากรายการ?', 'ลบ', true))) return; c.vids.splice(+b.dataset.vr, 1); if (x.t === 'f') { api('adDelete', { id: x.id }).catch(() => { }); AdFiles.drop(x.id); } sv('ลบแล้ว'); });
+    const vd = $('#ivdl', w); if (vd) vd.onchange = () => { c.vdelay = +vd.value; sv(c.vdelay ? `หลังคิดเงินเสร็จ รอ ${c.vdelay} วินาทีแล้วค่อยเล่นวิดีโอต่อ` : 'เล่นวิดีโอต่อทันทีหลังคิดเงิน'); };
     $$('[data-vl]', w).forEach(b => b.onclick = () => { c.vlay = b.dataset.vl; delete c.vfull; sv('เปลี่ยนรูปแบบแล้ว — ดูตัวอย่างด้านบน'); });
     // จัดตำแหน่งบนตัวอย่างขนาดใหญ่ (มือถือแนะนำหมุนแนวนอน) — ตำแหน่งเก็บเป็น % จึงเหมือนกันทุกขนาด
     const vbb = $('#vbbig', w); if (vbb) vbb.onclick = () => {
