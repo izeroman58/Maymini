@@ -747,7 +747,7 @@ const POS = {
 
   /* --- render --- */
   mount(el) {
-    this.el = el;
+    this.el = el; this.sm = false; this._searchScan = null;
     el.innerHTML = `<div class="pos${Theme.dark() ? ' dk' : ''}" id="pos">
       <div class="pos-l"><div class="pbar"><div class="pside l"><button class="iconbtn" id="pm">${I(IC.menu, 24)}</button>${isKiosk() ? '' : `<button class="iconbtn" onclick="go('home')" title="Back to management">${I(IC.home, 22)}</button>`}<div class="ttl" id="pt"></div><span class="netpill"></span></div>
         <div class="pclock" id="pclk" title="เวลา กรุงเทพฯ"></div>
@@ -806,7 +806,7 @@ const POS = {
     if (!S.products.length) loadProducts(true).then(() => this.render()).catch(e => toast(e.message, 1)); else { buildIndex(); loadProducts().catch(() => { }); }
     loadCustomers();
   },
-  render() { if (!this.el || S.view !== 'pos') return; if (this.pay) this.renderPay(); else this.renderGrid(); this.renderTicket(); },
+  render() { if (!this.el || S.view !== 'pos') return; if (this.pay) { const b = $('#psb', this.el); if (b) b.remove(); this.renderPay(); } else if (this.sm) this.renderSearch(); else this.renderGrid(); this.renderTicket(); },
   renderGrid() {
     const L = this.layout(); const tabs = L.pages.map(p => p.name).concat(['หมวดหมู่', '☰']);
     if (this.tab >= tabs.length) this.tab = 0;
@@ -824,6 +824,8 @@ const POS = {
       html = this.catSlots(L).map((name, i) => {
         if (!name) return `<button class="tile empty${ed}" data-ci="${i}">${this.edit ? '<span style="color:#999;font-size:28px">+</span>' : ''}</button>`;
         const col = catColor(name), light = /^#(E0E0E0|EEE|F[0-9A-F]{5})$/i.test(col || '');
+        const ci = Img.get('cat:' + name);   // v2.7.21: รูปประจำหมวด
+        if (ci) return `<button class="tile img${ed}${this.mv === i ? ' mv' : ''}" data-ci="${i}" style="background-image:url(${ci})"><span class="stack">${I('<rect x="8" y="8" width="12" height="12" rx="1"/><path d="M4 16V5a1 1 0 0 1 1-1h11"/>', 18)}</span><span class="nm">${esc(name)}</span></button>`;
         return `<button class="tile${ed}${this.mv === i ? ' mv' : ''}" data-ci="${i}" style="background:${col};${light ? 'color:#333' : ''}"><span class="stack">${I('<rect x="8" y="8" width="12" height="12" rx="1"/><path d="M4 16V5a1 1 0 0 1 1-1h11"/>', 18)}</span>${esc(name)}</button>`;
       }).join('');
     } else if (isCat) {
@@ -1006,6 +1008,7 @@ const POS = {
     if (!t) return `<button class="tile empty${ed}" data-i="${i}">${this.edit ? `<span style="color:#999;font-size:28px">+</span>` : ''}</button>`;
     const shape = t.shape === 'circle' ? ' circle' : '';
     if (t.t === 's') { const sv = SVC[t.ref]; if (!sv) return `<button class="tile empty${ed}" data-i="${i}"></button>`; return `<button class="tile${shape}${ed}" data-i="${i}" style="background:${t.color || sv.color};flex-direction:column;gap:4px"><span style="font-size:1.7em;line-height:1">${sv.icon}</span><span>${esc(t.label || sv.name)}</span></button>`; }
+    if (t.t === 'c' && Img.get('cat:' + t.ref)) return `<button class="tile img${shape}${ed}" data-i="${i}" style="background-image:url(${Img.get('cat:' + t.ref)})"><span class="stack">${I('<rect x="8" y="8" width="12" height="12" rx="1"/><path d="M4 16V5a1 1 0 0 1 1-1h11"/>', 18)}</span><span class="nm">${esc(t.label || t.ref)}</span></button>`;
     if (t.t === 'c') return `<button class="tile${shape}${ed}" data-i="${i}" style="background:${t.color || catColor(t.ref)}"><span class="stack">${I('<rect x="8" y="8" width="12" height="12" rx="1"/><path d="M4 16V5a1 1 0 0 1 1-1h11"/>', 18)}</span>${esc(t.label || t.ref)}</button>`;
     const p = IDX.bySku[t.ref]; if (!p) return `<button class="tile empty${ed}" data-i="${i}"><span class="tiny muted">ไม่พบสินค้า</span></button>`;
     const img = t.noImg ? '' : Img.get(p.sku);
@@ -1150,32 +1153,47 @@ const POS = {
     const ov = sheet('บิลที่พักไว้', `<div class="list">${held.map((h, i) => `<div class="item" data-i="${i}"><div class="grow"><div class="t">${h.items.length} รายการ${h.customer ? ' · ' + esc(h.customer.name) : ''}</div><div class="m">${esc(String(h.at).replace('T', ' ').slice(0, 16))}</div></div><div class="price">${baht(h.items.reduce((s, it) => s + it.qty * it.price, 0))}</div></div>`).join('')}</div>`);
     $$('[data-i]', ov).forEach(x => x.onclick = () => { const i = +x.dataset.i; if (this.t.items.length) { held.push({ ...this.t, at: LocalDB.now() }); } const h = held.splice(i, 1)[0]; LS.set('held', held); delete h.at; this.t = h; ov.remove(); this.save(); });
   },
-  search() {
-    let q = '', pick = [];
-    const ov = sheet('ค้นหาสินค้า', `<div class="row" style="gap:8px"><input class="in grow" id="q" placeholder="ชื่อ / บาร์โค้ด / รหัส — สแกนแล้วแตะรูปเพื่อเพิ่มลงตั๋ว" inputmode="search">${this.vtogHTML()}</div><div id="sn" class="small" style="display:none;margin-top:8px;padding:8px 10px;border-radius:10px;background:rgba(46,125,50,.12)"></div><button id="ska" style="display:none;margin-top:8px"></button><div id="l" style="margin-top:10px"></div>`);
-    $('#ska', ov).onclick = () => { const t = q.trim(); ov.remove(); Asks.sheet(t); };
-    const sb = $('.sb', ov) || $('#l', ov).parentNode; sb.setAttribute('data-scroll', '');
-    const all = () => S.products.filter(p => p.available !== 'N').sort((a, b) => String(a.name).localeCompare(String(b.name), 'th'));
-    const dr = () => {
-      let list = q ? searchProducts(q).filter(p => p.available !== 'N') : all();
-      if (pick.length) list = pick.concat(list.filter(p => !pick.includes(p)));
-      const n = $('#sn', ov); n.style.display = pick.length ? '' : 'none'; n.innerHTML = pick.length > 1 ? `<b>พบ ${pick.length} รายการที่บาร์โค้ดซ้ำกัน</b> — แตะรูปเพื่อเลือกเข้าตั๋ว` : 'แตะรูปเพื่อเพิ่มลงตั๋ว';
-      this.itemsInto($('#l', ov), list, { hl: pick.map(p => p.sku), cols: Math.max(2, Math.min(6, Math.round(($('#l', ov).clientWidth || 600) / 160))), onPick: p => { this.add(p); toast('เพิ่ม ' + p.name); } });
-      // ค้นไม่เจอ / ไม่ใช่ที่ลูกค้าต้องการ → จดว่าลูกค้าถามหา (ฟีเจอร์ askfor)
-      const ak = $('#ska', ov); if (ak) { const show = window.Asks && Asks.on() && q.trim().length >= 2 && !pick.length; ak.style.display = show ? '' : 'none';
-        if (show) { ak.className = 'btn block ' + (list.length ? 'ghost sm' : 'green'); ak.innerHTML = list.length ? `📝 ไม่มีที่ลูกค้าต้องการ? จด "${esc(q.trim())}" ว่าลูกค้าถามหา` : `📝 จดไว้ว่าลูกค้าถามหา "${esc(q.trim())}"`; } }
-    };
-    $('#q', ov).oninput = e => { q = e.target.value; pick = []; dr(); };
-    // สแกน/กด Enter: ยังไม่เข้าตั๋ว — แสดงรูปสินค้าที่ตรงบาร์โค้ดไว้บนสุดให้แตะเลือก
-    const byCode = code => { q = String(code).trim(); $('#q', ov).value = q; pick = this.codeMatches(q); pick.length ? beep() : Scanner.err(); dr(); const sb2 = $('.sb', ov); if (sb2) sb2.scrollTop = 0; };
-    $('#q', ov).onkeydown = e => { if (e.key === 'Enter' && q) { e.preventDefault(); byCode(q); } };
-    // เครื่องยิงบาร์โค้ดขณะหน้านี้เปิด → แสดงให้เลือก ไม่เข้าตั๋วทันที
-    this._searchScan = code => { if (!ov.isConnected) { this._searchScan = null; Scanner.handlers._overlayOK = false; return false; } byCode(code); };
-    Scanner.handlers._overlayOK = true;   // ให้เครื่องยิงส่งรหัสเข้าหน้านี้ได้ แม้เป็นหน้าต่างซ้อน
-    new MutationObserver((_, o) => { if (!ov.isConnected) { this._searchScan = null; Scanner.handlers._overlayOK = false; o.disconnect(); } }).observe(document.body, { childList: true });
-    $$('.vtog [data-av]', ov).forEach(b => b.onclick = () => { LS.set('posAllView', b.dataset.av); $$('.vtog [data-av]', ov).forEach(x => x.classList.toggle('on', x === b)); dr(); });
-    requestAnimationFrame(dr);
-    if (!touchUI()) setTimeout(() => $('#q', ov).focus(), 100);
+  // v2.7.20: ค้นหาแบบ Loyverse — ไม่มีหน้าต่างลอย · แถบบนกลายเป็นช่องค้นหา (พิมพ์ด้วยคีย์บอร์ด/เครื่องยิงบาร์โค้ด) · ผลแสดงในหน้าขายทันที ตั๋วยังอยู่ด้านขวา
+  search() { if (this.pay) return; this.sm = true; this.sq = ''; this.spick = []; this.render(); const i = $('#psq', this.el); if (i) setTimeout(() => i.focus(), 30); },
+  closeSearch() { this.sm = false; this.sq = ''; this.spick = []; this._searchScan = null; const b = $('#psb', this.el); if (b) b.remove(); this.render(); },
+  renderSearch() {
+    const bar = $('.pbar', this.el);
+    if (!$('#psb', this.el)) {
+      bar.insertAdjacentHTML('beforeend', `<div class="psbar" id="psb"><button class="iconbtn" id="psx" title="กลับ">${I('<path d="M19 12H5M12 19l-7-7 7-7"/>', 26)}</button><input id="psq" placeholder="พิมพ์ชื่อ / บาร์โค้ด / รหัสสินค้า" inputmode="search" autocomplete="off" enterkeyhint="search"><button class="iconbtn" id="psc" title="ล้าง">${I(IC.x, 24)}</button></div>`);
+      const inp = $('#psq', this.el);
+      inp.oninput = () => { this.sq = inp.value; this.spick = []; this.drawSearch(); };
+      inp.onkeydown = e => { if (e.key === 'Enter' && this.sq.trim()) { e.preventDefault(); this.searchCode(this.sq); } else if (e.key === 'Escape') this.closeSearch(); };
+      $('#psx', this.el).onclick = () => this.closeSearch();
+      $('#psc', this.el).onclick = () => { if (!inp.value) return this.closeSearch(); inp.value = ''; this.sq = ''; this.spick = []; this.drawSearch(); inp.focus(); };
+    }
+    $('#pmain', this.el).innerHTML = `<div id="ssn" class="small" style="display:none;margin:8px 10px 0;padding:8px 10px;border-radius:10px;background:rgba(46,125,50,.15)"></div><div data-scroll style="overflow:auto;flex:1;min-height:0"><div class="sgrid" id="sgr"></div><div style="padding:0 10px 12px"><button class="btn block" id="ska" style="display:none"></button></div></div>`;
+    $('#ska', this.el).onclick = () => { const t = this.sq.trim(); Asks.sheet(t); };
+    // เครื่องยิงบาร์โค้ดขณะค้นหา → แสดงสินค้าที่ตรงไว้บนสุดให้แตะเลือก (ยังไม่เข้าตั๋ว)
+    this._searchScan = code => { if (!this.sm || S.view !== 'pos') { this._searchScan = null; return false; } this.searchCode(code); };
+    this.drawSearch();
+  },
+  searchCode(code) { const q = String(code).trim(); this.sq = q; const i = $('#psq', this.el); if (i) i.value = q; this.spick = this.codeMatches(q); this.spick.length ? beep() : Scanner.err(); this.drawSearch(); const sc = $('[data-scroll]', $('#pmain', this.el)); if (sc) sc.scrollTop = 0; },
+  stileHTML(p, hl) {
+    const img = Img.get(p.sku), pr = num(p.price) ? `<span class="spr">${money(p.price, num(p.price) % 1 ? 2 : 0)}</span>` : '';
+    if (img) return `<button class="stile${hl ? ' hl' : ''}" data-sku="${esc(p.sku)}" style="background-image:url(${img})">${pr}<span class="snm">${esc(p.name)}</span></button>`;
+    const col = p.category ? catColor(p.category) : '', lt = !col || col === '#9E9E9E' || /^#(E0E0E0|EEE|F[0-9A-F]{5})$/i.test(col);
+    return `<button class="stile noimg${lt ? ' lt' : ''}${hl ? ' hl' : ''}" data-sku="${esc(p.sku)}" style="${lt ? '' : 'background:' + col}">${pr}<span class="snm">${esc(p.name)}</span></button>`;
+  },
+  drawSearch() {
+    const box = $('#sgr', this.el); if (!box) return;
+    const q = (this.sq || '').trim(), pick = this.spick || [];
+    let list = (q ? searchProducts(q) : S.products.slice().sort((a, b) => String(a.name).localeCompare(String(b.name), 'th'))).filter(p => p.available !== 'N');
+    if (pick.length) list = pick.concat(list.filter(p => !pick.includes(p)));
+    const w = ($('#pmain', this.el) || {}).clientWidth || innerWidth; box.style.gridTemplateColumns = `repeat(${Math.max(2, Math.min(7, Math.round(w / 215)))},1fr)`;
+    const n = $('#ssn', this.el); if (n) { n.style.display = pick.length || (q && this._scanNo) ? '' : 'none'; n.innerHTML = pick.length > 1 ? `<b>พบ ${pick.length} รายการที่บาร์โค้ด ${esc(q)} ซ้ำกัน</b> — แตะเลือกเข้าตั๋ว` : pick.length ? `<b>พบบาร์โค้ด ${esc(q)}</b> — แตะเพื่อเพิ่มลงตั๋ว` : ''; }
+    const hs = new Set(pick.map(p => p.sku)), N = 60; let shown = 0;
+    const more = () => { const part = list.slice(shown, shown + N); if (!part.length) return; box.insertAdjacentHTML('beforeend', part.map(p => this.stileHTML(p, hs.has(p.sku))).join('')); shown += part.length;
+      $$('[data-sku]:not([data-b])', box).forEach(x => { x.dataset.b = 1; x.onclick = () => { const p = IDX.bySku[x.dataset.sku]; if (!p) return; this.add(p); beep(); }; }); };
+    box.innerHTML = list.length ? '' : `<div class="empty" style="grid-column:1/-1;padding:28px;text-align:center">ไม่พบสินค้า "${esc(q)}"</div>`;
+    more();
+    const sc = box.closest('[data-scroll]'); if (sc) { sc.onscroll = () => { if (sc.scrollTop + sc.clientHeight > sc.scrollHeight - 400) more(); }; requestAnimationFrame(() => { let k = 0; while (shown < list.length && sc.scrollHeight <= sc.clientHeight + 50 && k++ < 10) more(); }); }
+    const ak = $('#ska', this.el); if (ak) { const show = window.Asks && Asks.on() && q.length >= 2 && !pick.length; ak.style.display = show ? '' : 'none';
+      if (show) { ak.className = 'btn block ' + (list.length ? 'ghost sm' : 'green'); ak.innerHTML = list.length ? `📝 ไม่มีที่ลูกค้าต้องการ? จด "${esc(q)}" ว่าลูกค้าถามหา` : `📝 จดไว้ว่าลูกค้าถามหา "${esc(q)}"`; } }
   },
   async toggleEdit() { this.edit = !this.edit; this.mv = null; const L0 = this.layout(); if (this.tab > L0.pages.length || (this.tab === L0.pages.length && this.cat)) { this.tab = 0; this.cat = null; } this.render(); },
   async menu() {
@@ -1215,6 +1233,7 @@ const POS = {
   /* --- ชำระเงิน --- */
   startPay() {
     if (!this.t.items.length) return;
+    if (this.sm) { this.sm = false; this._searchScan = null; }
     if (!can('sell')) return toast('ไม่มีสิทธิ์ขาย', 1);
     this.pay = { type: 'cash', payments: [], split: false };
     $('#pos', this.el).classList.remove('showT');
