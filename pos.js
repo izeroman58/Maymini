@@ -466,6 +466,37 @@ async function payQR(amount, mode) {
   return null;
 }
 
+/* ---------- v2.7.19: พูดสรุปการชำระเงินให้ลูกค้าฟัง (ประเภทชำระ · รับเงิน · เงินทอน) — เปิด/ปิดที่ไอคอนลำโพงบนหน้าขาย ---------- */
+const PayVoice = {
+  on() { return LS.get('payVoice', true) === true; },
+  baht(v) { v = Math.round(num(v) * 100) / 100; const b = Math.floor(v), st = Math.round((v - b) * 100); return (b ? b + ' บาท' : (st ? '' : 'ศูนย์ บาท')) + (st ? ' ' + st + ' สตางค์' : ''); },
+  text(total, payments, cash, change) {
+    const N = { cash: 'เงินสด', transfer: 'การโอนเงิน', welfare: 'บัตรสวัสดิการ', credit: 'เงินเชื่อ' }, L = payments || [], T = [...new Set(L.map(p => p.type))];
+    const parts = ['ยอดรวม ' + this.baht(total)];
+    if (T.length > 1) parts.push('ชำระ ' + L.map(p => (N[p.type] || 'อื่น ๆ') + ' ' + this.baht(p.amount)).join(' และ '));
+    else if (T[0] === 'credit') parts.push('บันทึกเป็นเงินเชื่อ');
+    else parts.push('ชำระด้วย' + (N[T[0]] || 'อื่น ๆ'));
+    if (num(cash) > 0) { parts.push('รับเงิน ' + this.baht(cash)); parts.push(num(change) > 0 ? 'เงินทอน ' + this.baht(change) : 'พอดี ไม่มีเงินทอน'); }
+    else if (T.length === 1 && T[0] !== 'credit') parts.push('ได้รับเงินแล้ว');
+    parts.push('ขอบคุณค่ะ');
+    return parts.join(' , ');
+  },
+  say(total, payments, cash, change) {
+    if (!this.on() || !window.speechSynthesis) return;
+    const v = Voice.v || Voice.pick(); if (!v) { if (!this.warned) { this.warned = 1; toast('เสียงพูดยอดเงิน: เครื่องนี้ยังไม่มีเสียงภาษาไทย — แตะไอคอนลำโพงเพื่อดูวิธีติดตั้ง', 1, 5000); } return; }
+    try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(this.text(total, payments, cash, change)); u.lang = 'th-TH'; u.voice = v; u.rate = 1.05; u.volume = 1; speechSynthesis.speak(u); } catch (e) { }
+  },
+  toggle() {
+    const on = !this.on(); if (on && !window.speechSynthesis) return toast('เครื่อง/เบราว์เซอร์นี้ไม่รองรับเสียงพูด', 1);
+    LS.set('payVoice', on); $$('.ppv').forEach(b => { b.classList.toggle('off', !on); b.title = on ? 'พูดยอดเงินให้ลูกค้า: เปิด' : 'พูดยอดเงินให้ลูกค้า: ปิด'; });
+    if (!on) return toast('ปิดเสียงพูดยอดเงินแล้ว');
+    if (!Voice.pick()) return voiceHelp();
+    const v = Voice.v || Voice.pick(); toast(v && v.localService === false ? 'เปิดแล้ว — แต่เสียงไทยของเครื่องนี้ต้องใช้เน็ต: ดาวน์โหลดข้อมูลเสียงไทยลงเครื่อง (การตั้งค่า › จากตัวอักษรเป็นคำพูด › Google › ติดตั้งข้อมูลเสียง › ไทย) จะพูดได้แม้ไม่มีเน็ต' : 'เปิดเสียงพูดยอดเงินให้ลูกค้าแล้ว (เสียงไทยในเครื่อง ใช้ได้แม้ไม่มีเน็ต)', v && v.localService === false ? 1 : 0, 7000); this.say(180, [{ type: 'cash', amount: 180 }], 200, 20);
+  },
+  icon(on) { return I(on ? '<path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/>' : '<path d="M11 5 6 9H3v6h3l5 4z"/><path d="m16 9 6 6M22 9l-6 6"/>', 22); }
+};
+window.PayVoice = PayVoice;
+
 /* ---------- แป้นตัวเลข ---------- */
 function keypad(title, init, cb, opt = {}) {
   // แป้นตัวเลขแบบลอยเต็มจอ (ปุ่มใหญ่ กดแล้วติดทันทีตอนแตะ ไม่รอปล่อยนิ้ว)
@@ -724,13 +755,14 @@ const POS = {
         <button class="iconbtn" id="psvc" title="Services"${typeof svcList === 'function' && !svcList().length ? ' style="display:none"' : ''}>${I('<path d="M12 1v22M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/>', 22)}</button>
         <button class="iconbtn plang" id="plang" title="ภาษาแป้นพิมพ์/เครื่องยิง"></button>
         <button class="iconbtn pask" id="pask" title="จดของที่ลูกค้าถามหา"${window.Asks && Asks.on() ? '' : ' style="display:none"'}>${I('<path d="M14.5 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8.5"/><path d="M8 9h4M8 13h6M8 17h3"/><path d="M18.4 2.6a2 2 0 0 1 2.9 2.9L15 11.8l-3.6.8.8-3.6z"/>', 22)}</button>
-        <button class="iconbtn" id="pcalc" title="เครื่องคิดเลข">${I('<rect x="4.5" y="2.5" width="15" height="19" rx="2"/><rect x="7.5" y="5.5" width="9" height="4" rx="1"/><path d="M8 13h.01M12 13h.01M16 13h.01M8 17h.01M12 17h.01M16 17h.01"/>', 22)}</button><button class="iconbtn" id="ps" title="Search">${I(IC.search, 22)}</button><button class="iconbtn" id="pcam" title="Camera scan">${I(IC.scan, 22)}</button>${Theme.btn('iconbtn')}${FS.btn()}<button class="iconbtn pdrw${pconn().drawer ? '' : ' nodrw'}" id="pdrw" title="เปิดลิ้นชักเก็บเงิน">${I('<rect x="2.5" y="10" width="19" height="10" rx="1.5"/><path d="M4.5 10l2-5.5h11l2 5.5"/><path d="M9.5 15h5"/>', 22)}</button><button class="iconbtn tb" onclick="switchUser()" title="ออกจากระบบ">${I(IC.logout, 22)}</button></div></div>
+        <button class="iconbtn ppv${PayVoice.on() ? '' : ' off'}" id="ppv" title="พูดยอดเงินให้ลูกค้า: ${PayVoice.on() ? 'เปิด' : 'ปิด'}">${PayVoice.icon(PayVoice.on())}</button><button class="iconbtn" id="pcalc" title="เครื่องคิดเลข">${I('<rect x="4.5" y="2.5" width="15" height="19" rx="2"/><rect x="7.5" y="5.5" width="9" height="4" rx="1"/><path d="M8 13h.01M12 13h.01M16 13h.01M8 17h.01M12 17h.01M16 17h.01"/>', 22)}</button><button class="iconbtn" id="ps" title="Search">${I(IC.search, 22)}</button><button class="iconbtn" id="pcam" title="Camera scan">${I(IC.scan, 22)}</button>${Theme.btn('iconbtn')}${FS.btn()}<button class="iconbtn pdrw${pconn().drawer ? '' : ' nodrw'}" id="pdrw" title="เปิดลิ้นชักเก็บเงิน">${I('<rect x="2.5" y="10" width="19" height="10" rx="1.5"/><path d="M4.5 10l2-5.5h11l2 5.5"/><path d="M9.5 15h5"/>', 22)}</button><button class="iconbtn tb" onclick="switchUser()" title="ออกจากระบบ">${I(IC.logout, 22)}</button></div></div>
         <div id="pmain" style="flex:1;display:flex;flex-direction:column;min-height:0"></div>
         <div class="cartbar" id="cbar"></div></div>
       <div class="pos-r" id="pr"></div></div>`;
     $('#pm', el).onclick = () => this.menu();
     $('#psvc', el).onclick = () => svcMenu();
     $('#pcalc', el).onclick = () => Calc.open();
+    $('#ppv', el).onclick = () => { PayVoice.toggle(); const b = $('#ppv', el); if (b) b.innerHTML = PayVoice.icon(PayVoice.on()); };
     $('#pask', el).onclick = () => window.Asks && Asks.sheet();
     KbLang.paint(); $('#plang', el).onclick = () => KbLang.sheet();
     $('#pdrw', el).onclick = () => { if (!pconn().drawer) return toast('ยังไม่ได้เปิดใช้ลิ้นชัก — ตั้งที่ ☰ › เครื่องพิมพ์ใบเสร็จ › ติ๊ก "เปิดลิ้นชักเก็บเงิน"', 1); RP.kick().then(() => toast('เปิดลิ้นชักแล้ว'), e => toast(e.message, 1)); };
@@ -1166,6 +1198,7 @@ const POS = {
         ['เครื่องพิมพ์ใบเสร็จ', IC.print, () => go('printer')],
         ['เครื่องคิดเลข', '<rect x="4.5" y="2.5" width="15" height="19" rx="2"/><rect x="7.5" y="5.5" width="9" height="4" rx="1"/><path d="M8 13h.01M12 13h.01M16 13h.01M8 17h.01M12 17h.01M16 17h.01"/>', () => Calc.open()],
         pconn().drawer && ['เปิดลิ้นชัก', '<rect x="2.5" y="10" width="19" height="10" rx="1.5"/><path d="M4.5 10l2-5.5h11l2 5.5"/><path d="M9.5 15h5"/>', () => RP.kick().then(() => toast('เปิดลิ้นชักแล้ว'), e => toast(e.message, 1))],
+        [PayVoice.on() ? 'พูดยอดเงินให้ลูกค้า: เปิด' : 'พูดยอดเงินให้ลูกค้า: ปิด', '<path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/>', () => { PayVoice.toggle(); const b = $('#ppv'); if (b) b.innerHTML = PayVoice.icon(PayVoice.on()); }],
         ['เครื่องยิงบาร์โค้ด', IC.scan, () => go('scannerset')],
         ['จอลูกค้า', IC.monitor, () => go('displayset')]] },
       { t: 'หน้าขาย', ic: IC.grid, items: [
@@ -1278,6 +1311,7 @@ const POS = {
     P.done = printable;
     this.renderPay(); this.renderTicket();
     this.pushDisplay({ mode: 'done', total: T.total, change: P.change || 0, cash: P.cash || 0 });
+    PayVoice.say(T.total, P.payments, P.cash || 0, P.change || 0);   // v2.7.19: พูดให้ลูกค้าฟัง
     if (pcn.autoPrint && pcn.type !== 'system') setTimeout(() => RP.printOrder(printable, { drawer: pcn.type === 'rawbt' ? wantDrawer : false }).catch(e => toast('พิมพ์ไม่สำเร็จ: ' + e.message, 1)), 0);
   },
   renderDone() {
