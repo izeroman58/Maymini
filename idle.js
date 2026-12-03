@@ -37,6 +37,10 @@ const idlePosDef = (k, I) => (I ? IDLE_POS_I : IDLE_POS)[k] || (/^ln\d+$/.test(k
 const idlePos = (c, keys, I) => { const P = (c && (I ? c.posI : c.pos)) || {}, o = {}; [...new Set([...Object.keys(I ? IDLE_POS_I : IDLE_POS), ...(keys || []), ...Object.keys(P)])].forEach(k => { const d = idlePosDef(k, I), v = P[k] || {}; o[k] = { x: Math.max(-5, Math.min(105, isFinite(+v.x) && v.x !== '' && v.x != null ? +v.x : d.x)), y: Math.max(-5, Math.min(98, isFinite(+v.y) && v.y != null && v.y !== '' ? +v.y : d.y)), s: Math.max(.3, Math.min(5, +v.s || d.s)) }; }); return o; };
 const idleVBox = c => { const b = { ...IDLE_VBOX, ...((c && c.vbox) || {}) }; b.w = Math.max(15, Math.min(100, +b.w || 60)); b.x = Math.max(0, Math.min(100 - b.w, +b.x || 0)); b.y = Math.max(0, Math.min(95, +b.y || 0)); return b; };
 // v2.7.16: วิดีโอหลายคลิปเล่นต่อกัน — { t:'f', id } = ไฟล์ที่อัปโหลด (เก็บในเครื่องจอลูกค้า เล่นได้แม้ไม่มีเน็ต) · { t:'yt', v } = YouTube (ต้องมีเน็ต) · { t:'url', v } = ลิงก์ .mp4
+// v2.7.28: สวิตช์ปิดวิดีโอ (c.vidOff) — คลิปยังเก็บไว้ แต่ไม่เล่น · จอใช้ภาพนิ่ง/ภาพเคลื่อนไหวอย่างเดียว
+const idleVidsOn = c => (c && c.vidOff ? [] : idleVids(c));
+// เลือกภาพนิ่งตามธีม · ctx 'idle' = จอว่าง/จอรอ · 'vid' = พื้นหลังหน้าเล่นวิดีโอ (x.use: ว่าง = ทั้งสอง)
+const idleStillPick = (c, th, ctx) => { const A = (c.slides || []).filter(x => x && x.id), L = A.filter(x => x.use !== (ctx === 'vid' ? 'idle' : 'vid')), P = L.length ? L : A; return P.find(x => x.th === th) || P.find(x => !x.th || x.th === 'all') || P[0]; };
 function idleVids(c) {
   const L = Array.isArray(c && c.vids) ? c.vids.filter(x => x && (x.t === 'f' ? x.id : x.v)) : [];
   if (!L.length && c && c.yt) { const id = ytId(c.yt); if (id) L.push({ t: 'yt', v: id }); else if (/^https?:\/\/.+\.(mp4|webm)(\?.*)?$/i.test(String(c.yt).trim())) L.push({ t: 'url', v: String(c.yt).trim() }); }   // ค่าเดิม (ลิงก์เดียว)
@@ -55,13 +59,14 @@ function idleVideoHTML(u) {
 /* ---------- v2.7.26: ธีมเทศกาล (ภาพเคลื่อนไหวพื้นหลังหน้าจอว่าง + หน้าเล่นวิดีโอ) ----------
    ปกติ · เรียบ · ชนบท · คริสต์มาส · ปีใหม่ · สงกรานต์ · อัตโนมัติตามวันที่ (เวลาไทย)
    วาดด้วย SVG + CSS transform/opacity ล้วน (เบา ใช้การ์ดจอ) · ทำงานบนเครื่องจอลูกค้าเท่านั้น */
-const IDLE_THEME_LIST = [['auto', '🗓️', 'อัตโนมัติตามวันที่'], ['normal', '🎉', 'ปกติ (ธง · พลุ)'], ['clean', '⬜', 'เรียบ'], ['country', '🌾', 'ชนบท'], ['xmas', '🎄', 'คริสต์มาส'], ['newyear', '🎆', 'ปีใหม่'], ['songkran', '💦', 'สงกรานต์']];
+const IDLE_THEME_LIST = [['auto', '🗓️', 'อัตโนมัติตามวันที่'], ['normal', '📅', 'วันปกติ'], ['country', '🌾', 'ชนบท'], ['xmas', '🎄', 'คริสต์มาส'], ['newyear', '🎆', 'ปีใหม่'], ['songkran', '💦', 'สงกรานต์']];
 const bkkMD = (d = new Date()) => { const p = {}; new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Bangkok', day: 'numeric', month: 'numeric', year: 'numeric' }).formatToParts(d).forEach(x => p[x.type] = +x.value); return p; };
 function idleTheme(c, d) {
-  let t = (c && c.theme) || (c && c.style === 'clean' ? 'clean' : 'normal');
+  let t = (c && c.theme) || 'normal';
+  if (t === 'clean') t = 'normal';   // v2.7.28: ตัดธีม "เรียบ" ออก → ใช้ปกติ
   if (t === 'auto') {
     const { month: m, day: dd } = bkkMD(d);
-    t = m === 12 && dd <= 25 ? 'xmas' : (m === 12 && dd >= 26) || (m === 1 && dd <= 7) ? 'newyear' : m === 4 && dd <= 20 ? 'songkran' : (c.theme0 || 'normal');
+    t = m === 12 && dd <= 25 ? 'xmas' : (m === 12 && dd >= 26) || (m === 1 && dd <= 7) ? 'newyear' : m === 4 && dd <= 20 ? 'songkran' : (c.theme0 && c.theme0 !== 'clean' ? c.theme0 : 'normal');
   }
   return IDLE_THEMES[t] ? t : 'normal';
 }
@@ -95,8 +100,8 @@ const IDLE_THEMES = {
       <path d="M-20 790 L240 640 L460 750 L700 640 L960 760 L1200 650 L1420 760 L1640 680 L1640 800 L-20 800z" fill="#A9D8B1"/>
       <rect x="0" y="742" width="1600" height="60" fill="#BFE38A"/>${Array.from({ length: 40 }, (_, i) => `<path d="M${i * 41 + 8} 798 l6 -26 M${i * 41 + 20} 798 l-4 -22" stroke="#8FC25A" stroke-width="3"/>`).join('')}
       ${_tree(70, 805, .9)}${_tree(1545, 805, 1.05, '#4E9E4A', '#6DBA5C')}
-      <g fill="#C8A26B">${Array.from({ length: 12 }, (_, i) => `<rect x="${1160 + i * 38}" y="752" width="8" height="50" rx="2"/>`).join('')}<rect x="1150" y="764" width="450" height="6" rx="3"/><rect x="1150" y="784" width="450" height="6" rx="3"/></g>`,
-    front: () => `${[180, 300, 420, 1170, 1260, 1350].map((x, i) => `<g transform="translate(${x} 800)"><circle r="7" fill="${['#FF8FA3', '#FFD54F', '#fff'][i % 3]}"/><circle r="3" fill="#F4A21C"/></g>`).join('')}`
+      `,
+    front: () => `<g fill="#C8A26B">${Array.from({ length: 12 }, (_, i) => `<rect x="${1160 + i * 38}" y="752" width="8" height="50" rx="2"/>`).join('')}<rect x="1150" y="764" width="450" height="6" rx="3"/><rect x="1150" y="784" width="450" height="6" rx="3"/></g>${[180, 300, 420, 1170, 1260, 1350].map((x, i) => `<g transform="translate(${x} 800)"><circle r="7" fill="${['#FF8FA3', '#FFD54F', '#fff'][i % 3]}"/><circle r="3" fill="#F4A21C"/></g>`).join('')}`
   },
   xmas: {
     grass: '#FFFFFF',
@@ -112,15 +117,15 @@ const IDLE_THEMES = {
         <rect x="330" y="-62" width="56" height="44" rx="8" fill="#43A047"/><rect x="352" y="-62" width="10" height="44" fill="#F9A825"/>
         <circle cx="292" cy="-46" r="30" fill="#E53935"/><circle cx="292" cy="-84" r="18" fill="#F6C9A6"/><path d="M276 -76 q16 30 32 0 q0 22 -16 26 q-16 -4 -16 -26z" fill="#fff"/><path d="M274 -94 q20 -30 40 0z" fill="#E53935"/><circle cx="318" cy="-100" r="7" fill="#fff"/><rect x="272" y="-98" width="42" height="8" rx="4" fill="#fff"/>
       </g></g></g>
-      <g transform="translate(1290 805)">
+`,
+    front: () => `<g transform="translate(1290 805)">
         <rect x="-14" y="-60" width="28" height="60" fill="#7A4E2D"/>
         <path d="M0 -360 L110 -190 L-110 -190z" fill="#2E8B57"/><path d="M0 -290 L140 -100 L-140 -100z" fill="#2A7F4F"/><path d="M0 -210 L170 -50 L-170 -50z" fill="#237447"/>
         <path d="M-80 -150 Q 0 -115 90 -160 M-120 -85 Q 0 -45 130 -95" stroke="#F9C846" stroke-width="5" fill="none"/>
         ${[[-40, -240], [40, -215], [-70, -170], [60, -150], [-100, -110], [100, -80], [-20, -130], [10, -70], [-130, -62], [130, -60], [30, -270], [-10, -300]].map(([x, y], i) => `<circle class="itw" style="animation-delay:${(i * .37 % 2).toFixed(2)}s" cx="${x}" cy="${y}" r="8" fill="${['#FF5252', '#FFD740', '#40C4FF', '#FF80AB'][i % 4]}"/>`).join('')}
         <path class="iglow" style="transform-origin:0px -372px" d="M0 -402 l9 20 22 2 -17 14 6 22 -20 -12 -20 12 6 -22 -17 -14 22 -2z" fill="#FFD740"/>
         ${[[-150, '#D32F2F', '#FFD740'], [-95, '#1E88E5', '#fff'], [100, '#43A047', '#D32F2F'], [150, '#F9A825', '#D32F2F']].map(([x, a, b], i) => `<g transform="translate(${x} ${-38 - i % 2 * 6})"><rect x="-26" y="0" width="52" height="${38 + i % 2 * 6}" rx="4" fill="${a}"/><rect x="-5" y="0" width="10" height="${38 + i % 2 * 6}" fill="${b}"/><path d="M0 0 q-16 -18 -22 -4 q8 6 22 4 q14 2 22 -4 q-6 -14 -22 4" fill="${b}"/></g>`).join('')}
-      </g>`,
-    front: () => `<g fill="#fff"><rect x="638" y="545" width="234" height="12" rx="6"/><path d="M598 620 h334 v10 q-14 10 -28 0 q-14 10 -28 0 q-14 10 -28 0 q-14 10 -28 0 q-14 10 -28 0 q-14 10 -28 0 q-14 10 -28 0 q-14 10 -28 0 q-14 10 -28 0 q-14 10 -28 0 q-14 10 -28 0 q-14 10 -28 0 v-10z"/>
+      </g><g fill="#fff"><rect x="626" y="511" width="278" height="12" rx="6"/><path d="M598 620 h334 v10 q-14 10 -28 0 q-14 10 -28 0 q-14 10 -28 0 q-14 10 -28 0 q-14 10 -28 0 q-14 10 -28 0 q-14 10 -28 0 q-14 10 -28 0 q-14 10 -28 0 q-14 10 -28 0 q-14 10 -28 0 q-14 10 -28 0 v-10z"/>
       <path d="M466 752 L530 708 L594 752 L586 756 L530 718 L474 756z"/><path d="M976 752 L1055 706 L1134 752 L1126 757 L1055 716 L984 757z"/>
       <ellipse cx="260" cy="806" rx="140" ry="14"/><ellipse cx="1400" cy="806" rx="180" ry="14"/></g>`
   },
@@ -145,15 +150,14 @@ const IDLE_THEMES = {
       ${[[-10, 0], [1610, 0]].map(([x, y], j) => `<g>${Array.from({ length: 7 }, (_, i) => `<circle cx="${x + (j ? -1 : 1) * (20 + i * 26)}" cy="${y + 20 + (i % 2) * 14}" r="${34 - i % 3 * 6}" fill="${['#4CAF50', '#66BB6A', '#388E3C'][i % 3]}"/>`).join('')}
         ${Array.from({ length: 5 }, (_, i) => { const cx = x + (j ? -1 : 1) * (40 + i * 34); return `<g class="iswing" style="transform-origin:${cx}px 40px;animation-delay:${-i * .5}s">${Array.from({ length: 6 }, (_, k) => `<circle cx="${cx + (k % 2 ? 5 : -5)}" cy="${48 + k * 13}" r="${9 - k}" fill="#FDD835"/>`).join('')}</g>`; }).join('')}</g>`).join('')}
       ${[[180, 1], [1420, -1]].map(([x, d], j) => `<g class="iswing" style="transform-origin:${x}px 30px;animation-delay:${-j * .9}s"><path d="M${x - 40} 30 q40 110 80 0" fill="none" stroke="#fff" stroke-width="16" stroke-dasharray="1 18" stroke-linecap="round"/><path d="M${x - 40} 30 q40 110 80 0" fill="none" stroke="#F8F3E8" stroke-width="5"/><circle cx="${x}" cy="112" r="11" fill="#E53935"/><path d="M${x - 6} 120 l-4 34 M${x} 122 v36 M${x + 6} 120 l4 34" stroke="#E53935" stroke-width="4"/></g>`).join('')}`,
-    front: () => `${[[700, 1], [1320, -1]].map(([x, d]) => `<g transform="translate(${x} 884)"><path d="M-46 -30 h92 q-6 34 -46 34 q-40 0 -46 -34z" fill="#CFD8DC" stroke="#90A4AE" stroke-width="3"/><path d="M-46 -30 h92" stroke="#ECEFF1" stroke-width="5"/>
-      <g class="isplash">${[0, 1, 2].map(k => `<path d="M${d * 10} -34 q${d * (40 + k * 25)} ${-90 - k * 30} ${d * (90 + k * 40)} ${-10 + k * 6}" stroke="#4FC3F7" stroke-width="${7 - k * 2}" fill="none" stroke-linecap="round" opacity=".85"/>`).join('')}${[0, 1, 2, 3].map(k => `<circle cx="${d * (60 + k * 28)}" cy="${-70 - (k % 2) * 30}" r="${6 - k % 2 * 2}" fill="#81D4FA"/>`).join('')}</g></g>`).join('')}`
+    front: () => ''
   }
 };
 
 /* ---------- v2.7.26: เอฟเฟกต์บนจอลูกค้า (หิมะ · กระดาษสี · หยดน้ำ · ใบไม้) ----------
    ตอนจอว่าง: ลอยทับภาพ · ตอนคิดเงิน: อยู่ "ด้านหลัง" รายการสินค้า (ตัวหนังสือทับเอฟเฟกต์เสมอ อ่านชัด) และจำนวนน้อยลง
    CSS transform ล้วน (ไม่วาดใหม่ทุกเฟรม) · เครื่องขายไม่มีงานเพิ่ม */
-const FX_LIST = [['theme', '✨', 'ตามธีม'], ['none', '🚫', 'ไม่มี'], ['snow', '❄️', 'หิมะ'], ['gold', '🎊', 'กระดาษสีทอง'], ['confetti', '🎉', 'กระดาษสี'], ['water', '💧', 'หยดน้ำ · มะลิ'], ['leaves', '🍃', 'ใบไม้ · ดอกไม้']];
+const FX_LIST = [['theme', '✨', 'ตามธีม'], ['none', '🚫', 'ไม่มี'], ['snow', '❄️', 'หิมะ'], ['gold', '🎊', 'กระดาษสีทอง'], ['confetti', '🎉', 'กระดาษสี'], ['water', '💧', 'หยดน้ำ · มะลิ'], ['leaves', '🍃', 'ใบไม้ · ดอกไม้'], ['ribbon', '🎀', 'ริบบิ้นโปรย']];
 const FX_DEF = { t: 'theme', idle: true, sale: true, n: 1 };
 const fxCfg = c => ({ ...FX_DEF, ...((c && c.fxs) || {}) });
 const fxType = c => { const f = fxCfg(c); const t = f.t === 'theme' ? IDLE_THEME_FX[idleTheme(c)] : f.t; return FX_LIST.some(x => x[0] === t) ? t : 'none'; };
@@ -169,13 +173,14 @@ const FX_IMG = {
 const _fxR = (a, b) => a + Math.random() * (b - a);
 function fxHTML(type, n, sale) {
   if (!type || type === 'none') return '';
-  const base = { snow: 34, gold: 28, confetti: 28, water: 26, leaves: 18 }[type] || 24, cnt = Math.max(4, Math.round(base * (+n || 1) * (sale ? .6 : 1))), k = sale ? .9 : 1;
+  const base = { snow: 34, gold: 28, confetti: 28, water: 26, leaves: 18, ribbon: 22 }[type] || 24, cnt = Math.max(4, Math.round(base * (+n || 1) * (sale ? .6 : 1))), k = sale ? .9 : 1;
   let h = '';
   for (let i = 0; i < cnt; i++) {
     const x = ((i + _fxR(0, 1)) / cnt * 100).toFixed(1), dl = -_fxR(0, 14).toFixed(1);
     let sz, d, sw = _fxR(2.5, 5).toFixed(1), am = _fxR(6, 22).toFixed(0) + 'px', rt = '0deg', st = '';
     if (type === 'snow') { const fl = i % (sale ? 3 : 4) === 0; sz = (fl ? _fxR(16, 26) : _fxR(5, 12)) * k; d = _fxR(9, 16); rt = fl ? _fxR(90, 200).toFixed(0) + 'deg' : '0deg'; st = fl ? `background:${sale ? FX_IMG.flakeL : FX_IMG.flake} center/contain no-repeat` : (sale ? 'background:radial-gradient(circle,#B9D3EA 0 45%,#D6E6F4 60%,transparent 72%)' : 'background:radial-gradient(circle,#fff 0 45%,#ffffffaa 60%,transparent 72%);filter:drop-shadow(0 0 1.5px #7FA3C455)'); }
     else if (type === 'gold' || type === 'confetti') { sz = _fxR(9, 16) * k; d = _fxR(6, 11); rt = _fxR(360, 900).toFixed(0) + 'deg'; const cols = type === 'gold' ? ['#E6A817', '#F9D976', '#D32F2F', '#C9A227', '#FFF3C4'] : ['#E8432E', '#1FB35B', '#F4A21C', '#4E9BD6', '#E84393']; st = `background:${cols[i % cols.length]};height:calc(var(--sz) * .42);border-radius:2px`; am = _fxR(10, 30).toFixed(0) + 'px'; sw = _fxR(1.2, 2.6).toFixed(1); }
+    else if (type === 'ribbon') { sz = _fxR(22, 38) * k; d = _fxR(7, 12); rt = _fxR(200, 520).toFixed(0) + 'deg'; am = _fxR(18, 40).toFixed(0) + 'px'; sw = _fxR(1.4, 2.6).toFixed(1); const cl = [['#E53935', '#FF8A80'], ['#F2B705', '#FFE082'], ['#1E88E5', '#90CAF9'], ['#43A047', '#A5D6A7'], ['#D81B60', '#F48FB1']][i % 5]; st = `width:calc(var(--sz) * .26);margin-left:calc(var(--sz) * -.13);border-radius:40% 40% 40% 40% / 12% 12% 12% 12%;background:linear-gradient(90deg,${cl[0]} 0 50%,${cl[1]} 50%);box-shadow:0 0 1px #0003`; }
     else if (type === 'water') { const j = i % 5 === 0; sz = (j ? _fxR(16, 22) : _fxR(9, 15)) * k; d = j ? _fxR(10, 15) : _fxR(4, 7); rt = j ? _fxR(120, 300).toFixed(0) + 'deg' : '0deg'; am = j ? '18px' : _fxR(2, 6).toFixed(0) + 'px'; st = `background:${j ? FX_IMG.jas : FX_IMG.drop} center/contain no-repeat`; }
     else { const p = i % 3 === 0; sz = (p ? _fxR(14, 20) : _fxR(16, 26)) * k; d = _fxR(10, 17); rt = _fxR(180, 540).toFixed(0) + 'deg'; am = _fxR(20, 45).toFixed(0) + 'px'; st = `background:${p ? FX_IMG.petal(['#F8BBD0', '#FFE082', '#fff'][i % 3]) : FX_IMG.leaf(['#7CB342', '#9CCC65', '#558B2F', '#FBC02D'][i % 4])} center/contain no-repeat`; }
     h += `<i style="--x:${x}%;--d:${d.toFixed(1)}s;--dl:${dl}s"><b style="--sz:${sz.toFixed(1)}px;--sw:${sw}s;--am:${am};--rt:${rt};${st}"></b></i>`;
@@ -197,18 +202,109 @@ const DispFx = {
   }
 };
 
+/* ---------- v2.7.28: ชุมชน (บ้านหลายหลัง ต้นไม้ ผู้คน) ใช้ทุกธีม · แต่งตัว/ของถือเปลี่ยนตามเทศกาล ---------- */
+const _snowCap = (pts) => `<path d="${pts}" fill="none" stroke="#fff" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>`;
+// บ้านไม้ใต้ถุนสูงแบบไทย (จุดอ้างอิง = กลางพื้นดิน)
+const _hThai = (x, y, s, o = {}) => `<g transform="translate(${x} ${y}) scale(${s})">
+  ${[-60, -20, 20, 60].map(px => `<rect x="${px - 4}" y="-42" width="8" height="42" fill="#7A4E2D"/>`).join('')}
+  <rect x="-80" y="-48" width="160" height="10" fill="#8A5A3B"/><rect x="-70" y="-112" width="140" height="66" fill="${o.wall || '#C98E5A'}"/>
+  ${Array.from({ length: 6 }, (_, i) => `<path d="M-70 ${-102 + i * 11}h140" stroke="#00000018" stroke-width="2"/>`).join('')}
+  <rect x="-48" y="-96" width="26" height="24" fill="#5B3A22"/><rect x="22" y="-96" width="26" height="24" fill="#5B3A22"/><path d="M-35 -96v24M35 -96v24" stroke="#C98E5A" stroke-width="3"/>
+  <path d="M-92 -110 L0 -178 L92 -110z" fill="${o.roof || '#8B4A2B'}"/><path d="M-92 -110 L0 -178 L92 -110" fill="none" stroke="#5B2E18" stroke-width="5"/><path d="M-8 -172 l-10 -20 M8 -172 l10 -20" stroke="#5B2E18" stroke-width="6" stroke-linecap="round"/>
+  ${o.snow ? _snowCap('M-90 -112 L0 -176 L90 -112') : ''}${o.lights ? Array.from({ length: 9 }, (_, i) => `<circle class="itw" style="animation-delay:${(i * .3) % 1.6}s" cx="${-80 + i * 20}" cy="${-108 + Math.abs(i - 4) * -0}" r="4.5" fill="${['#FF5252', '#FFD740', '#40C4FF'][i % 3]}"/>`).join('') : ''}</g>`;
+// บ้านปูนชั้นเดียว/สองชั้น
+const _hHome = (x, y, s, o = {}) => { const h2 = o.two ? 70 : 0; return `<g transform="translate(${x} ${y}) scale(${s})">
+  <rect x="-70" y="${-90 - h2}" width="140" height="${90 + h2}" fill="${o.wall || '#F3E9DC'}"/>
+  <path d="M-86 ${-88 - h2} L0 ${-150 - h2} L86 ${-88 - h2}z" fill="${o.roof || '#3D5A80'}"/>${o.snow ? _snowCap(`M-84 ${-90 - h2} L0 ${-148 - h2} L84 ${-90 - h2}`) : ''}
+  <rect x="-16" y="-58" width="32" height="58" rx="3" fill="#A0522D"/><circle cx="9" cy="-28" r="2.5" fill="#F4D35E"/>
+  <rect x="-58" y="-70" width="32" height="28" fill="#9ED8EE" stroke="#fff" stroke-width="4"/><rect x="26" y="-70" width="32" height="28" fill="#9ED8EE" stroke="#fff" stroke-width="4"/>
+  ${o.two ? `<rect x="-58" y="${-70 - h2}" width="32" height="28" fill="#9ED8EE" stroke="#fff" stroke-width="4"/><rect x="26" y="${-70 - h2}" width="32" height="28" fill="#9ED8EE" stroke="#fff" stroke-width="4"/><rect x="-74" y="-94" width="148" height="8" fill="#00000014"/>` : ''}
+  ${o.lights ? Array.from({ length: 8 }, (_, i) => `<circle class="itw" style="animation-delay:${(i * .35) % 1.6}s" cx="${-70 + i * 20}" cy="${-86 - h2}" r="4.5" fill="${['#FF5252', '#FFD740', '#40C4FF', '#69F0AE'][i % 4]}"/>`).join('') : ''}</g>`; };
+const _palm = (x, y, s) => `<g transform="translate(${x} ${y}) scale(${s})"><path d="M0 0 Q-8 -80 6 -170" stroke="#8D6E4C" stroke-width="12" fill="none" stroke-linecap="round"/><g class="isway" style="transform-origin:${x + 6 * s}px ${y - 170 * s}px">${[-150, -110, -60, -20, 20, 70].map(a => `<path d="M6 -170 q${Math.cos(a * Math.PI / 180) * 50} ${Math.sin(a * Math.PI / 180) * 50 - 15} ${Math.cos(a * Math.PI / 180) * 95} ${Math.sin(a * Math.PI / 180) * 95 + 25}" stroke="#3E9B4F" stroke-width="13" fill="none" stroke-linecap="round"/>`).join('')}<circle cx="0" cy="-160" r="7" fill="#8D6E4C"/><circle cx="12" cy="-158" r="7" fill="#8D6E4C"/></g></g>`;
+const _bush = (x, y, s, c1 = '#6DBA5C', c2 = '#8BCB6A') => `<g transform="translate(${x} ${y}) scale(${s})"><circle cx="-22" cy="-16" r="22" fill="${c1}"/><circle cx="16" cy="-18" r="24" fill="${c1}"/><circle cx="-2" cy="-30" r="22" fill="${c2}"/></g>`;
+// คน (จุดอ้างอิง = เท้า) · o: s ขนาด, kid, flip, skin, shirt, pants, skirt, hair, long(ผมยาว), old(ผมขาว), hat: santa|straw|party|helmet, prop: bag|gift|basket|gun|bowl|balloon|veg, wave, dots(เสื้อลายดอก)
+function _person(x, y, o = {}) {
+  const k = (o.s || 1) * (o.kid ? .7 : 1), f = o.flip ? -1 : 1, sk = o.skin || '#F2C9A0', sh = o.shirt || '#4E9BD6', pa = o.pants || '#36435E', hr = o.old ? '#E6E6E6' : (o.hair || '#2B2420');
+  const arm = (d, cls) => `<path ${cls ? `class="${cls}"` : ''} d="${d}" stroke="${sh}" stroke-width="11" fill="none" stroke-linecap="round" ${cls ? 'style="transform-box:fill-box;transform-origin:0% 100%"' : ''}/>`;
+  const hand = (cx, cy) => `<circle cx="${cx}" cy="${cy}" r="6" fill="${sk}"/>`;
+  const hats = {
+    santa: `<path d="M-19 -124 Q-6 -156 24 -140 L34 -128 Q12 -138 16 -124z" fill="#D32F2F"/><circle cx="34" cy="-127" r="6" fill="#fff"/><rect x="-21" y="-128" width="40" height="9" rx="4.5" fill="#fff"/>`,
+    straw: `<ellipse cx="0" cy="-126" rx="30" ry="7" fill="#E2B866"/><path d="M-15 -126 Q-14 -148 0 -148 Q14 -148 15 -126z" fill="#D9A84E"/><path d="M-15 -130h30" stroke="#B5462E" stroke-width="4"/>`,
+    party: `<path d="M-10 -128 L2 -162 L14 -128z" fill="#F2B705"/><path d="M-6 -138 L10 -136 M-2 -148 L8 -147" stroke="#D32F2F" stroke-width="3"/><circle cx="2" cy="-163" r="4" fill="#D32F2F"/>`,
+    flower: `<circle cx="-12" cy="-128" r="6" fill="#fff"/><circle cx="-12" cy="-128" r="2.5" fill="#FDD835"/>`
+  };
+  const props = {
+    bag: `<rect x="22" y="-66" width="26" height="30" rx="3" fill="#fff" stroke="#ddd"/><path d="M27 -66 q8 -12 16 0" stroke="#C8102E" stroke-width="3" fill="none"/><image href="${o.logo || 'logo.png'}" x="24" y="-62" width="22" height="22" preserveAspectRatio="xMidYMid meet"/>`,
+    gift: `<rect x="20" y="-72" width="30" height="26" rx="3" fill="#43A047"/><rect x="32" y="-72" width="6" height="26" fill="#FDD835"/><path d="M35 -72 q-10 -10 -12 -2 q6 3 12 2 q8 1 12 -2 q-2 -8 -12 2" fill="#FDD835"/>`,
+    basket: `<path d="M18 -62 h36 l-5 24 h-26z" fill="#C8A26B"/><circle cx="26" cy="-64" r="8" fill="#7CB342"/><circle cx="38" cy="-67" r="9" fill="#8BC34A"/><circle cx="48" cy="-63" r="7" fill="#E53935"/>`,
+    gun: `<rect x="22" y="-74" width="36" height="12" rx="5" fill="#FDD835"/><rect x="50" y="-71" width="16" height="6" rx="3" fill="#1E88E5"/><rect x="28" y="-64" width="8" height="14" rx="2" fill="#1E88E5"/><path class="isplash" d="M68 -68 q30 -14 60 6" stroke="#4FC3F7" stroke-width="5" fill="none" stroke-linecap="round"/>`,
+    bowl: `<path d="M16 -70 h36 q-3 18 -18 18 q-15 0 -18 -18z" fill="#CFD8DC" stroke="#90A4AE" stroke-width="2"/><path d="M18 -70 h32" stroke="#ECEFF1" stroke-width="3"/>`,
+    balloon: `<path d="M32 -70 q6 -40 -2 -78" stroke="#999" stroke-width="2" fill="none"/><g class="ibal" style="transform-box:fill-box;transform-origin:50% 100%"><ellipse cx="30" cy="-168" rx="17" ry="21" fill="${o.bc || '#D32F2F'}"/><ellipse cx="24" cy="-176" rx="4" ry="7" fill="#fff" opacity=".45"/></g>`
+  };
+  const wave = o.wave, hasProp = o.prop && props[o.prop];
+  return `<g transform="translate(${x} ${y}) scale(${f * k} ${k})">
+    <ellipse cx="0" cy="2" rx="24" ry="5" fill="#0002"/>
+    ${o.skirt ? `<path d="M-19 -50 L-23 -10 H23 L19 -50z" fill="${pa}"/><path d="M-9 -10V0M9 -10V0" stroke="${sk}" stroke-width="8" stroke-linecap="round"/>` : `<path d="M-9 -2V-50M9 -2V-50" stroke="${pa}" stroke-width="13" stroke-linecap="round"/>`}
+    <ellipse cx="-10" cy="0" rx="9" ry="5" fill="#333"/><ellipse cx="11" cy="0" rx="9" ry="5" fill="#333"/>
+    ${arm('M-16 -88 Q-27 -70 -22 -54')}${hand(-22, -52)}
+    <path d="M-21 -46 Q-23 -96 0 -98 Q23 -96 21 -46z" fill="${sh}"/>${o.dots ? [[-10, -82], [8, -76], [-4, -62], [12, -58], [-12, -56], [6, -90]].map(([a, b], i) => `<circle cx="${a}" cy="${b}" r="3.5" fill="${['#fff', '#FDD835', '#F48FB1'][i % 3]}"/>`).join('') : ''}${o.scarf ? `<path d="M-14 -96 q14 8 28 0 v8 q-14 8 -28 0z" fill="#fff"/>` : ''}
+    <rect x="-6" y="-104" width="12" height="9" fill="${sk}"/><circle cx="0" cy="-116" r="17" fill="${sk}"/>
+    <path d="M-17 -116 Q-17 -136 0 -136 Q17 -136 17 -118 Q6 -128 -12 -122 Q-15 -118 -17 -112z" fill="${hr}"/>${o.long ? `<path d="M-17 -118 Q-22 -96 -14 -90 L-10 -112z" fill="${hr}"/>` : ''}
+    <circle cx="6" cy="-115" r="2" fill="#333"/><circle cx="-4" cy="-115" r="2" fill="#333"/><path d="M-3 -107 Q2 -102 8 -107" stroke="#8D3B2B" stroke-width="2" fill="none" stroke-linecap="round"/><circle cx="11" cy="-109" r="3" fill="#F4A3A3" opacity=".6"/>
+    ${o.hat && hats[o.hat] ? hats[o.hat] : ''}
+    ${wave ? `<g class="iwave" style="transform-box:fill-box;transform-origin:0% 100%">${arm('M15 -88 Q28 -104 30 -126')}${hand(30, -129)}</g>` : `${arm(hasProp ? 'M15 -88 Q26 -78 30 -62' : 'M16 -88 Q27 -70 22 -54')}${hand(hasProp ? 31 : 22, hasProp ? -60 : -52)}`}
+    ${hasProp ? props[o.prop] : ''}</g>`;
+}
+// ชุมชนตามธีม: บ้าน/ต้นไม้แถวหลัง (หลังร้าน) + ผู้คนแถวหน้า (บนทางเท้า)
+function _village(th, logo) {
+  if (th === 'clean') return { back: '', people: '' };
+  const X = th === 'xmas', snow = X, lights = X || th === 'newyear';
+  const roofs = { normal: ['#8B4A2B', '#3D5A80', '#B5462E', '#4E7F52'], country: ['#8B4A2B', '#6D4C41', '#A1887F', '#5D4037'], xmas: ['#8B4A2B', '#2E5E8C', '#B23A3A', '#2E7D32'], newyear: ['#B71C1C', '#8B4A2B', '#C9A227', '#3D5A80'], songkran: ['#C0392B', '#1E88E5', '#E67E22', '#8B4A2B'] }[th] || ['#8B4A2B', '#3D5A80', '#B5462E', '#4E7F52'];
+  // ฝั่งขวาของสงกรานต์มีวัด → บ้านเลี่ยงตำแหน่งวัด
+  const right = th === 'songkran' ? [] : [
+    _hHome(1215, 790, .82, { roof: roofs[1], two: true, snow, lights }), _hThai(1395, 792, .78, { roof: roofs[0], snow, lights }), _hHome(1545, 794, .7, { roof: roofs[2], wall: '#FFF3E0', snow })];
+  const back = `<g opacity=".97">
+    ${th === 'country' ? '' : _palm(1120, 796, .75) + _palm(28, 800, .8)}
+    ${_hThai(95, 794, .72, { roof: roofs[0], wall: '#D9A066', snow, lights })}${_hHome(262, 792, .62, { roof: roofs[3], snow })}
+    ${right.join('')}
+    ${_bush(395, 800, .9)}${_bush(1110, 802, .8, '#5FAE57', '#7CC46B')}${_bush(1470, 804, .75)}${_bush(180, 806, .7)}
+  </g>`;
+  // ผู้คน (ตำแหน่งเดียวกันทุกธีม เปลี่ยนชุด/ของถือตามเทศกาล)
+  const P = {
+    normal: [{ shirt: '#4E7FA8', old: 1, wave: 1 }, { shirt: '#C45A8B', skirt: 1, pants: '#7B4B8A', old: 1, long: 1, prop: 'bag' }, { kid: 1, shirt: '#F4A21C', wave: 1 }, { kid: 1, shirt: '#1FB35B', skirt: 1, pants: '#E84393', long: 1 }, { shirt: '#5B6EE1', prop: 'bag', flip: 1 }, { shirt: '#E8432E', skirt: 1, long: 1, wave: 1, flip: 1 }],
+    country: [{ shirt: '#8D6E63', old: 1, hat: 'straw', wave: 1 }, { shirt: '#A1887F', skirt: 1, pants: '#6D4C41', old: 1, long: 1, prop: 'basket' }, { kid: 1, shirt: '#FBC02D', wave: 1 }, { kid: 1, shirt: '#81C784', skirt: 1, pants: '#AD1457', long: 1 }, { shirt: '#5D7FA3', hat: 'straw', prop: 'basket', flip: 1 }, { shirt: '#E57373', skirt: 1, long: 1, wave: 1, flip: 1 }],
+    xmas: [{ shirt: '#C62828', old: 1, hat: 'santa', wave: 1, scarf: 1 }, { shirt: '#2E7D32', skirt: 1, pants: '#7B1FA2', old: 1, long: 1, prop: 'gift' }, { kid: 1, shirt: '#1E88E5', hat: 'santa', wave: 1 }, { kid: 1, shirt: '#D32F2F', skirt: 1, pants: '#C62828', long: 1, prop: 'gift' }, { shirt: '#455A64', prop: 'bag', flip: 1, scarf: 1, hat: 'santa' }, { shirt: '#AD1457', skirt: 1, long: 1, wave: 1, flip: 1, scarf: 1 }],
+    newyear: [{ shirt: '#B71C1C', old: 1, wave: 1 }, { shirt: '#C9A227', skirt: 1, pants: '#8B1A1A', old: 1, long: 1, prop: 'gift' }, { kid: 1, shirt: '#F2B705', hat: 'party', prop: 'balloon', bc: '#D32F2F' }, { kid: 1, shirt: '#E53935', skirt: 1, pants: '#C2185B', long: 1, hat: 'party', prop: 'balloon', bc: '#F2B705' }, { shirt: '#3D5A80', prop: 'bag', flip: 1 }, { shirt: '#D32F2F', skirt: 1, long: 1, wave: 1, flip: 1 }],
+    songkran: [{ shirt: '#1E88E5', dots: 1, old: 1, prop: 'bowl' }, { shirt: '#EC407A', dots: 1, skirt: 1, pants: '#6A1B9A', old: 1, long: 1, hat: 'flower', wave: 1 }, { kid: 1, shirt: '#FDD835', dots: 1, prop: 'gun' }, { kid: 1, shirt: '#26A69A', dots: 1, skirt: 1, pants: '#E91E63', long: 1, hat: 'flower', prop: 'bowl' }, { shirt: '#FB8C00', dots: 1, prop: 'gun', flip: 1 }, { shirt: '#AB47BC', dots: 1, skirt: 1, long: 1, wave: 1, flip: 1, hat: 'flower' }]
+  }[th] || [];
+  const POS = [[985, 804, 1.05], [1040, 804, .98], [1110, 806, 1], [1160, 806, .95], [1430, 805, 1.05], [1490, 805, 1]];
+  const sk = ['#F2C9A0', '#E8B48A', '#F5D0B0', '#D9A07A', '#F0C29A', '#E6B08C'];
+  const people = P.map((o, i) => _person(POS[i][0], POS[i][1], { s: POS[i][2], skin: sk[i], logo, ...o })).join('');
+  return { back, people };
+}
+
 function idleScene(s, preview, opt = {}) {
   const c = { ...IDLE_DEF, ...(s.idle || {}) }, th = idleTheme(c), T = IDLE_THEMES[th], fest = th !== 'clean';
   if (opt.novid) { c.vids = []; c.yt = ''; }   // v2.7.26: จอรอเล่นวิดีโอ = แสดงแบบไม่มีวิดีโอ (จัดวางแยกได้)
-  const greet = idleGreet(c, th);
+  const greet = idleGreet(c, th), VIL = _village(th, esc(s.brandC || 'logo.png'));
   IdleFont.ensure(c);
   const fw = (x, y, r, col, d) => `<g class="fw" style="transform-origin:${x}px ${y}px;animation-delay:${d}s">${Array.from({ length: 12 }, (_, i) => { const a = i * Math.PI / 6, r1 = r * .35, r2 = r; return `<line x1="${x + Math.cos(a) * r1}" y1="${y + Math.sin(a) * r1}" x2="${x + Math.cos(a) * r2}" y2="${y + Math.sin(a) * r2}" stroke="${col}" stroke-width="5" stroke-linecap="round"/>`; }).join('')}<circle cx="${x}" cy="${y}" r="${r * .16}" fill="none" stroke="${col}" stroke-width="5"/></g>`;
   const fx = (on) => on ? `<svg class="ibg fxo" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${[[220, 160, 110, '#F2735E', 0], [1380, 180, 90, '#A98BC9', 1.1], [820, 120, 70, '#F4A21C', 2], [1250, 700, 80, '#1FB35B', .6], [300, 720, 70, '#E84393', 1.7]].map(a => fw(...a)).join('')}</svg><div class="iconf">${Array.from({ length: 22 }, (_, i) => `<i style="left:${(i * 31 + 5) % 100}%;background:${['#E8432E', '#1FB35B', '#F4A21C', '#4E9BD6', '#E84393'][i % 5]};animation-delay:${-(i * 1.07) % 9}s;animation-duration:${6 + (i % 6)}s"></i>`).join('')}</div><div class="isparkle">${Array.from({ length: 10 }, (_, i) => `<b style="left:${(i * 47 + 9) % 96}%;top:${(i * 29 + 7) % 90}%;animation-delay:${i * .37}s">✦</b>`).join('')}</div>` : '';
-  // v2.7.27: หน้าเล่นวิดีโอ = ภาพเคลื่อนไหวตามธีมเสมอ (ข้อความข้าง ๆ วิดีโอ) · ภาพนิ่ง/สไลด์ใช้เฉพาะจอว่าง/จอรอ
-  if ((c.style === 'still' || c.style === 'slides') && !opt.novid && idleVids(c).length) c.style = 'festive';
+  if (c.vidOff) { c.vids = []; c.yt = ''; }
+  // v2.7.29: ตัดหน้าจอภาพเคลื่อนไหว (อินโฟกราฟิก) ออกทั้งหมด — จอว่าง = ภาพนิ่ง · หน้าเล่นวิดีโอ = ภาพนิ่งเป็นพื้นหลัง/วิดีโอเต็มจอ · เหลือเอฟเฟกต์เทศกาลซ้อนด้านบน
+  if (c.style !== 'off') c.style = 'still'; c.vbg = 'still';
+  const hasV = !opt.novid && idleVids(c).length > 0;
+  // v2.7.28: หน้าเล่นวิดีโอแบบ "ภาพนิ่งเป็นพื้นหลัง" — ภาพเต็มจอ + กรอบวิดีโอวางบนภาพ (ลากย้าย/ย่อขยายที่แท็บจัดวาง)
+  const noImg = () => `<div class="inoimg"><img src="${esc(s.brandC || 'logo.png')}" alt="">${s.welcome ? `<div>${esc(s.welcome)}</div>` : ''}${preview ? '<small>ยังไม่มีภาพนิ่ง — กด ＋ เพิ่มภาพ</small>' : ''}</div>`;
+  if (hasV && c.vbg === 'still') {   // วิดีโอเต็มจอ: กรอบวิดีโอถูกย้ายไปเต็มจอที่หน้าจอลูกค้า (ภาพนิ่งอยู่ด้านหลังเผื่อคลิปเล่นไม่ได้)
+    const pk = idleStillPick(c, th, 'vid'), b = idleVBox(c), VL2 = idleVids(c), full = idleVLay(c) === 'full';
+    return `<div class="idsc still vbgs${full ? ' vfull' : ''} th-${th}${preview ? ' pv' : ''}" data-still="${pk ? esc(pk.id) : ''}" data-fit="${c.sfit === 'cover' ? 'cover' : 'contain'}" style="--vx:${b.x}%;--vy:${b.y}%;--vw:${b.w}%"><div class="isl"></div>${pk ? '' : noImg()}<div class="ivw">${preview ? `<div class="ivph">🎬 วิดีโอ ${VL2.length} คลิป · เล่นตรงนี้บนจอลูกค้า</div>` : '<div class="ivs"></div>'}</div></div>`;
+  }
+  // v2.7.27: หน้าเล่นวิดีโอ = ภาพเคลื่อนไหวตามธีม (ข้อความข้าง ๆ วิดีโอ) · ภาพนิ่ง/สไลด์ใช้เฉพาะจอว่าง/จอรอ
+  if ((c.style === 'still' || c.style === 'slides') && hasV) c.style = 'festive';
   if (c.style === 'still') {   // ภาพนิ่ง: ภาพเดียวตามธีม/เทศกาล ไม่ซูม ไม่มีข้อความ ไม่สไลด์ (เอฟเฟกต์ซ้อนได้จากแท็บเอฟเฟกต์)
-    const L = (c.slides || []).filter(x => x && x.id), pick = L.find(x => x.th === th) || L.find(x => !x.th || x.th === 'all') || L[0];
-    return `<div class="idsc still th-${th}${preview ? ' pv' : ''}" data-still="${pick ? esc(pick.id) : ''}" data-fit="${c.sfit === 'contain' ? 'contain' : 'cover'}"><div class="isl"></div>${pick ? '' : '<div class="iempty">ยังไม่มีภาพนิ่ง — เพิ่มภาพที่ เพิ่มเติม › จอลูกค้า › หน้าจอ · ธีม</div>'}</div>`;
+    const pick = idleStillPick(c, th, 'idle');
+    return `<div class="idsc still th-${th}${preview ? ' pv' : ''}" data-still="${pick ? esc(pick.id) : ''}" data-fit="${c.sfit === 'cover' ? 'cover' : 'contain'}"><div class="isl"></div>${pick ? '' : noImg()}</div>`;
   }
   if (c.style === 'slides') {
     const L = (c.slides || []).filter(x => x && x.id);
@@ -219,22 +315,44 @@ function idleScene(s, preview, opt = {}) {
   const lines = String(c.info || '').split('\n').map(x => x.trim()).filter(Boolean);
   const flags = ['#F4A21C', '#E8432E', '#D96B6B', '#1FC59B', '#4E7FA8', '#F4A21C', '#E8432E'];
   const conf = th === 'normal' ? Array.from({ length: 16 }, (_, i) => `<i style="left:${(i * 37 + 7) % 100}%;background:${['#E8432E', '#1FB35B', '#F4A21C', '#4E9BD6', '#E84393'][i % 5]};animation-delay:${-(i * 1.13) % 9}s;animation-duration:${7 + (i % 5)}s;transform:rotate(${i * 40}deg)"></i>`).join('') : '';
+  // v2.7.28: ป้ายร้าน + กล่องส่งของใช้โลโก้ร้านจริง (โลโก้ขาวบนพื้นแดง) · ตัวร้านมีเส้นขอบชัด ไม่กลืนกับพื้นหลัง
+  const LW = esc(s.brandW || 'logo-white.png'), LC = esc(s.brandC || 'logo.png'), OL = '#5B2B2B';
   const store = `<g transform="translate(600 610)">
-      <rect x="40" y="-60" width="230" height="56" rx="6" fill="#C8102E"/><text x="155" y="-23" text-anchor="middle" font-family="Prompt" font-weight="800" font-style="italic" font-size="34" fill="#fff">${esc(((s.shop || 'ร้านเมย์').replace(/^ร้าน\s*/, '').split(/\s+/)[0] || 'เมย์').slice(0, 10))}</text>
-      <rect x="0" y="10" width="330" height="22" fill="#D6001C"/><rect x="10" y="32" width="310" height="148" fill="#F3F3F3"/>
-      ${Array.from({ length: 8 }, (_, i) => `<path d="M${i * 41.25} 32 h41.25 l-4 34 a16.6 16.6 0 0 1 -33.2 0z" fill="${i % 2 ? '#fff' : '#E31B23'}"/>`).join('')}
-      <rect x="30" y="85" width="150" height="80" fill="#8ED3E8"/><rect x="200" y="85" width="100" height="95" fill="#8ED3E8"/><path d="M105 85v80M250 85v95" stroke="#fff" stroke-width="5"/><rect x="10" y="160" width="310" height="20" fill="#E31B23"/></g>
+      <rect x="72" y="-8" width="9" height="20" fill="${OL}"/><rect x="249" y="-8" width="9" height="20" fill="${OL}"/>
+      <rect x="30" y="-94" width="270" height="88" rx="12" fill="#C8102E" stroke="${OL}" stroke-width="5"/><image href="${LW}" x="48" y="-88" width="234" height="76" preserveAspectRatio="xMidYMid meet"/>
+      <rect x="10" y="32" width="310" height="148" fill="#FFF6EC" stroke="${OL}" stroke-width="5"/>
+      <rect x="0" y="10" width="330" height="22" fill="#D6001C" stroke="${OL}" stroke-width="4"/>
+      ${Array.from({ length: 8 }, (_, i) => `<path d="M${i * 41.25} 32 h41.25 l-4 34 a16.6 16.6 0 0 1 -33.2 0z" fill="${i % 2 ? '#fff' : '#E31B23'}" stroke="${OL}" stroke-width="2.5"/>`).join('')}
+      <rect x="30" y="85" width="150" height="80" fill="#8ED3E8" stroke="${OL}" stroke-width="4"/><rect x="200" y="85" width="100" height="95" fill="#8ED3E8" stroke="${OL}" stroke-width="4"/><path d="M105 85v80M250 85v95" stroke="${OL}" stroke-width="4"/>
+      <path d="M40 95 l30 -8 M210 95 l25 -7" stroke="#fff" stroke-width="5" opacity=".6" stroke-linecap="round"/>
+      <rect x="10" y="160" width="310" height="20" fill="#E31B23" stroke="${OL}" stroke-width="4"/></g>
     <g transform="translate(470 690)"><path d="M0 60 L60 20 L120 60z" fill="#5A5A6E"/><rect x="10" y="60" width="100" height="60" fill="#F2B08A"/><rect x="25" y="75" width="25" height="45" fill="#fff"/><rect x="65" y="75" width="32" height="24" fill="#8ED3E8"/></g>
     <g transform="translate(950 690)"><circle cx="20" cy="70" r="34" fill="#9BCB5E"/><path d="M30 60 L105 18 L180 60z" fill="#3D3F5C"/><rect x="40" y="60" width="130" height="60" fill="#EDE6DC"/><rect x="58" y="75" width="40" height="28" fill="#8ED3E8"/><rect x="112" y="75" width="22" height="45" fill="#B5643C"/><circle cx="185" cy="96" r="26" fill="#A8D46F"/></g>`;
+  // v2.7.28: มอเตอร์ไซค์ส่งของ (สกู๊ตเตอร์ หันขวา) — ตัวถังหลังครอบล้อ เบาะ พื้นวางเท้า บังลม/คอนโซลหน้า บังโคลนหน้า ไฟหน้า แฮนด์ กระจก ท่อไอเสีย คนขับนั่งจับแฮนด์
   const scooter = c.ride !== false ? `<g class="ride"><g class="bob">
-      <ellipse cx="0" cy="118" rx="95" ry="8" fill="#0002"/>
-      <circle cx="-62" cy="90" r="30" fill="#333"/><circle cx="-62" cy="90" r="13" fill="#ddd"/><circle cx="62" cy="90" r="30" fill="#333"/><circle cx="62" cy="90" r="13" fill="#ddd"/>
-      <path d="M-95 70 q10 -45 60 -45 h40 l25 40 h40 q20 0 25 25 h-40 q-10 -20 -30 -20 h-90 q-25 0 -30 20z" fill="#E31B23"/>
-      <rect x="-105" y="-20" width="62" height="52" rx="8" fill="#222"/><text x="-74" y="12" text-anchor="middle" font-family="Prompt" font-weight="800" font-style="italic" font-size="17" fill="#fff">DELIVERY</text>
-      <path d="M-20 25 q-6 -40 16 -55 l26 6 q8 30 -4 49z" fill="#E31B23"/><path d="M-10 24 l45 2 l10 40 h-14 l-12 -28 h-30z" fill="#4A4F7A"/>
-      <circle cx="10" cy="-50" r="21" fill="#E31B23"/><path d="M-8 -55 a20 20 0 0 1 38 -4 l8 4 h-24z" fill="#fff" opacity=".9"/><circle cx="20" cy="-45" r="9" fill="#F2C9A0"/>
-      <path d="M12 -22 l40 8" stroke="#F2C9A0" stroke-width="8" stroke-linecap="round"/><path d="M60 -30 l10 40" stroke="#444" stroke-width="6"/>
-      <g class="puff"><circle cx="-115" cy="95" r="10" fill="#fff"/><circle cx="-135" cy="88" r="14" fill="#fff"/><circle cx="-160" cy="96" r="9" fill="#fff"/></g></g></g>` : '';
+      <ellipse cx="4" cy="121" rx="112" ry="7" fill="#0002"/>
+      <path d="M-40 102 H-110" stroke="#9E9E9E" stroke-width="9" stroke-linecap="round"/>
+      <circle cx="-64" cy="92" r="28" fill="#2B2B2B"/><circle cx="-64" cy="92" r="13" fill="#D0D0D0"/><circle cx="-64" cy="92" r="4.5" fill="#777"/>
+      <circle cx="72" cy="92" r="28" fill="#2B2B2B"/><circle cx="72" cy="92" r="13" fill="#D0D0D0"/><circle cx="72" cy="92" r="4.5" fill="#777"/>
+      <rect x="-116" y="-30" width="66" height="58" rx="5" fill="#C8102E" stroke="#7A0E1E" stroke-width="2.5"/><rect x="-116" y="-30" width="66" height="11" rx="5" fill="#A50D25"/><image href="${LW}" x="-111" y="-17" width="56" height="38" preserveAspectRatio="xMidYMid meet"/>
+      <rect x="-114" y="27" width="62" height="6" rx="3" fill="#4A4A4A"/>
+      <path d="M-110 80 L-98 80 A36 36 0 0 1 -30 80 L2 74 L6 56 Q6 36 -14 34 L-80 34 Q-104 36 -110 58 Z" fill="#E31B23"/>
+      <path d="M-104 56 Q-96 44 -80 42 L-20 42" stroke="#fff" stroke-width="4" fill="none" opacity=".35" stroke-linecap="round"/>
+      <rect x="-114" y="56" width="8" height="14" rx="3" fill="#B71C1C"/>
+      <path d="M-50 35 Q-50 23 -38 22 L-16 23 Q-4 25 -6 35 Z" fill="#2B2B2B"/>
+      <rect x="0" y="68" width="40" height="9" rx="2" fill="#3A3A3A"/>
+      <path d="M32 77 L36 60 Q44 18 56 -12 L74 -10 Q70 18 74 40 Q78 58 96 66 Q106 71 106 80 A36 36 0 0 0 38 80 L32 80 Z" fill="#E31B23"/>
+      <path d="M60 -2 Q54 24 46 56" stroke="#fff" stroke-width="5" fill="none" opacity=".35" stroke-linecap="round"/>
+      <circle cx="99" cy="64" r="4.5" fill="#FFB300"/>
+      <path d="M80 -6 L132 -22 V16 Z" fill="#FFF59D" opacity=".35"/><ellipse cx="78" cy="-6" rx="9" ry="8" fill="#FFF59D" stroke="#C9A000" stroke-width="2.5"/>
+      <path d="M58 -18 L84 -22" stroke="#222" stroke-width="7" stroke-linecap="round"/><path d="M62 -20 L56 -36" stroke="#555" stroke-width="3"/><ellipse cx="55" cy="-39" rx="8" ry="4.5" fill="#90A4AE"/>
+      <path d="M-24 24 L20 30" stroke="#3B4A6B" stroke-width="17" stroke-linecap="round"/><path d="M20 30 L30 62" stroke="#3B4A6B" stroke-width="14" stroke-linecap="round"/>
+      <ellipse cx="34" cy="66" rx="12" ry="6.5" fill="#222"/>
+      <path d="M-46 32 Q-52 -8 -32 -34 Q-16 -46 2 -38 Q10 -8 2 32 Z" fill="#9E1B32"/><path d="M-36 -26 Q-26 -2 -22 28" stroke="#fff" stroke-width="5" fill="none" opacity=".75"/>
+      <path d="M-6 -30 Q26 -16 60 -20" stroke="#9E1B32" stroke-width="12" fill="none" stroke-linecap="round"/><circle cx="61" cy="-20" r="7" fill="#F2C9A0"/>
+      <rect x="-21" y="-46" width="13" height="10" fill="#F2C9A0"/>
+      <circle cx="-14" cy="-64" r="22" fill="#E31B23"/><path d="M-11 -78 Q7 -78 8 -62 Q8 -52 -3 -51 Q-9 -62 -11 -78 Z" fill="#263238"/><path d="M-6 -73 Q2 -72 4 -64" stroke="#fff" stroke-width="2.5" fill="none" opacity=".5"/><path d="M-32 -68 Q-28 -84 -14 -86" stroke="#fff" stroke-width="4" fill="none" opacity=".55" stroke-linecap="round"/>
+      <g class="puff"><circle cx="-120" cy="100" r="9" fill="#fff"/><circle cx="-140" cy="93" r="13" fill="#fff"/><circle cx="-164" cy="100" r="8" fill="#fff"/></g></g></g>` : '';
   const head = `<div class="ihd">${c.top ? `<div class="it1">${esc(c.top)}</div>` : ''}<div class="ibig">${esc(c.big || '')}${c.tag ? `<span class="itag">${esc(c.tag)}</span>` : ''}</div></div>`;
   const vl = vid ? idleVLay(c) : c.ilay === 'free' ? 'free' : '', FI = vl === 'free' && !vid;
   const vb = vl === 'free' ? idleVBox(c) : null;
@@ -245,10 +363,12 @@ function idleScene(s, preview, opt = {}) {
       <rect x="0" y="300" width="230" height="230" fill="url(#idots)" opacity=".7"/><rect x="1370" y="240" width="230" height="260" fill="url(#idots)" opacity=".7"/>
       ${fest ? fw(560, 70, 150, '#F2735E', 0) + fw(960, 600, 120, '#F2735E', 1.2) + fw(1170, 70, 70, '#A98BC9', .6) + fw(1380, 560, 60, '#F4A21C', 2.1) : ''}
       ${fest ? `<g class="flagline"><path d="M1060 20 Q 1330 120 1620 60" fill="none" stroke="#333" stroke-width="3"/>${flags.map((f, i) => { const x = 1080 + i * 78, y = 30 + Math.sin(i / 6 * Math.PI) * 52; return `<path class="flag" style="animation-delay:${i * .15}s;transform-origin:${x + 30}px ${y}px" d="M${x} ${y} l60 6 l-24 74z" fill="${f}"/>`; }).join('')}</g>` : ''}`}
+      ${VIL.back}
       <rect x="0" y="808" width="1600" height="92" fill="#8C8C8C"/><rect x="0" y="800" width="1600" height="10" fill="${T.grass || '#7EBB4A'}"/>
       <g class="dash">${Array.from({ length: 20 }, (_, i) => `<rect x="${i * 100}" y="850" width="50" height="6" rx="3" fill="#fff" opacity=".6"/>`).join('')}</g>
       ${store}
       ${T.front ? T.front() : ''}
+      ${VIL.people}
       ${scooter ? `<g transform="translate(0 700)">${scooter}</g>` : ''}
     </svg>
     <div class="iconf">${conf}</div>
@@ -284,7 +404,9 @@ function idleSlides(root) {
 }
 function idleStill(root) {
   const sc = $('.idsc.still[data-still]', root); if (!sc || sc._run || !sc.dataset.still) return; sc._run = 1;
-  AdFiles.url(sc.dataset.still).then(u => { if (!sc.isConnected) return; const im = document.createElement('img'); im.src = u; im.alt = ''; im.style.cssText = `position:absolute;inset:0;width:100%;height:100%;object-fit:${sc.dataset.fit}`; $('.isl', sc).appendChild(im); }).catch(() => { });
+  AdFiles.url(sc.dataset.still).then(u => { if (!sc.isConnected) return; const box = $('.isl', sc);
+    if (sc.dataset.fit === 'contain') { const bg = document.createElement('img'); bg.src = u; bg.alt = ''; bg.style.cssText = 'position:absolute;inset:-6%;width:112%;height:112%;object-fit:cover;filter:blur(28px) brightness(.92) saturate(1.1)'; box.appendChild(bg); }   // ขอบข้างเติมภาพเบลอ ไม่เป็นแถบขาว
+    const im = document.createElement('img'); im.src = u; im.alt = ''; im.style.cssText = `position:absolute;inset:0;width:100%;height:100%;object-fit:${sc.dataset.fit}`; box.appendChild(im); }).catch(() => { });
 }
 function idleAfter(root) {
   idleSlides(root); idleStill(root); $$('.iqr[data-qr]', root).forEach(q => { const t = q.dataset.qr; q.removeAttribute('data-qr'); (window.qrDataUrl ? qrDataUrl(t, 6) : Promise.reject()).then(src => { q.innerHTML = `<img src="${src}" alt="">`; }).catch(() => q.remove()); }); }
@@ -375,7 +497,10 @@ function idleAfter(root) {
 }
 @container (max-aspect-ratio: 1/1){.idsc .ilay{grid-template-columns:1fr;grid-template-rows:auto 1fr auto auto;padding-bottom:12cqh}.idsc .ibot,.idsc .icta{grid-column:1;justify-self:center;text-align:center}.idsc .ibig{font-size:15cqmin}}
 .idsc,.idsc .iwel,.idsc .ihd,.idsc .isub,.idsc .iph{font-family:var(--if,"Prompt")}.idsc .iln,.idsc .inote{font-family:var(--if,"Sarabun")}
-.idsc.slides,.idsc.still{background:#fff}.idsc .isl{position:absolute;inset:0}.idsc .isl .is{position:absolute;inset:0;width:100%;height:100%;opacity:0;transition:opacity 1.2s ease;animation:ikb1 9s ease-in-out forwards}.idsc .isl .is.on{opacity:1}.idsc .isl .is.kb2{animation-name:ikb2}
+.idsc.slides,.idsc.still{background:#fff}.idsc.still .isl{position:absolute;inset:0;overflow:hidden}
+.idsc .inoimg{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2cqh;text-align:center;font-family:"Prompt",sans-serif;font-weight:700;color:#C8102E;font-size:4.5cqmin}.idsc .inoimg img{height:34cqh;width:auto}.idsc .inoimg small{font-size:2.6cqmin;color:#999;font-weight:500}
+.idsc.vbgs.vfull .ivw{left:0;top:0;width:100%!important;height:100%;border:0;border-radius:0}
+.idsc.vbgs .ivw{box-sizing:border-box;position:absolute;left:var(--vx);top:var(--vy);width:var(--vw)!important;aspect-ratio:16/9;max-width:none;margin:0;z-index:4;border:.5cqmin solid #fff}.idsc .isl{position:absolute;inset:0}.idsc .isl .is{position:absolute;inset:0;width:100%;height:100%;opacity:0;transition:opacity 1.2s ease;animation:ikb1 9s ease-in-out forwards}.idsc .isl .is.on{opacity:1}.idsc .isl .is.kb2{animation-name:ikb2}
 @keyframes ikb1{from{transform:scale(1)}to{transform:scale(1.06) translate(-1%,-1%)}}@keyframes ikb2{from{transform:scale(1.06) translate(1%,1%)}to{transform:scale(1)}}
 .idsc .fxo{pointer-events:none}.idsc .iempty{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#888;font-size:3cqmin;text-align:center;padding:4cqw}
 .idsc .isparkle{position:absolute;inset:0;pointer-events:none}.idsc .isparkle b{position:absolute;color:#FFD54F;font-size:3.4cqmin;text-shadow:0 0 1cqmin #fff;animation:isp 2.6s ease-in-out infinite;opacity:0}
@@ -389,4 +514,4 @@ function idleAfter(root) {
 @media (prefers-reduced-motion:reduce){.idsc *,.dfx *{animation:none!important}}`;
   document.head.appendChild(st);
 })();
-window.IdleFont = IdleFont; window.idleScene = idleScene; window.DispFx = DispFx; window.idleTheme = idleTheme; window.idleAfter = idleAfter; window.idleCfg = idleCfg; window.ytId = ytId; window.IDLE_DEF = IDLE_DEF;
+window.IdleFont = IdleFont; window.idleScene = idleScene; window.DispFx = DispFx; window.idleTheme = idleTheme; window.idleVidsOn = idleVidsOn; window.idleAfter = idleAfter; window.idleCfg = idleCfg; window.ytId = ytId; window.IDLE_DEF = IDLE_DEF;
