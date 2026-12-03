@@ -492,7 +492,7 @@ const PayVoice = {
   speak(txt) {
     if (!this.on() || !window.speechSynthesis) return;
     const v = Voice.v || Voice.pick(); if (!v) { if (!this.warned) { this.warned = 1; toast('เสียงพูดยอดเงิน: เครื่องนี้ยังไม่มีเสียงภาษาไทย — แตะไอคอนลำโพงเพื่อดูวิธีติดตั้ง', 1, 5000); } return; }
-    try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(txt); u.lang = 'th-TH'; u.voice = v; u.rate = 1.05; u.volume = 1; speechSynthesis.speak(u); } catch (e) { }
+    try { speechSynthesis.cancel(); speechSynthesis.speak(Voice.utter(txt, vcfg().rate)); } catch (e) { }   // v2.7.26: เสียง/ความเร็ว/โทนตามที่ตั้ง
   },
   toggleUnit() { const on = !this.unit(); LS.set('payVoiceBaht', on); toast(on ? 'พูดคำว่า "บาท" ท้ายตัวเลข' : 'ไม่พูดคำว่า "บาท" — เช่น "รวม 180"'); },
   toggle() {
@@ -1228,7 +1228,7 @@ const POS = {
         ['เครื่องคิดเลข', '<rect x="4.5" y="2.5" width="15" height="19" rx="2"/><rect x="7.5" y="5.5" width="9" height="4" rx="1"/><path d="M8 13h.01M12 13h.01M16 13h.01M8 17h.01M12 17h.01M16 17h.01"/>', () => Calc.open()],
         pconn().drawer && ['เปิดลิ้นชัก', '<rect x="2.5" y="10" width="19" height="10" rx="1.5"/><path d="M4.5 10l2-5.5h11l2 5.5"/><path d="M9.5 15h5"/>', () => RP.kick().then(() => toast('เปิดลิ้นชักแล้ว'), e => toast(e.message, 1))],
         [PayVoice.on() ? 'พูดยอดเงินให้ลูกค้า: เปิด' : 'พูดยอดเงินให้ลูกค้า: ปิด', '<path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/>', () => { PayVoice.toggle(); const b = $('#ppv'); if (b) b.innerHTML = PayVoice.icon(PayVoice.on()); }],
-        PayVoice.on() && [PayVoice.unit() ? 'พูดคำว่า "บาท": เปิด' : 'พูดคำว่า "บาท": ปิด', '<path d="M12 1v22M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/>', () => PayVoice.toggleUnit()],
+        ['ตั้งค่าเสียงพูด (เสียง · ความเร็ว)', '<path d="M12 2a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/><path d="M19 10v1a7 7 0 0 1-14 0v-1M12 18v4"/>', () => voiceSettings()],
         ['เครื่องยิงบาร์โค้ด', IC.scan, () => go('scannerset')],
         ['จอลูกค้า', IC.monitor, () => go('displayset')]] },
       { t: 'หน้าขาย', ic: IC.grid, items: [

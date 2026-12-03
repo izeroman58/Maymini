@@ -552,6 +552,7 @@ VIEWS.display = (root, hash) => {
     if (zz !== DispSleep.on) { DispSleep.on = zz; if (zz) { WakeL.rel(); const h = document.getElementById('fshint'); h && h.remove(); } else WakeL.req(); }
     { const z = $('#zz', root); if (z) { z.style.display = zz ? 'flex' : 'none'; if (zz) $('#zzt', z).textContent = 'จอลูกค้าจะกลับมาเวลา ' + hmTxt(DispSleep.c.open); } }
     IdleVid.hold = hold || busyAsk || zz;
+    if (window.DispFx) DispFx.apply($('#d', root), s && s.idle, zz ? 'off' : isIdle && !busyAsk ? 'idle' : 'sale');   // v2.7.26: เอฟเฟกต์ (ตอนขายอยู่หลังรายการ)
     DispSound.set(s && s.snd, busyAsk ? 'ask' : isIdle ? (hold || zz ? 'hold' : 'idle') : 'sale');
     if (zz) { const dd = $('#d', root); dd && dd.classList.remove('vfs'); bd.dataset.ik = ''; bd.innerHTML = ''; tt.hidden = true; clearTimeout(AdPlayer.t); AdPlayer.key = ''; queueMicrotask(() => DispSound.sweep()); return; }
     { const dd = $('#d', root); if (dd) dd.classList.toggle('vfs', !!(IdleVid.full && (!s || !s.mode || s.mode === 'idle') && s && s.idle && s.idle.style !== 'off' && IdleVid.slot && IdleVid.slot.isConnected && !IdleVid.isEmpty)); }
@@ -565,19 +566,24 @@ VIEWS.display = (root, hash) => {
       // หน้าจอว่างแบบใหม่ (ภาพเคลื่อนไหว) — ไม่วาดซ้ำถ้าเนื้อหาเดิม (ไม่ให้ภาพ/วิดีโอเริ่มใหม่ทุกครั้ง)
       if (s && s.idle && s.idle.style !== 'off' && window.idleScene) {
         const vids = (window.idleVids ? idleVids(s.idle) : []);
-        const vfull = vids.length && idleVLay(s.idle) === 'full';   // v2.7.17: วิดีโอเต็มจอ เหลือแถบแดงบน (ค่าเริ่มต้น)
+        // v2.7.26: ช่วงรอเล่นวิดีโอ (หลังคิดเงิน/ลูกค้ากดเบอร์) = หน้าจอแบบไม่มีวิดีโอ (จัดวางแยกได้) · ธีมตามวันที่
+        const hide = !!(vids.length && IdleVid.hold && (s.idle.ilay === 'std' || s.idle.ilay === 'free')), th = window.idleTheme ? idleTheme(s.idle) : '';
+        DispSleep.th = th;
+        const vfull = vids.length && !hide && idleVLay(s.idle) === 'full';   // v2.7.17: วิดีโอเต็มจอ เหลือแถบแดงบน (ค่าเริ่มต้น)
         IdleVid.full = !!vfull;
         const adsIdle = !vids.length && s.ads && s.ads.on && s.ads.idle && s.ads.items && s.ads.items.length;
-        const ik = JSON.stringify([s.idle, s.welcome, s.promo, s.shop, (s.brandC || '').length, adsIdle ? s.ads : 0]);
+        const ik = JSON.stringify([s.idle, s.welcome, s.promo, s.shop, (s.brandC || '').length, adsIdle ? s.ads : 0, hide ? 1 : 0, th]);
+        const vfsFix = () => { const dd = $('#d', root); if (dd) dd.classList.toggle('vfs', !!(IdleVid.full && IdleVid.slot && IdleVid.slot.isConnected && !IdleVid.isEmpty)); };
         const vidOn = slot => { if (!vids.length || !slot) return IdleVid.set([]); IdleVid.set(vids); IdleVid.slot = slot;
           if (IdleVid.hold) { IdleVid.park(); IdleVid.empty(true); IdleVid.isEmpty = true; return; }   // พักวิดีโอ: แสดงหน้าจอว่างปกติแทน
           if (!IdleVid.el.isConnected || IdleVid.parked || IdleVid.el.parentElement !== slot) { IdleVid.isEmpty = false; IdleVid.mount(slot); } else IdleVid.empty(false); };
-        if (bd.dataset.ik === ik && $('.idsc', bd)) { vidOn($('.ivs', bd)); return; }
+        if (bd.dataset.ik === ik && $('.idsc', bd)) { if (hide) { IdleVid.set(vids); IdleVid.park(); } else vidOn($('.ivs', bd)); vfsFix(); return; }
         bd.dataset.ik = ik;
-        bd.innerHTML = idleScene(s);
-        if (vids.length && $('.ivs', bd)) { if (vfull) { const w = $('.ivs', bd).closest('.ivw'); if (w) { w.classList.add('ivfull'); bd.appendChild(w); } } vidOn($('.ivs', bd)); } else IdleVid.set([]);
+        if (hide) { IdleVid.set(vids); IdleVid.park(); }
+        bd.innerHTML = idleScene(s, false, { novid: hide });
+        if (hide) { /* วิดีโอพักไว้ เล่นต่อเมื่อพ้นช่วงรอ */ } else if (vids.length && $('.ivs', bd)) { if (vfull) { const w = $('.ivs', bd).closest('.ivw'); if (w) { w.classList.add('ivfull'); bd.appendChild(w); } } vidOn($('.ivs', bd)); } else IdleVid.set([]);
         if (adsIdle) { const r = $('.iright', bd); r.insertAdjacentHTML('afterbegin', '<div class="ivw"><div class="adslot" id="ads" style="width:100%;height:100%"></div></div>'); const h = $('.ihd', r); h && h.classList.add('sm'); AdPlayer.set(s.ads); AdPlayer.mount($('#ads', root)); }
-        idleAfter(bd);
+        idleAfter(bd); vfsFix();
         return;
       }
       bd.dataset.ik = '';
@@ -711,9 +717,15 @@ VIEWS.display = (root, hash) => {
   addEventListener('pageshow', wake); addEventListener('focus', wake);
   WakeL.req();
   // v2.7.25: เช็กเวลาปิด/เปิดจอทุก 30 วิ (เปลี่ยนสถานะเมื่อไรค่อยวาดใหม่)
-  clearInterval(VIEWS.display.zt); VIEWS.display.zt = setInterval(() => { if (location.hash.indexOf('#display') !== 0) return clearInterval(VIEWS.display.zt); const z = DispSleep.due(); if (z !== DispSleep.want) draw(cur); }, 30000);
+  clearInterval(VIEWS.display.zt); VIEWS.display.zt = setInterval(() => { if (location.hash.indexOf('#display') !== 0) return clearInterval(VIEWS.display.zt); const z = DispSleep.due(), t2 = cur && cur.idle && window.idleTheme ? idleTheme(cur.idle) : ''; if (z !== DispSleep.want || (t2 && DispSleep.th && t2 !== DispSleep.th)) draw(cur); }, 30000);
 };
 
+// v2.7.26: หน้าตั้งค่าจอลูกค้าแบ่งเป็นแท็บ
+const DS_TABS = [['look', '🎨', 'หน้าจอ · ธีม', 'รูปแบบหน้าจอตอนว่าง ธีมเทศกาล และข้อความบนจอ'], ['video', '🎬', 'วิดีโอ', 'คลิปที่เล่นตอนจอว่าง และเวลารอหลังคิดเงิน'], ['pos', '📐', 'จัดวาง', 'ผังหน้าจอ · ลากย้ายโลโก้ ข้อความ QR ได้อิสระ (จอว่าง และตอนเล่นวิดีโอ แยกกัน)'], ['fx', '✨', 'เอฟเฟกต์', 'หิมะ กระดาษสี หยดน้ำ ใบไม้ — ตอนคิดเงินอยู่หลังรายการ ตัวหนังสือชัดเสมอ'], ['ads', '🖼️', 'โฆษณาตอนขาย', 'รูป/วิดีโอฝั่งขวาตอนสแกนสินค้า'], ['time', '🔊', 'เสียง · เวลาปิดจอ', 'เสียงบนจอลูกค้า และปิดจอตอนปิดร้าน'], ['gen', '⚙️', 'โลโก้ · เชื่อมต่อ', 'โลโก้แถบบน การให้ลูกค้ากรอกข้อมูล และการจับคู่จอกับเครื่องนี้']];
+(function () { const st = document.createElement('style'); st.textContent = `.dstabs{position:sticky;top:0;z-index:6;display:flex;gap:6px;overflow-x:auto;padding:8px 2px;margin:0 -2px 6px;background:var(--bg);scrollbar-width:none}.dstabs::-webkit-scrollbar{display:none}
+.dstabs button{flex:none;display:flex;flex-direction:column;align-items:center;gap:2px;min-width:78px;border:1px solid var(--line);background:var(--card,#fff);color:var(--ink);border-radius:12px;padding:7px 10px;font-size:12.5px;font-weight:700;cursor:pointer;white-space:nowrap}
+.dstabs button span{font-size:20px;line-height:1}.dstabs button.on{background:var(--red);border-color:var(--red);color:#fff;box-shadow:0 2px 8px #E3183740}
+@media (min-width:900px){.dstabs button{flex:1}}`; document.head.appendChild(st); })();
 VIEWS.displayset = el => {
   const code = LS.get('dispCode', ''); const dc = cfg('displayCfg', { welcome: 'ยินดีต้อนรับ', promo: '' });
   const base = location.href.split('#')[0];
@@ -730,12 +742,17 @@ VIEWS.displayset = el => {
 `;
   const shH = (t, sub) => `<div style="margin:16px 2px 8px"><div style="font-weight:800;font-size:17px">${t}</div>${sub ? `<div class="small muted">${sub}</div>` : ''}</div>`;
   el.innerHTML = vhead('จอแสดงผลฝั่งลูกค้า', '', 'more') + (isOwner()
-    ? shH('🌐 ตั้งค่ากลาง · ใช้กับจอลูกค้าทุกเครื่องขาย', 'หน้าจอตอนว่าง โฆษณา โลโก้ และข้อความ — ตั้งจากมือถือหรือเครื่องไหนก็ได้ เครื่องขายทุกเครื่อง (รวมเครื่องที่พนักงานใช้) ดึงไปแสดงเองภายใน ~30 วินาที ไม่ต้องตั้งซ้ำทีละเครื่อง') + `<div class="card" id="lgw"><h3>โลโก้แถบบนของจอลูกค้า</h3>
+    ? shH('🌐 ตั้งค่ากลาง · ใช้กับจอลูกค้าทุกเครื่องขาย', 'ตั้งจากมือถือหรือเครื่องไหนก็ได้ — จอลูกค้าทุกเครื่อง (รวมเครื่องที่พนักงานใช้) เปลี่ยนเองภายใน ~30 วินาที') +
+      `<div class="dstabs" id="dstabs">${DS_TABS.map(([k, ic, t]) => `<button data-t="${k}"><span>${ic}</span>${t}</button>`).join('')}</div><div class="small muted" id="dstd" style="margin:-2px 2px 10px"></div>
+      <div class="card" id="idc" data-tab="look video pos fx"></div>
+      <div class="card" id="adc" data-tab="ads"></div>
+      <div data-tab="time"><div class="card" id="snc"></div><div class="card" id="slc"></div></div>
+      <div data-tab="gen"><div class="card" id="lgw"><h3>โลโก้แถบบนของจอลูกค้า</h3>
      <label class="row" style="margin-bottom:6px"><input type="radio" name="lgm" value="mark" ${(dc.logoMode || 'mark') === 'mark' ? 'checked' : ''}> โลโก้ร้าน (ตั้งที่ ตั้งค่า › โลโก้ร้าน) — ค่าเริ่มต้น</label>
      <label class="row" style="margin-bottom:6px"><input type="radio" name="lgm" value="image" ${dc.logoMode === 'image' ? 'checked' : ''}> รูปโลโก้ของร้าน (แนวนอน · พื้นโปร่งใสจะสวยที่สุด)</label>
      <label class="row" style="margin-bottom:8px"><input type="radio" name="lgm" value="name" ${dc.logoMode === 'name' ? 'checked' : ''}> ชื่อร้านแบบตัวอักษร</label>
      <div id="lgup" style="margin-bottom:8px"><label class="btn ghost sm">อัปโหลดรูปโลโก้<input type="file" accept="image/*" id="lgf" hidden></label></div>
-     <div id="lgp"></div><div class="tiny muted" style="margin-top:6px">กดบันทึกด้านล่าง แล้วจอลูกค้าทุกเครื่องจะเปลี่ยนภายใน ~30 วินาที</div></div><div class="card" id="snc"></div><div class="card" id="slc"></div><div class="card" id="idc"></div><div class="card" id="cic"></div><div class="card" id="adc"></div><div class="card"><h3>ข้อความบนจอ</h3><label class="f"><span>ข้อความต้อนรับ</span><input class="in" id="wc" value="${esc(dc.welcome)}"></label><label class="f"><span>ข้อความโปรโมชัน (แสดงตอนว่าง)</span><input class="in" id="pm" value="${esc(dc.promo)}" placeholder="เช่น ส่งฟรี! สั่งครบ 300 บาท โทร 092-806-5163"></label><button class="btn green block" id="sv">บันทึก</button></div>` + shH('🔌 เชื่อมจอลูกค้ากับเครื่องนี้', 'ทำที่เครื่องขายแต่ละเครื่อง (ครั้งเดียว)') + pairH
+     <div id="lgp"></div><div class="tiny muted" style="margin-top:6px">กดบันทึก แล้วจอลูกค้าทุกเครื่องจะเปลี่ยนภายใน ~30 วินาที</div><button class="btn green block" id="sv" style="margin-top:10px">💾 บันทึกโลโก้</button></div><div class="card" id="cic"></div>` + shH('🔌 เชื่อมจอลูกค้ากับเครื่องนี้', 'ทำที่เครื่องขายแต่ละเครื่อง (ครั้งเดียว)') + pairH + '</div>'
     : pairH + `<div class="card"><h3>หน้าจอ · โฆษณา · โลโก้บนจอลูกค้า</h3><div class="small muted" style="margin-bottom:10px">เจ้าของร้านเป็นผู้ตั้งค่า (จากมือถือหรือเครื่องไหนก็ได้) — เครื่องนี้ดึงการตั้งค่าใหม่ไปแสดงบนจอลูกค้าเองภายใน ~30 วินาทีหลังเจ้าของบันทึก</div><button class="btn ghost block" id="dpull">🔄 ดึงการตั้งค่าล่าสุดตอนนี้</button></div>`);
   const dpl = $('#dpull', el); if (dpl) dpl.onclick = async () => { if (!S.apiUrl) return toast('ยังไม่ได้เชื่อมต่อเซิร์ฟเวอร์', 1); dpl.disabled = true; const ch = await Display.pullSettings(true); dpl.disabled = false; toast(ch ? '✓ อัปเดตจอลูกค้าตามการตั้งค่าล่าสุดแล้ว' : ch === false ? '✓ การตั้งค่าเป็นล่าสุดแล้ว' : 'ดึงการตั้งค่าไม่สำเร็จ — ตรวจอินเทอร์เน็ต', ch == null ? 1 : 0); };
   $('#op', el).onclick = async () => {
@@ -755,7 +772,16 @@ VIEWS.displayset = el => {
     pv();
   }
   const adc = $('#adc', el); if (adc) adSettings(adc);
-  const idc = $('#idc', el); if (idc) idleSettings(idc);
+  const tabs = $('#dstabs', el), curTab = () => LS.get('dsTab', 'look');
+  const idc = $('#idc', el); if (idc) idleSettings(idc, curTab);
+  if (tabs) {
+    const show = t => { if (!DS_TABS.some(x => x[0] === t)) t = 'look'; LS.set('dsTab', t);
+      $$('[data-t]', tabs).forEach(b => b.classList.toggle('on', b.dataset.t === t)); $('#dstd', el).textContent = (DS_TABS.find(x => x[0] === t) || [])[3] || '';
+      $$('[data-tab]', el).forEach(n => n.style.display = n.dataset.tab.split(' ').includes(t) ? '' : 'none');
+      if (idc && idc.refresh && ['look', 'video', 'pos', 'fx'].includes(t)) idc.refresh(); };
+    $$('[data-t]', tabs).forEach(b => b.onclick = () => { show(b.dataset.t); b.scrollIntoView({ block: 'nearest', inline: 'center' }); });
+    show(curTab());
+  }
   const snc = $('#snc', el); if (snc) soundSettings(snc);
   const slc = $('#slc', el); if (slc) sleepSettings(slc);
   const cic = $('#cic', el);
@@ -766,51 +792,83 @@ VIEWS.displayset = el => {
   const sv = $('#sv', el); if (sv) sv.onclick = async () => { try { busy(1); await saveSetting('displayCfg', { ...cfg('displayCfg', {}), welcome: $('#wc', el).value, promo: $('#pm', el).value, logoMode: ($('[name=lgm]:checked', el) || {}).value || 'mark', logo: lgImg }); busy(0); toast('บันทึกแล้ว'); } catch (e) { busy(0); toast(e.message, 1); } };
 };
 
-// หน้าจอตอนว่าง (เจ้าของร้าน): ข้อความ เบอร์ QR วิดีโอ YouTube + ตัวอย่างสด
-function idleSettings(box) {
+// หน้าจอตอนว่าง (เจ้าของร้าน) — v2.7.26 แบ่งเป็นแท็บ: 🎨 หน้าจอ·ธีม · 🎬 วิดีโอ · 📐 จัดวาง · ✨ เอฟเฟกต์ (ตัวอย่างสดใช้ร่วมกัน)
+function idleSettings(box, tabOf = () => 'look') {
   const dc0 = cfg('displayCfg', { welcome: 'ยินดีต้อนรับ', promo: '' });
   let c = idleCfg(dc0);
+  if (c.style === 'clean' && !c.theme) { c.style = 'festive'; c.theme = 'clean'; }   // แบบ "เรียบ" เดิม = ธีมเรียบ
+  c.vids = idleVids(c); c.yt = '';
+  let pvMode = 'idle', posDirty = false;
   const F = (k, label, ph, ta) => `<label class="f"><span>${label}</span>${ta ? `<textarea class="in" data-k="${k}" rows="3" placeholder="${esc(ph || '')}">${esc(c[k] || '')}</textarea>` : `<input class="in" data-k="${k}" value="${esc(c[k] || '')}" placeholder="${esc(ph || '')}">`}</label>`;
-  box.innerHTML = `<h3>หน้าจอตอนว่าง (ยังไม่มีการขาย)</h3>
-    <div class="seg" id="ist" style="margin-bottom:8px;flex-wrap:wrap"><button data-s="festive">เทศกาล</button><button data-s="clean">เรียบ</button><button data-s="slides">ภาพของร้าน (สไลด์โชว์)</button><button data-s="off">แบบเดิม</button></div>
-    <div id="ipv" style="aspect-ratio:16/9;border-radius:12px;overflow:hidden;box-shadow:0 2px 10px #0002;margin-bottom:10px"></div>
-    <div id="isl"></div>
-    <div id="ifn"><label class="f"><span>ฟอนต์ข้อความ (แบบไม่มีหัว)</span><select class="in" id="ifont"><option value="prompt">Prompt (ค่าเริ่มต้น)</option><option value="kanit">Kanit</option><option value="mitr">Mitr (มน)</option><option value="anuphan">Anuphan</option><option value="baij">Bai Jamjuree</option><option value="custom">ไฟล์ฟอนต์ของร้าน${c.fontName ? ' — ' + esc(c.fontName) : ''}</option></select></label>
-      <div class="row small" style="gap:8px;margin:-4px 0 10px"><label class="btn ghost sm">อัปโหลดไฟล์ฟอนต์ (.ttf .otf .woff2)<input type="file" id="iff" accept=".ttf,.otf,.woff,.woff2" hidden></label><span class="tiny muted">เช่น PSL Omyim — ใช้ไฟล์ที่ร้านมีสิทธิ์ใช้งาน</span></div></div>
-    <div id="ifs">
-    <div class="grid2">${F('top', 'ข้อความบรรทัดบน (สีเขียว)', 'เช่น พิเศษ บริการส่ง')}${F('big', 'ข้อความตัวใหญ่', 'เช่น ฟรี*')}</div>
-    <div class="grid2">${F('tag', 'ป้ายเอียงข้างตัวใหญ่', 'เช่น DELIVERY')}${F('phone', 'เบอร์โทรสั่งสินค้า', 'เช่น 092-806-5163')}</div>
-    ${F('sub', 'ข้อความตัวหนาด้านล่าง', 'เช่น *สั่งสินค้าตั้งแต่ 300 บาท ขึ้นไป')}${F('note', 'หมายเหตุตัวเล็ก', 'เช่น *ในระยะทางไม่เกิน 5 กิโลเมตร')}
-    ${F('info', 'ข้อความใต้โลโก้ (บรรทัดละ 1 ข้อ เช่น ที่อยู่ เวลาเปิด-ปิด)', 'บ้านกะเลา ต.หมื่นศรี อ.สำโรงทาบ จ.สุรินทร์\nเปิดทุกวัน 06.00 - 20.00 น.', true)}
-    ${F('qr', 'QR มุมขวาล่าง (ลิงก์ LINE / เพจ)', 'https://lin.ee/...')}
-    <div id="ivl" style="margin-bottom:10px"></div>
-    <div class="tiny muted" style="margin:-4px 0 8px">ข้อความ "ยินดีต้อนรับ" และ "โปรโมชัน" ตั้งที่การ์ด ข้อความบนจอ ด้านล่าง</div>
-    <label class="row small" style="margin-bottom:8px"><input type="checkbox" id="iride" ${c.ride !== false ? 'checked' : ''}> รถส่งของวิ่งผ่าน</label></div>
-    <button class="btn green block" id="isv">บันทึกหน้าจอตอนว่าง</button>`;
-  const read = () => { $$('[data-k]', box).forEach(i => c[i.dataset.k] = i.value.trim()); c.info = ($('[data-k=info]', box).value || '').trim(); c.ride = $('#iride', box).checked; return c; };
+  const H = (n, t, sub) => `<div style="margin:14px 0 6px"><div style="font-weight:800;font-size:16px">${n ? `<span style="display:inline-flex;width:22px;height:22px;border-radius:50%;background:var(--red);color:#fff;font-size:13px;align-items:center;justify-content:center;margin-right:6px">${n}</span>` : ''}${t}</div>${sub ? `<div class="small muted">${sub}</div>` : ''}</div>`;
+  const G = c.greets || {};
+  box.innerHTML = `<div id="ipvw" data-tab="look video pos fx">
+      <div class="row" style="gap:8px;margin-bottom:6px;flex-wrap:wrap"><span class="small muted">ตัวอย่าง:</span><div class="seg" id="ipm" style="flex:1;min-width:240px"><button data-m="idle">🖼️ จอว่าง / จอรอเล่นวิดีโอ</button><button data-m="vid">🎬 ตอนเล่นวิดีโอ</button></div></div>
+      <div id="ipv" style="position:relative;aspect-ratio:16/9;width:min(100%,calc(44vh * 16 / 9));margin:0 auto 6px;border-radius:12px;overflow:hidden;box-shadow:0 2px 10px #0002"></div>
+      <div class="tiny muted" id="ipvn" style="margin-bottom:4px"></div></div>
+    <section data-tab="look">
+      ${H(1, 'รูปแบบหน้าจอตอนว่าง')}
+      <div class="seg" id="ist" style="flex-wrap:wrap"><button data-s="festive">🎞️ ภาพเคลื่อนไหวตามธีม</button><button data-s="slides">🖼️ ภาพของร้าน (สไลด์โชว์)</button><button data-s="off">แบบเดิม</button></div>
+      <div id="ithw">${H(2, 'ธีม / เทศกาล', 'แตะเลือก = บันทึกทันที · จอลูกค้าทุกเครื่องเปลี่ยนภายใน ~30 วินาที')}
+        <div id="ith" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:8px">${IDLE_THEME_LIST.map(([k, ic, t]) => `<button class="btn ghost" data-th="${k}" style="flex-direction:column;min-height:72px;padding:8px 4px;font-size:13px;line-height:1.25"><span style="font-size:26px">${ic}</span>${t}</button>`).join('')}</div>
+        <div id="ithauto" class="small" style="margin-top:8px;background:var(--bg);border-radius:10px;padding:8px 10px"></div>
+        <details style="margin-top:8px"><summary class="small" style="cursor:pointer;font-weight:700">ข้อความเทศกาล (ป้ายด้านบนจอ)</summary>
+          <label class="row small" style="margin:8px 0"><input type="checkbox" id="igron" ${c.greetOn !== false ? 'checked' : ''}> แสดงข้อความเทศกาล</label>
+          ${[['xmas', '🎄 คริสต์มาส'], ['newyear', '🎆 ปีใหม่'], ['songkran', '💦 สงกรานต์']].map(([k, t]) => `<label class="f"><span>${t}</span><input class="in" data-g="${k}" value="${esc(G[k] || '')}" placeholder="${esc(IDLE_GREET[k]())}"></label>`).join('')}
+          <div class="tiny muted">เว้นว่าง = ใช้ข้อความในช่องสีเทา (ปีใหม่เปลี่ยนเลข พ.ศ. ให้เอง)</div></details></div>
+      <div id="isl"></div>
+      <div id="ifs">${H(3, 'ข้อความบนจอ', 'แก้แล้วดูตัวอย่างด้านบน แล้วกดบันทึกด้านล่าง')}
+        <label class="f"><span>ข้อความต้อนรับ (ใต้โลโก้)</span><input class="in" id="wc" value="${esc(dc0.welcome || '')}"></label>
+        ${F('info', 'ข้อความใต้ข้อความต้อนรับ (บรรทัดละ 1 ข้อ เช่น ที่อยู่ เวลาเปิด-ปิด)', 'บ้านกะเลา ต.หมื่นศรี อ.สำโรงทาบ จ.สุรินทร์\nเปิดทุกวัน 06.00 - 20.00 น.', true)}
+        <div class="grid2">${F('sub', 'ข้อความตัวหนา', 'เช่น สั่งสินค้าตั้งแต่ 300 บาทขึ้นไป')}${F('note', 'หมายเหตุตัวเล็ก', 'เช่น ในระยะทางไม่เกิน 5 กิโลเมตร')}</div>
+        <label class="f"><span>ป้ายโปรโมชัน (พื้นเขียว)</span><input class="in" id="pm" value="${esc(dc0.promo || '')}" placeholder="เช่น ส่งฟรี! สั่งครบ 300 บาท"></label>
+        <div class="grid2">${F('phone', 'เบอร์โทรสั่งสินค้า', 'เช่น 092-806-5163')}${F('qr', 'QR (ลิงก์ LINE / เพจ)', 'https://lin.ee/...')}</div>
+        <details style="margin-bottom:10px"><summary class="small" style="cursor:pointer;font-weight:700">หัวข้อตัวใหญ่ด้านขวา (ไม่ใส่ก็ได้)</summary><div class="grid2" style="margin-top:8px">${F('top', 'บรรทัดบน', 'เช่น ยินดีต้อนรับสู่')}${F('big', 'ตัวใหญ่', 'เช่น ร้านเมย์')}</div>${F('tag', 'ป้ายเอียงข้างตัวใหญ่', 'เช่น MINI MART')}</details>
+        <div id="ifn"><label class="f"><span>ฟอนต์ข้อความ (แบบไม่มีหัว)</span><select class="in" id="ifont"><option value="prompt">Prompt (ค่าเริ่มต้น)</option><option value="kanit">Kanit</option><option value="mitr">Mitr (มน)</option><option value="anuphan">Anuphan</option><option value="baij">Bai Jamjuree</option><option value="custom">ไฟล์ฟอนต์ของร้าน${c.fontName ? ' — ' + esc(c.fontName) : ''}</option></select></label>
+          <div class="row small" style="gap:8px;margin:-4px 0 10px"><label class="btn ghost sm">อัปโหลดไฟล์ฟอนต์ (.ttf .otf .woff2)<input type="file" id="iff" accept=".ttf,.otf,.woff,.woff2" hidden></label><span class="tiny muted">เช่น PSL Omyim — ใช้ไฟล์ที่ร้านมีสิทธิ์ใช้งาน</span></div></div>
+        <label class="row small" style="margin-bottom:10px"><input type="checkbox" id="iride" ${c.ride !== false ? 'checked' : ''}> รถส่งของวิ่งผ่าน</label>
+        <button class="btn green block" id="isv">💾 บันทึกข้อความ</button></div>
+    </section>
+    <section data-tab="video"><div id="ivl"></div></section>
+    <section data-tab="pos"><div id="ipos"></div></section>
+    <section data-tab="fx"><div id="ifxw"></div></section>`;
+  const read = () => { $$('[data-k]', box).forEach(i => c[i.dataset.k] = i.value.trim()); c.info = ($('[data-k=info]', box).value || '').trim(); c.ride = $('#iride', box).checked; c.greetOn = $('#igron', box).checked; c.greets = {}; $$('[data-g]', box).forEach(i => { if (i.value.trim()) c.greets[i.dataset.g] = i.value.trim(); }); return c; };
+  const sObj = () => ({ idle: { ...c }, welcome: $('#wc', box).value, promo: $('#pm', box).value, shop: S.settings.shopName, brandC: S.settings.brandLogo });
+  const thName = t => (IDLE_THEME_LIST.find(x => x[0] === t) || [, '', t])[2];
+  // ---- ตัวอย่างสด ----
   const pv = () => {
     read();
-    const dc = cfg('displayCfg', { welcome: 'ยินดีต้อนรับ', promo: '' });
-    $$('#ist button', box).forEach(b => b.classList.toggle('on', b.dataset.s === c.style));
-    $('#ifs', box).style.display = c.style === 'off' || c.style === 'slides' ? 'none' : '';
-    $('#ifn', box).style.display = c.style === 'off' ? 'none' : '';
+    const tab = tabOf(), vids = idleVids(c), sep = c.ilay === 'std' || c.ilay === 'free';
+    if (!vids.length) pvMode = 'idle';
+    $$('#ipm button', box).forEach(b => { b.classList.toggle('on', b.dataset.m === pvMode); b.disabled = b.dataset.m === 'vid' && !vids.length; });
+    $$('#ist button', box).forEach(b => b.classList.toggle('on', b.dataset.s === (c.style === 'clean' ? 'festive' : c.style)));
+    $$('#ith [data-th]', box).forEach(b => { const on = b.dataset.th === (c.theme || 'normal'); b.classList.toggle('primary', on); b.classList.toggle('ghost', !on); });
+    const th = idleTheme(c), fxt = fxType(c);
+    $('#ithauto', box).innerHTML = c.theme === 'auto' ? `🗓️ คริสต์มาส 1–25 ธ.ค. · ปีใหม่ 26 ธ.ค.–7 ม.ค. · สงกรานต์ 1–20 เม.ย. · <b>ตอนนี้: ${thName(th)}</b>
+      <label class="row" style="gap:6px;margin-top:6px">วันปกติใช้ <select class="in" id="ith0" style="width:auto;min-height:36px">${['normal', 'clean', 'country'].map(k => `<option value="${k}" ${(c.theme0 || 'normal') === k ? 'selected' : ''}>${thName(k)}</option>`).join('')}</select></label>` : `ธีมตอนนี้: <b>${thName(th)}</b>`;
+    const t0 = $('#ith0', box); if (t0) t0.onchange = () => { c.theme0 = t0.value; saveQ('บันทึกธีมวันปกติแล้ว'); };
+    $('#ithw', box).style.display = c.style === 'off' ? 'none' : '';
+    $('#ifs', box).style.display = c.style === 'slides' ? 'none' : '';
     drawSlides();
+    $('#ipvn', box).innerHTML = c.style === 'off' ? '' : `ธีม: <b>${thName(th)}</b> · เอฟเฟกต์: <b>${(FX_LIST.find(x => x[0] === fxt) || [, , 'ไม่มี'])[2]}</b>${pvMode === 'idle' && vids.length ? ' · แสดงช่วงรอเล่นวิดีโอหลังคิดเงิน' : ''}`;
     const p = $('#ipv', box);
-    if (c.style === 'off') { p.innerHTML = '<div class="center muted" style="height:100%;display:flex;align-items:center;justify-content:center">แบบเดิม: โลโก้ร้าน + ข้อความต้อนรับ + โปรโมชัน</div>'; return; }
-    p.innerHTML = idleScene({ idle: { ...c }, welcome: dc.welcome, promo: dc.promo, shop: S.settings.shopName, brandC: S.settings.brandLogo }, true);
-    if (idleVLay(c) === 'free' && idleVids(c).length) { vboxEdit(p); const ph = $('.ivph', p); }
-    if (idleVLay(c) === 'full' && idleVids(c).length) { const w = $('.ivw', p), sc = $('.idsc', p); if (w && sc) { sc.style.position = 'relative'; w.style.cssText = 'position:absolute;inset:0;z-index:5;max-width:none;width:100%;height:100%;border-radius:0;margin:0'; sc.appendChild(w); } }
+    if (c.style === 'off') { p.innerHTML = '<div class="center muted" style="height:100%;display:flex;align-items:center;justify-content:center">แบบเดิม: โลโก้ร้าน + ข้อความต้อนรับ + โปรโมชัน</div>'; DispFx.apply(p, c, 'idle'); return; }
+    const novid = pvMode === 'idle';
+    p.innerHTML = idleScene(sObj(), true, { novid: novid && (sep || !vids.length) });
+    if (novid && vids.length && !sep) { const w = $('.ivw', p); if (w) w.style.visibility = 'hidden'; }   // ผังเดียวกับตอนเล่นวิดีโอ ซ่อนกรอบวิดีโอ
+    if (!novid && idleVLay(c) === 'full') { const w = $('.ivw', p), sc = $('.idsc', p); if (w && sc) { sc.style.position = 'relative'; w.style.cssText = 'position:absolute;inset:0;z-index:5;max-width:none;width:100%;height:100%;border-radius:0;margin:0'; sc.appendChild(w); } }
+    if (tab === 'pos' && ((novid && (c.ilay === 'free' || (!vids.length && c.ilay === 'free'))) || (!novid && idleVLay(c) === 'free'))) posEdit(p, novid);
     idleAfter(p);
+    DispFx.apply(p, c, 'idle');
   };
-  // ---- สไลด์โชว์ภาพของร้าน ----
+  box.refresh = () => { pv(); drawPos(); drawFx(); };
   const saveNow = async () => { await saveSetting('displayCfg', { ...cfg('displayCfg', {}), idle: { ...c } }); Display.repush && Display.repush(); };
-  // ---- v2.7.17: ลากย้าย/ย่อขยายกรอบวิดีโอบนตัวอย่าง (รูปแบบ กำหนดเอง) ----
-  let vbDirty = false;
-  // v2.7.18: ลากย้าย/ย่อขยาย กรอบวิดีโอ + โลโก้ ข้อความ ข้อความโปรโมชัน QR เบอร์โทร บนตัวอย่าง (รูปแบบ กำหนดเอง)
-  const vboxEdit = p => {
+  const saveQ = msg => { read(); pv(); return saveNow().then(() => msg && toast(msg)).catch(e => toast(e.message, 1)); };
+  // ---- 📐 ลากย้าย/ย่อขยายบนตัวอย่าง ----  I = จอว่าง/จอรอ (posI) · ไม่ใช่ = ตอนเล่นวิดีโอ (pos + กรอบวิดีโอ)
+  const posEdit = (p, I) => {
     const sc = $('.idsc', p); if (!sc) return;
     const handle = el => { const hd = document.createElement('div'); hd.className = 'vbh'; hd.style.cssText = 'position:absolute;right:-9px;bottom:-9px;width:20px;height:20px;border-radius:50%;background:#4E9BD6;border:3px solid #fff;cursor:nwse-resize;z-index:9;touch-action:none'; el.appendChild(hd); return hd; };
-    const dirty = () => { vbDirty = true; const sv = $('#vbsv', box); if (sv) sv.disabled = false; };
+    const dirty = () => { posDirty = true; const sv = $('#vbsv', box); if (sv) sv.disabled = false; };
     const drag = (el, hd, get, set) => {
       el.style.cursor = 'move'; el.style.outline = '2px dashed #4E9BD6'; el.style.outlineOffset = '2px'; el.style.touchAction = 'none';
       const start = (e, mode) => {
@@ -822,8 +880,7 @@ function idleSettings(box) {
       el.addEventListener('pointerdown', e => start(e, 'm')); hd.addEventListener('pointerdown', e => start(e, 'r'));
     };
     const r2 = v => Math.round(v * 2) / 2;
-    // กรอบวิดีโอ
-    const w = $('.ivw', sc);
+    const w = !I && $('.ivw', sc);
     if (w) {
       w.style.overflow = 'visible'; const tip = $('.ivph', w); if (tip) tip.textContent = '🎬 วิดีโอ — ลากย้าย · จุดฟ้า = ย่อ/ขยาย';
       drag(w, handle(w), () => idleVBox(c), (b0, m, dx, dy) => {
@@ -831,54 +888,83 @@ function idleSettings(box) {
         const b = idleVBox(c); c.vbox = b; sc.style.setProperty('--vx', b.x + '%'); sc.style.setProperty('--vy', b.y + '%'); sc.style.setProperty('--vw', b.w + '%');
       });
     }
-    // ชุดข้อมูลร้าน
     $$('.ifx', sc).forEach(el => {
       const k = el.dataset.fk;
-      drag(el, handle(el), () => idlePos(c, [k])[k], (b0, m, dx, dy, rel) => {
-        const P = idlePos(c, [k]);
+      drag(el, handle(el), () => idlePos(c, [k], I)[k], (b0, m, dx, dy, rel) => {
+        const P = idlePos(c, [k], I);
         P[k] = m === 'm' ? { ...b0, x: r2(b0.x + dx), y: r2(b0.y + dy) } : { ...b0, s: Math.max(.3, Math.min(5, Math.round(b0.s * (1 + (el.classList.contains('ifc') ? 2 * rel : rel)) * 20) / 20)) };
-        c.pos = P; const q = idlePos(c, [k])[k]; el.style.left = q.x + '%'; el.style.top = q.y + '%'; el.style.setProperty('--s', q.s);
+        c[I ? 'posI' : 'pos'] = P; const q = idlePos(c, [k], I)[k]; el.style.left = q.x + '%'; el.style.top = q.y + '%'; el.style.setProperty('--s', q.s);
       });
     });
   };
+  // ---- 📐 แท็บจัดวาง ----
+  const drawPos = () => {
+    const w = $('#ipos', box); if (!w) return; const vids = idleVids(c), il = c.ilay === 'std' || c.ilay === 'free' ? c.ilay : vids.length ? 'auto' : 'std';
+    const seg = (attr, cur, L) => `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(96px,1fr));gap:6px;margin-top:6px">${L.map(([k, t, ic]) => `<button class="btn ${cur === k ? 'primary' : 'ghost'}" ${attr}="${k}" style="flex-direction:column;padding:8px 4px;font-size:13px;line-height:1.25;min-height:64px"><span style="font-size:22px">${ic}</span>${t}</button>`).join('')}</div>`;
+    const editing = pvMode === 'idle' ? il === 'free' : vids.length && idleVLay(c) === 'free';
+    w.innerHTML = (c.style !== 'festive' && c.style !== 'clean' ? '<div class="alert amber" style="margin-top:8px">จัดวางได้เมื่อเลือกรูปแบบ "ภาพเคลื่อนไหวตามธีม" ในแท็บ 🎨 หน้าจอ · ธีม</div>' : '') +
+      H(1, '🖼️ จอว่าง / จอรอเล่นวิดีโอ', vids.length ? 'หน้าที่แสดงตอนไม่มีลูกค้า และช่วงรอหลังคิดเงินก่อนเล่นวิดีโอต่อ' : 'หน้าที่แสดงตอนไม่มีลูกค้า') +
+      seg('data-il', il, (vids.length ? [['auto', 'เหมือนตอนเล่นวิดีโอ', '⧉']] : []).concat([['std', 'มาตรฐาน', '▦'], ['free', 'จัดวางเอง (ลากวาง)', '✥']])) +
+      (vids.length ? H(2, '🎬 ตอนเล่นวิดีโอ') + seg('data-vl', idleVLay(c), [['full', 'เต็มจอ', '🖥️'], ['split', 'ซ้ายข้อมูล ขวาวิดีโอ', '◧'], ['band', 'วิดีโอใหญ่ + แถบล่าง', '⬒'], ['pip', 'วิดีโอมุมขวาบน', '◳'], ['free', 'จัดวางเอง (ลากวาง)', '✥']]) : '<div class="tiny muted" style="margin-top:8px">ยังไม่มีวิดีโอ — เพิ่มได้ที่แท็บ 🎬 วิดีโอ</div>') +
+      `<div style="margin-top:12px;border-radius:12px;padding:10px 12px;background:${editing ? 'rgba(78,155,214,.16);border:1px solid rgba(78,155,214,.5)' : 'var(--bg)'}">${editing
+        ? `<div class="small"><b>กำลังจัดวาง: ${pvMode === 'idle' ? '🖼️ จอว่าง / จอรอ' : '🎬 ตอนเล่นวิดีโอ'}</b> — บน <b>ตัวอย่างด้านบน</b> ลากย้ายโลโก้ ข้อความทีละบรรทัด QR เบอร์โทร${pvMode === 'idle' ? ' หัวข้อใหญ่ ป้ายเทศกาล' : ' ป้ายเทศกาล และกรอบวิดีโอ'} · ลากจุดฟ้ามุมขวาล่างเพื่อย่อ/ขยาย</div>
+          <div class="row" style="gap:8px;margin-top:8px;flex-wrap:wrap"><button class="btn ghost" id="vbbig">⛶ จัดบนจอใหญ่</button><button class="btn primary grow" id="vbsv" ${posDirty ? '' : 'disabled'}>💾 บันทึกตำแหน่ง</button><button class="btn ghost" id="vbrs">↺ ค่าเริ่มต้น</button></div>`
+        : `<div class="small muted">เลือก <b>✥ จัดวางเอง</b> ด้านบน แล้วลากย้ายโลโก้ ข้อความ QR บนตัวอย่างได้อิสระ · สลับตัวอย่าง "🖼️ จอว่าง" / "🎬 ตอนเล่นวิดีโอ" ที่ด้านบนเพื่อจัดแต่ละหน้า (จัดแยกกัน)</div>`}</div>`;
+    $$('[data-il]', w).forEach(b => b.onclick = () => { if (b.dataset.il === 'auto') delete c.ilay; else c.ilay = b.dataset.il; pvMode = 'idle'; posDirty = false; drawPos(); saveQ('เปลี่ยนผังจอว่างแล้ว'); });
+    $$('[data-vl]', w).forEach(b => b.onclick = () => { c.vlay = b.dataset.vl; delete c.vfull; pvMode = 'vid'; posDirty = false; drawPos(); saveQ('เปลี่ยนผังตอนเล่นวิดีโอแล้ว'); });
+    const savePos = () => { const I = pvMode === 'idle'; if (I) c.posI = idlePos(c, null, true); else { c.vbox = idleVBox(c); c.pos = idlePos(c); } posDirty = false; drawPos(); saveQ('บันทึกตำแหน่งแล้ว — จอลูกค้าทุกเครื่องเปลี่ยนภายใน ~30 วินาที'); };
+    const vbs = $('#vbsv', w); if (vbs) vbs.onclick = savePos;
+    const vbr = $('#vbrs', w); if (vbr) vbr.onclick = async () => { if (!(await confirmDlg('กลับเป็นตำแหน่งและขนาดเริ่มต้นของหน้านี้?', 'กลับค่าเริ่มต้น'))) return; if (pvMode === 'idle') delete c.posI; else { c.vbox = { ...IDLE_VBOX }; delete c.pos; } posDirty = false; drawPos(); saveQ('กลับเป็นค่าเริ่มต้นแล้ว'); };
+    const vbb = $('#vbbig', w); if (vbb) vbb.onclick = () => {
+      const ip = $('#ipv', box); if (!ip) return; const ph = document.createComment('ipv'); ip.before(ph);
+      const ov = document.createElement('div'); ov.style.cssText = 'position:fixed;inset:0;z-index:300;background:#111d;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:10px';
+      const bar = document.createElement('div'); bar.style.cssText = 'display:flex;gap:8px;flex-wrap:wrap;justify-content:center';
+      bar.innerHTML = '<span style="color:#fff;align-self:center;font-size:13px">ลากชิ้นงานเพื่อย้าย · จุดฟ้า = ย่อ/ขยาย · มือถือหมุนแนวนอนจะจัดง่ายขึ้น</span><button class="btn primary" data-s>💾 บันทึกตำแหน่ง</button><button class="btn ghost" data-x style="background:#fff">ปิด</button>';
+      const fit = () => { const W = innerWidth - 20, Hh = innerHeight - 90; ip.style.width = Math.min(W, Hh * 16 / 9) + 'px'; };
+      ov.append(ip, bar); document.body.appendChild(ov); ip.style.marginBottom = '0'; fit(); addEventListener('resize', fit);
+      const close = () => { removeEventListener('resize', fit); ip.style.width = ''; ip.style.marginBottom = '6px'; ph.replaceWith(ip); ov.remove(); };
+      ov.close = close; $('[data-x]', bar).onclick = close; $('[data-s]', bar).onclick = () => { close(); savePos(); };
+    };
+  };
+  // ---- ✨ แท็บเอฟเฟกต์ ----
+  const drawFx = () => {
+    const w = $('#ifxw', box); if (!w) return; const f = fxCfg(c), cur = FX_LIST.find(x => x[0] === fxType(c));
+    w.innerHTML = H(1, 'ชนิดเอฟเฟกต์', 'ลอยบนจอลูกค้า เช่น หิมะโปรยปราย · แตะเลือก = บันทึกทันที') +
+      `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:8px">${FX_LIST.map(([k, ic, t]) => `<button class="btn ${f.t === k ? 'primary' : 'ghost'}" data-fx="${k}" style="flex-direction:column;min-height:68px;padding:8px 4px;font-size:13px;line-height:1.25"><span style="font-size:24px">${ic}</span>${t}${k === 'theme' ? `<span class="tiny" style="opacity:.8">ตอนนี้: ${cur ? cur[2] : 'ไม่มี'}</span>` : ''}</button>`).join('')}</div>` +
+      H(2, 'แสดงเมื่อไร') + `<label class="row" style="margin-bottom:6px"><input type="checkbox" id="fxi" ${f.idle ? 'checked' : ''}> ตอนจอว่าง / เล่นวิดีโอ</label>
+      <label class="row" style="margin-bottom:4px;align-items:flex-start"><input type="checkbox" id="fxs" ${f.sale ? 'checked' : ''} style="margin-top:3px"> <span>ตอนคิดเงิน <span class="small muted">— เอฟเฟกต์อยู่ <b>ด้านหลัง</b>รายการสินค้า จำนวนน้อยลง ตัวหนังสือชัดเสมอ</span></span></label>` +
+      H(3, 'ความหนาแน่น') + `<div class="seg" id="fxn">${[[.6, 'น้อย'], [1, 'กลาง'], [1.6, 'มาก']].map(([v, t]) => `<button data-n="${v}" class="${+f.n === v ? 'on' : ''}">${t}</button>`).join('')}</div>
+      ${H(0, 'ตัวอย่างตอนคิดเงิน')}<div id="fxdemo" style="position:relative;aspect-ratio:16/9;border-radius:12px;overflow:hidden;box-shadow:0 2px 10px #0002;display:flex;flex-direction:column;background:#FFFFFE;color:#111;font-family:var(--fh)">
+        <div style="background:var(--red);color:#fff;padding:2.2% 4%;display:flex;justify-content:space-between;font-weight:800;font-size:clamp(12px,2.6vw,22px)"><span style="font-style:italic">เมย์</span><span>14:05 น.</span></div>
+        <div style="flex:1;display:flex;min-height:0"><div style="flex:2;padding:2% 4%;font-size:clamp(12px,2.6vw,24px);font-weight:700;line-height:1.9">${[['น้ำดื่มสิงห์ 1.5 ลิตร', 14], ['มาม่า ต้มยำกุ้ง', 7], ['ไข่ไก่ (ฟอง)', 5], ['นมเปรี้ยวบีทาเก้น', 15]].map(([n, p]) => `<div style="display:flex;justify-content:space-between;border-bottom:1px solid #eee"><span>- ${n}</span><span>฿${p}</span></div>`).join('')}</div>
+        <div style="flex:1;background:var(--red);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center"><span style="font-size:clamp(11px,2vw,18px)">รวมทั้งหมด</span><b style="font-size:clamp(24px,7vw,64px);line-height:1">฿41</b></div></div></div>`;
+    $$('[data-fx]', w).forEach(b => b.onclick = () => { c.fxs = { ...fxCfg(c), t: b.dataset.fx }; drawFx(); saveQ('เปลี่ยนเอฟเฟกต์แล้ว'); });
+    $('#fxi', w).onchange = e => { c.fxs = { ...fxCfg(c), idle: e.target.checked }; drawFx(); saveQ(); };
+    $('#fxs', w).onchange = e => { c.fxs = { ...fxCfg(c), sale: e.target.checked }; drawFx(); saveQ(); };
+    $$('#fxn button', w).forEach(b => b.onclick = () => { c.fxs = { ...fxCfg(c), n: +b.dataset.n }; drawFx(); saveQ(); });
+    DispFx.apply($('#fxdemo', w), c, 'sale');
+  };
   // ---- v2.7.16: วิดีโอหลายคลิป (เล่นต่อกันวนไป) ----
-  c.vids = idleVids(c); c.yt = '';
   const drawVids = () => {
     const w = $('#ivl', box); if (!w) return; const L = c.vids;
-    w.innerHTML = `<div style="font-weight:700;margin-bottom:4px">🎬 วิดีโอ (เล่นต่อกันวนไป · ว่าง = ไม่แสดง)</div>
+    w.innerHTML = `${H(1, 'คลิปวิดีโอตอนจอว่าง', 'เล่นต่อกันวนไป · ไม่มีคลิป = แสดงหน้าจอว่างตามธีม')}
       ${L.length ? L.map((x, i) => `<div class="row" style="gap:6px;padding:6px 0;border-bottom:1px solid var(--line)">
         <div style="width:56px;height:32px;border-radius:4px;overflow:hidden;background:#000;flex:none;display:flex;align-items:center;justify-content:center;font-size:18px">${x.t === 'yt' ? `<img src="https://i.ytimg.com/vi/${esc(x.v)}/mqdefault.jpg" alt="" style="width:100%;height:100%;object-fit:cover" onerror="this.replaceWith('▶️')">` : x.t === 'f' ? '💾' : '🔗'}</div>
         <div class="grow" style="min-width:0"><div style="font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(x.t === 'f' ? (x.name || 'คลิป') : x.t === 'yt' ? 'YouTube · ' + x.v : x.v)}</div>
           <div class="tiny ${x.t === 'f' ? '' : 'muted'}" style="${x.t === 'f' ? 'color:var(--green)' : ''}">${x.t === 'f' ? `เก็บในเครื่องจอลูกค้า · เล่นได้แม้เน็ตหลุด${x.kb ? ' · ' + (x.kb / 1024).toFixed(1) + ' MB' : ''}` : 'เล่นจากเน็ต (เน็ตหลุด = ข้ามคลิปนี้)'}</div></div>
         <button class="btn ghost sm" data-vu="${i}" ${i ? '' : 'disabled'}>▲</button><button class="btn ghost sm" data-vd="${i}" ${i < L.length - 1 ? '' : 'disabled'}>▼</button>
         <button class="btn ghost sm" data-vr="${i}" style="color:var(--red)">${I(IC.trash, 16)}</button></div>`).join('') : '<div class="small muted" style="padding:6px 0">ยังไม่มีวิดีโอ</div>'}
-      ${L.length ? `<div class="small" style="margin-top:10px;font-weight:700">รูปแบบเมื่อเล่นวิดีโอ</div><div class="seg" id="ivlay" style="margin-top:6px;display:grid;grid-template-columns:repeat(auto-fit,minmax(88px,1fr));gap:6px">${[['full', 'เต็มจอ', '🖥️'], ['split', 'ซ้ายข้อมูล ขวาวิดีโอ', '◧'], ['band', 'วิดีโอใหญ่ + แถบล่าง', '⬒'], ['pip', 'วิดีโอมุมขวาบน', '◳'], ['free', 'กำหนดเอง (ลากวาง)', '✥']].map(([k, t, ic]) => `<button class="btn ${idleVLay(c) === k ? 'primary' : 'ghost'}" data-vl="${k}" style="flex-direction:column;padding:8px 4px;font-size:13px;line-height:1.25;min-height:64px"><span style="font-size:22px">${ic}</span>${t}</button>`).join('')}</div>` : ''}
-      ${L.length && idleVLay(c) === 'free' ? `<div class="small muted" style="margin-top:8px">บน <b>ตัวอย่างด้านบน</b> ลากย้าย <b>วิดีโอ · โลโก้ · ข้อความทีละบรรทัด · QR · เบอร์โทร</b> ได้อิสระ · ลากจุดฟ้ามุมขวาล่างของแต่ละชิ้นเพื่อย่อ/ขยาย (ตัวหนังสือแต่ละบรรทัดปรับขนาดแยกกัน) แล้วกดบันทึก</div><div class="row" style="gap:8px;margin-top:6px;flex-wrap:wrap"><button class="btn ghost" id="vbbig">⛶ จัดบนจอใหญ่</button><button class="btn primary grow" id="vbsv" disabled>💾 บันทึกตำแหน่ง</button><button class="btn ghost" id="vbrs">↺ ค่าเริ่มต้น</button></div>` : ''}
+      ${L.length ? `<div class="tiny muted" style="margin-top:8px">จัดผังตอนเล่นวิดีโอ (เต็มจอ / ซ้ายข้อมูล ขวาวิดีโอ / จัดวางเอง) ที่แท็บ 📐 จัดวาง</div>` : ''}
       ${L.length ? `<label class="row small" style="margin-top:10px;gap:8px;flex-wrap:wrap"><span>⏱️ หลังคิดเงินเสร็จ เล่นวิดีโอต่อเมื่อผ่านไป</span><select class="in" id="ivdl" style="width:auto;min-height:38px">${[0, 5, 10, 15, 20, 30, 45, 60, 90].map(v => `<option value="${v}" ${(c.vdelay != null && c.vdelay !== '' ? +c.vdelay : 15) === v ? 'selected' : ''}>${v ? v + ' วินาที' : 'ทันที'}</option>`).join('')}</select><span class="tiny muted">ระหว่างรอ จอแสดงหน้าจอว่างปกติ (โลโก้ ข้อความ QR) และไม่มีเสียง</span></label>` : ''}
       <div class="row" style="gap:8px;margin-top:8px"><input class="in grow" id="iyt" placeholder="วางลิงก์ YouTube (วางหลายลิงก์พร้อมกันได้)"><button class="btn ghost" id="iyta">+ เพิ่มลิงก์</button></div>
       <label class="btn ghost block" style="margin-top:8px" ${L.length >= 20 ? 'style="opacity:.5;pointer-events:none"' : ''}>💾 อัปโหลดคลิปวิดีโอ (MP4 ไม่เกิน 10 MB) — เล่นได้แม้ไม่มีเน็ต<input type="file" id="ivf" accept="video/mp4,video/webm" hidden multiple></label>
       <div class="tiny muted" style="margin-top:6px;line-height:1.55">• <b>คลิปที่อัปโหลด</b> เก็บใน Google Drive แล้วจอลูกค้าโหลดมาเก็บในเครื่องครั้งเดียว เล่นวนได้แม้เน็ตหลุด ไม่เปลืองเน็ต<br>• <b>ลิงก์ YouTube</b> เล่นจาก YouTube ทุกรอบ ต้องมีเน็ต (ระบบดาวน์โหลดคลิปจาก YouTube ไม่ได้ — ถ้าเป็นคลิปของช่องร้านเอง ดาวน์โหลด MP4 ได้จาก YouTube Studio แล้วอัปโหลดที่ปุ่ม 💾)<br>• แนะนำคลิปแนวนอน 16:9 เช่น 1280×720 ยาวไม่เกิน 30–60 วินาที · เสียงตั้งที่การ์ด 🔊 เสียงบนจอลูกค้า</div>`;
-    const sv = msg => saveNow().then(() => { drawVids(); pv(); if (msg) toast(msg); }).catch(e => toast(e.message, 1));
+    const sv = msg => saveNow().then(() => { drawVids(); pv(); drawPos(); if (msg) toast(msg); }).catch(e => toast(e.message, 1));
     const mv = (i, j) => { [c.vids[i], c.vids[j]] = [c.vids[j], c.vids[i]]; sv(); };
     $$('[data-vu]', w).forEach(b => b.onclick = () => mv(+b.dataset.vu, +b.dataset.vu - 1));
     $$('[data-vd]', w).forEach(b => b.onclick = () => mv(+b.dataset.vd, +b.dataset.vd + 1));
     $$('[data-vr]', w).forEach(b => b.onclick = async () => { const x = c.vids[+b.dataset.vr]; if (!(await confirmDlg('ลบวิดีโอนี้ออกจากรายการ?', 'ลบ', true))) return; c.vids.splice(+b.dataset.vr, 1); if (x.t === 'f') { api('adDelete', { id: x.id }).catch(() => { }); AdFiles.drop(x.id); } sv('ลบแล้ว'); });
     const vd = $('#ivdl', w); if (vd) vd.onchange = () => { c.vdelay = +vd.value; sv(c.vdelay ? `หลังคิดเงินเสร็จ รอ ${c.vdelay} วินาทีแล้วค่อยเล่นวิดีโอต่อ` : 'เล่นวิดีโอต่อทันทีหลังคิดเงิน'); };
-    $$('[data-vl]', w).forEach(b => b.onclick = () => { c.vlay = b.dataset.vl; delete c.vfull; sv('เปลี่ยนรูปแบบแล้ว — ดูตัวอย่างด้านบน'); });
-    // จัดตำแหน่งบนตัวอย่างขนาดใหญ่ (มือถือแนะนำหมุนแนวนอน) — ตำแหน่งเก็บเป็น % จึงเหมือนกันทุกขนาด
-    const vbb = $('#vbbig', w); if (vbb) vbb.onclick = () => {
-      const ip = $('#ipv', box); if (!ip) return; const ph = document.createComment('ipv'); ip.before(ph);
-      const ov = document.createElement('div'); ov.style.cssText = 'position:fixed;inset:0;z-index:300;background:#111d;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:10px';
-      const bar = document.createElement('div'); bar.style.cssText = 'display:flex;gap:8px;flex-wrap:wrap;justify-content:center';
-      bar.innerHTML = '<span style="color:#fff;align-self:center;font-size:13px">ลากชิ้นงานเพื่อย้าย · จุดฟ้า = ย่อ/ขยาย · มือถือหมุนแนวนอนจะจัดง่ายขึ้น</span><button class="btn primary" data-s>💾 บันทึกตำแหน่ง</button><button class="btn" data-x>✕ ปิด</button>';
-      const fit = () => { const W = innerWidth - 20, H = innerHeight - 90; const w0 = Math.min(W, H * 16 / 9); ip.style.width = w0 + 'px'; };
-      ov.append(ip, bar); document.body.appendChild(ov); ip.style.marginBottom = '0'; fit(); addEventListener('resize', fit);
-      const close = () => { removeEventListener('resize', fit); ip.style.width = ''; ip.style.marginBottom = '10px'; ph.replaceWith(ip); ov.remove(); };
-      ov.close = close; $('[data-x]', bar).onclick = close;
-      $('[data-s]', bar).onclick = () => { close(); c.vbox = idleVBox(c); c.pos = idlePos(c); vbDirty = false; sv('บันทึกตำแหน่งแล้ว — จอลูกค้าทุกเครื่องเปลี่ยนภายใน ~30 วินาที'); };
-    };
-    const vbs = $('#vbsv', w); if (vbs) vbs.onclick = () => { c.vbox = idleVBox(c); c.pos = idlePos(c); vbDirty = false; sv('บันทึกตำแหน่งแล้ว — จอลูกค้าทุกเครื่องเปลี่ยนภายใน ~30 วินาที'); };
-    const vbr = $('#vbrs', w); if (vbr) vbr.onclick = async () => { if (!(await confirmDlg('กลับเป็นตำแหน่งและขนาดเริ่มต้นทั้งหมด?', 'กลับค่าเริ่มต้น'))) return; c.vbox = { ...IDLE_VBOX }; delete c.pos; vbDirty = false; sv('กลับเป็นตำแหน่งเริ่มต้นแล้ว'); };
     $('#iyta', w).onclick = () => {
       const raw = $('#iyt', w).value.split(/[\s,]+/).map(x => x.trim()).filter(Boolean); if (!raw.length) return toast('วางลิงก์ YouTube ก่อน', 1);
       let n = 0, bad = 0;
@@ -950,15 +1036,19 @@ function idleSettings(box) {
       await AdFiles.put(up.fileId, du);
       if (c.fontId) api('adDelete', { id: c.fontId }).catch(() => { });
       c.font = 'custom'; c.fontId = up.fileId; c.fontName = f.name; delete IdleFont.loaded['custom:' + up.fileId];
-      await saveNow(); busy(0); toast('อัปโหลดฟอนต์แล้ว'); idleSettings(box);
+      await saveNow(); busy(0); toast('อัปโหลดฟอนต์แล้ว'); idleSettings(box, tabOf);
     } catch (er) { busy(0); toast(er.message, 1); }
   };
   let t; box.addEventListener('input', () => { clearTimeout(t); t = setTimeout(pv, 300); });
   $('#iride', box).onchange = pv;
-  $$('#ist button', box).forEach(b => b.onclick = () => { read(); c.style = b.dataset.s; pv(); saveNow().then(() => toast('บันทึกแบบหน้าจอตอนว่างแล้ว — จอลูกค้าเปลี่ยนภายใน ~30 วินาที')).catch(e => toast(e.message, 1)); });   // v2.7.13: แตะเลือกแบบ = บันทึกเลย
-  $('#isv', box).onclick = async () => { read(); try { busy(1); await saveSetting('displayCfg', { ...cfg('displayCfg', {}), idle: { ...c } }); busy(0); toast('บันทึกแล้ว — จอลูกค้าเปลี่ยนภายในไม่กี่วินาที'); Display.repush && Display.repush(); } catch (e) { busy(0); toast(e.message, 1); } };
-  pv(); drawVids();
+  $$('#ist button', box).forEach(b => b.onclick = () => { read(); c.style = b.dataset.s; pv(); drawPos(); saveNow().then(() => toast('บันทึกแบบหน้าจอตอนว่างแล้ว — จอลูกค้าเปลี่ยนภายใน ~30 วินาที')).catch(e => toast(e.message, 1)); });   // v2.7.13: แตะเลือกแบบ = บันทึกเลย
+  $$('#ith [data-th]', box).forEach(b => b.onclick = () => { c.theme = b.dataset.th; if (c.style === 'clean') c.style = 'festive'; drawFx(); saveQ('เปลี่ยนธีมเป็น ' + thName(b.dataset.th) + ' แล้ว — จอลูกค้าเปลี่ยนภายใน ~30 วินาที'); });
+  $('#igron', box).onchange = () => saveQ();
+  $$('#ipm button', box).forEach(b => b.onclick = () => { if (b.disabled) return; pvMode = b.dataset.m; posDirty = false; pv(); drawPos(); });
+  $('#isv', box).onclick = async () => { read(); try { busy(1); await saveSetting('displayCfg', { ...cfg('displayCfg', {}), idle: { ...c }, welcome: $('#wc', box).value, promo: $('#pm', box).value }); busy(0); toast('บันทึกแล้ว — จอลูกค้าเปลี่ยนภายในไม่กี่วินาที'); Display.repush && Display.repush(); } catch (e) { busy(0); toast(e.message, 1); } };
+  pv(); drawVids(); drawPos(); drawFx();
 }
+
 
 // v2.7.25: ปิดจอลูกค้าตอนปิดร้าน (เจ้าของร้าน) — เปลี่ยนแล้วบันทึกทันที ใช้กับจอลูกค้าทุกเครื่อง
 function sleepSettings(box) {

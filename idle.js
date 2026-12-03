@@ -30,8 +30,11 @@ const IDLE_VBOX = { x: 37, y: 8, w: 60 };
 const IDLE_POS = { logo: { x: 11, y: 3, s: 1 }, qr: { x: 11, y: 58.5, s: 1 }, ph: { x: 3, y: 85, s: 1 },
   // v2.7.18: ข้อความแต่ละบรรทัดย้าย/ปรับขนาดแยกกัน (x = กึ่งกลางบรรทัด)
   wel: { x: 17.5, y: 20, s: 1 }, sub: { x: 17.5, y: 45, s: 1 }, note: { x: 17.5, y: 50.5, s: 1 }, promo: { x: 17.5, y: 54.5, s: 1 } };
-const idlePosDef = k => IDLE_POS[k] || (/^ln\d+$/.test(k) ? { x: 17.5, y: 31 + 4.5 * +k.slice(2), s: 1 } : { x: 10, y: 10, s: 1 });
-const idlePos = (c, keys) => { const P = (c && c.pos) || {}, o = {}; [...new Set([...Object.keys(IDLE_POS), ...(keys || []), ...Object.keys(P)])].forEach(k => { const d = idlePosDef(k), v = P[k] || {}; o[k] = { x: Math.max(-5, Math.min(105, isFinite(+v.x) && v.x !== '' && v.x != null ? +v.x : d.x)), y: Math.max(-5, Math.min(98, isFinite(+v.y) && v.y != null && v.y !== '' ? +v.y : d.y)), s: Math.max(.3, Math.min(5, +v.s || d.s)) }; }); return o; };
+IDLE_POS.gr = { x: 67, y: .8, s: .75 };
+// v2.7.26: จอรอ (ไม่มีวิดีโอ) จัดวางเองแยกชุด (c.posI) — ค่าเริ่มต้นใกล้เคียงแบบมาตรฐาน · มีหัวข้อใหญ่ (hd) และข้อความเทศกาล (gr)
+const IDLE_POS_I = { logo: { x: 11, y: 2, s: 1.1 }, wel: { x: 18, y: 21.5, s: 1 }, sub: { x: 18, y: 62, s: 1 }, note: { x: 18, y: 69, s: 1 }, promo: { x: 18, y: 75, s: 1 }, hd: { x: 67, y: 22, s: 1 }, qr: { x: 82, y: 50, s: 1 }, ph: { x: 56, y: 82, s: 1 }, gr: { x: 62, y: 3, s: 1 } };
+const idlePosDef = (k, I) => (I ? IDLE_POS_I : IDLE_POS)[k] || (/^ln\d+$/.test(k) ? { x: I ? 18 : 17.5, y: (I ? 33 : 31) + 4.5 * +k.slice(2), s: 1 } : { x: 10, y: 10, s: 1 });
+const idlePos = (c, keys, I) => { const P = (c && (I ? c.posI : c.pos)) || {}, o = {}; [...new Set([...Object.keys(I ? IDLE_POS_I : IDLE_POS), ...(keys || []), ...Object.keys(P)])].forEach(k => { const d = idlePosDef(k, I), v = P[k] || {}; o[k] = { x: Math.max(-5, Math.min(105, isFinite(+v.x) && v.x !== '' && v.x != null ? +v.x : d.x)), y: Math.max(-5, Math.min(98, isFinite(+v.y) && v.y != null && v.y !== '' ? +v.y : d.y)), s: Math.max(.3, Math.min(5, +v.s || d.s)) }; }); return o; };
 const idleVBox = c => { const b = { ...IDLE_VBOX, ...((c && c.vbox) || {}) }; b.w = Math.max(15, Math.min(100, +b.w || 60)); b.x = Math.max(0, Math.min(100 - b.w, +b.x || 0)); b.y = Math.max(0, Math.min(95, +b.y || 0)); return b; };
 // v2.7.16: วิดีโอหลายคลิปเล่นต่อกัน — { t:'f', id } = ไฟล์ที่อัปโหลด (เก็บในเครื่องจอลูกค้า เล่นได้แม้ไม่มีเน็ต) · { t:'yt', v } = YouTube (ต้องมีเน็ต) · { t:'url', v } = ลิงก์ .mp4
 function idleVids(c) {
@@ -49,8 +52,155 @@ function idleVideoHTML(u) {
   if (/^https?:\/\/.+\.(mp4|webm)(\?.*)?$/i.test(String(u || '').trim())) return `<video class="iv" src="${esc(u)}" autoplay muted loop playsinline></video>`;
   return '';
 }
-function idleScene(s, preview) {
-  const c = { ...IDLE_DEF, ...(s.idle || {}) }, fest = c.style !== 'clean';
+/* ---------- v2.7.26: ธีมเทศกาล (ภาพเคลื่อนไหวพื้นหลังหน้าจอว่าง + หน้าเล่นวิดีโอ) ----------
+   ปกติ · เรียบ · ชนบท · คริสต์มาส · ปีใหม่ · สงกรานต์ · อัตโนมัติตามวันที่ (เวลาไทย)
+   วาดด้วย SVG + CSS transform/opacity ล้วน (เบา ใช้การ์ดจอ) · ทำงานบนเครื่องจอลูกค้าเท่านั้น */
+const IDLE_THEME_LIST = [['auto', '🗓️', 'อัตโนมัติตามวันที่'], ['normal', '🎉', 'ปกติ (ธง · พลุ)'], ['clean', '⬜', 'เรียบ'], ['country', '🌾', 'ชนบท'], ['xmas', '🎄', 'คริสต์มาส'], ['newyear', '🎆', 'ปีใหม่'], ['songkran', '💦', 'สงกรานต์']];
+const bkkMD = (d = new Date()) => { const p = {}; new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Bangkok', day: 'numeric', month: 'numeric', year: 'numeric' }).formatToParts(d).forEach(x => p[x.type] = +x.value); return p; };
+function idleTheme(c, d) {
+  let t = (c && c.theme) || (c && c.style === 'clean' ? 'clean' : 'normal');
+  if (t === 'auto') {
+    const { month: m, day: dd } = bkkMD(d);
+    t = m === 12 && dd <= 25 ? 'xmas' : (m === 12 && dd >= 26) || (m === 1 && dd <= 7) ? 'newyear' : m === 4 && dd <= 20 ? 'songkran' : (c.theme0 || 'normal');
+  }
+  return IDLE_THEMES[t] ? t : 'normal';
+}
+const IDLE_GREET = {
+  xmas: () => 'Merry Christmas · สุขสันต์วันคริสต์มาส',
+  newyear: () => { const { month: m, year: y } = bkkMD(); return 'สวัสดีปีใหม่ ' + ((m === 12 ? y + 1 : y) + 543); },
+  songkran: () => 'สุขสันต์วันสงกรานต์'
+};
+// ข้อความเทศกาล: ธีมที่มีข้อความ + เจ้าของแก้ได้ (c.greets[ธีม]) · ปิดได้ (c.greetOn === false)
+const idleGreet = (c, th) => { if (!IDLE_GREET[th] || (c && c.greetOn === false)) return ''; const g = c && c.greets && c.greets[th]; return String(g && g.trim() ? g : IDLE_GREET[th]()).slice(0, 60); };
+// เอฟเฟกต์ที่เข้ากับธีม (ใช้เมื่อเลือก "ตามธีม")
+const IDLE_THEME_FX = { normal: 'none', clean: 'none', country: 'leaves', xmas: 'snow', newyear: 'gold', songkran: 'water' };
+const _bunt = (x0, y0, x1, y1, sag, cols, n, sz = 52) => {
+  let h = `<path d="M${x0} ${y0} Q ${(x0 + x1) / 2} ${(y0 + y1) / 2 + sag} ${x1} ${y1}" fill="none" stroke="#7a5a3a" stroke-width="3"/>`;
+  for (let i = 0; i < n; i++) { const t = (i + .5) / n, x = (1 - t) * (1 - t) * x0 + 2 * (1 - t) * t * (x0 + x1) / 2 + t * t * x1, y = (1 - t) * (1 - t) * y0 + 2 * (1 - t) * t * ((y0 + y1) / 2 + sag) + t * t * y1;
+    h += `<path class="flag" style="animation-delay:${(i * .17).toFixed(2)}s;transform-origin:${x.toFixed(0)}px ${y.toFixed(0)}px" d="M${(x - sz / 2).toFixed(0)} ${y.toFixed(0)} h${sz} l${-sz / 2} ${sz * 1.15}z" fill="${cols[i % cols.length]}"/>`; }
+  return h;
+};
+const _tree = (x, y, s, leaf = '#5FAE57', leaf2 = '#7CC46B') => `<g class="isway" style="transform-origin:${x}px ${y}px"><rect x="${x - 9 * s}" y="${y - 120 * s}" width="${18 * s}" height="${120 * s}" rx="${5 * s}" fill="#8A5A3B"/>
+  <circle cx="${x - 55 * s}" cy="${y - 140 * s}" r="${58 * s}" fill="${leaf}"/><circle cx="${x + 50 * s}" cy="${y - 150 * s}" r="${62 * s}" fill="${leaf}"/><circle cx="${x}" cy="${y - 205 * s}" r="${70 * s}" fill="${leaf2}"/><circle cx="${x - 20 * s}" cy="${y - 150 * s}" r="${50 * s}" fill="${leaf2}" opacity=".8"/></g>`;
+const IDLE_THEMES = {
+  normal: {}, clean: {},
+  country: {
+    grass: '#86C35A',
+    back: () => `<defs><linearGradient id="isky1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#DDF0FF"/><stop offset=".62" stop-color="#FFFDF6"/></linearGradient></defs>
+      <rect width="1600" height="900" fill="url(#isky1)"/>
+      <g transform="translate(1420 150)"><g class="ispin">${Array.from({ length: 12 }, (_, i) => `<rect x="-4" y="-118" width="8" height="38" rx="4" fill="#FFC93C" transform="rotate(${i * 30})"/>`).join('')}</g><circle r="62" fill="#FFD54F"/><circle r="48" fill="#FFE07A"/></g>
+      ${[[120, 120, 1, 70], [700, 80, .8, 95], [1150, 200, .65, 80]].map(([x, y, k, d], i) => `<g class="icloud" style="animation-duration:${d}s;animation-delay:${-i * 23}s"><g transform="translate(${x} ${y}) scale(${k})"><ellipse cx="0" cy="0" rx="90" ry="34" fill="#fff"/><ellipse cx="-50" cy="8" rx="55" ry="26" fill="#fff"/><ellipse cx="45" cy="-14" rx="60" ry="36" fill="#fff"/></g></g>`).join('')}
+      ${[0, 1, 2].map(i => `<g class="ibird" style="animation-delay:${-i * 7}s;animation-duration:${26 + i * 4}s"><path transform="translate(0 ${190 + i * 34}) scale(${1 - i * .15})" d="M0 0 q12 -12 24 0 q12 -12 24 0" fill="none" stroke="#4A5A6A" stroke-width="4" stroke-linecap="round"/></g>`).join('')}
+      <path d="M-20 760 L180 560 L340 680 L520 520 L720 700 L900 590 L1080 700 L1280 540 L1460 690 L1640 600 L1640 800 L-20 800z" fill="#CFE8D2"/>
+      <path d="M-20 790 L240 640 L460 750 L700 640 L960 760 L1200 650 L1420 760 L1640 680 L1640 800 L-20 800z" fill="#A9D8B1"/>
+      <rect x="0" y="742" width="1600" height="60" fill="#BFE38A"/>${Array.from({ length: 40 }, (_, i) => `<path d="M${i * 41 + 8} 798 l6 -26 M${i * 41 + 20} 798 l-4 -22" stroke="#8FC25A" stroke-width="3"/>`).join('')}
+      ${_tree(70, 805, .9)}${_tree(1545, 805, 1.05, '#4E9E4A', '#6DBA5C')}
+      <g fill="#C8A26B">${Array.from({ length: 12 }, (_, i) => `<rect x="${1160 + i * 38}" y="752" width="8" height="50" rx="2"/>`).join('')}<rect x="1150" y="764" width="450" height="6" rx="3"/><rect x="1150" y="784" width="450" height="6" rx="3"/></g>`,
+    front: () => `${[180, 300, 420, 1170, 1260, 1350].map((x, i) => `<g transform="translate(${x} 800)"><circle r="7" fill="${['#FF8FA3', '#FFD54F', '#fff'][i % 3]}"/><circle r="3" fill="#F4A21C"/></g>`).join('')}`
+  },
+  xmas: {
+    grass: '#FFFFFF',
+    back: () => `<rect width="1600" height="900" fill="#FFF8F1"/>
+      <path d="M-50 900 C 80 560 260 470 420 590 C 520 670 470 900 470 900z" fill="#EAF2F8"/><path d="M1650 900 C 1560 560 1400 430 1240 510 C 1110 590 1180 900 1180 900z" fill="#EAF2F8"/>
+      ${[1110, 1200, 1500, 1580, 20, 120].map((x, i) => `<path d="M${x} 805 l${-48 + i % 2 * 10} 0 l${48 - i % 2 * 10} ${-150 - i % 3 * 30} l${48 - i % 2 * 10} ${150 + i % 3 * 30}z" fill="#D5E9DA"/>`).join('')}
+      <g transform="translate(0 0)"><path d="M-10 26 Q 200 70 400 26 T 800 26 T 1200 26 T 1610 26" fill="none" stroke="#2E7D32" stroke-width="18" stroke-linecap="round"/><path d="M-10 26 Q 200 70 400 26 T 800 26 T 1200 26 T 1610 26" fill="none" stroke="#43A047" stroke-width="8" stroke-dasharray="6 14"/>
+      ${Array.from({ length: 13 }, (_, i) => { const x = 60 + i * 125, y = 30 + Math.abs(Math.sin((x / 400) * Math.PI)) * 18, col = ['#D32F2F', '#F9A825', '#1E88E5', '#C62828'][i % 4]; return `<g class="iswing" style="transform-origin:${x}px ${y}px;animation-delay:${-i * .4}s"><line x1="${x}" y1="${y}" x2="${x}" y2="${y + 30}" stroke="#B0892F" stroke-width="2"/><rect x="${x - 6}" y="${y + 26}" width="12" height="8" rx="2" fill="#C9A227"/><circle cx="${x}" cy="${y + 50}" r="${15 + i % 2 * 4}" fill="${col}"/><circle cx="${x - 5}" cy="${y + 44}" r="4" fill="#fff" opacity=".7"/></g>`; }).join('')}</g>
+      <g class="isleigh"><g class="bob2"><g transform="translate(0 150) scale(.85)">
+        ${[0, 1].map(k => `<g transform="translate(${k * 110} ${k * -8})"><ellipse cx="0" cy="0" rx="46" ry="18" fill="#9C6B43"/><circle cx="-44" cy="-22" r="14" fill="#9C6B43"/><path d="M-50 -34 l-10 -22 M-50 -34 l4 -24 M-58 -48 l-12 0 M-46 -50 l10 -6" stroke="#7A4E2D" stroke-width="5" stroke-linecap="round"/><circle cx="-56" cy="-22" r="5" fill="${k ? '#7A4E2D' : '#E53935'}"/><path d="M-30 14 l-16 26 M-10 16 l-6 28 M20 14 l12 26 M34 12 l20 22" stroke="#7A4E2D" stroke-width="7" stroke-linecap="round"/></g>`).join('')}
+        <path d="M150 -10 Q 210 6 250 -2" stroke="#C9A227" stroke-width="4" fill="none"/>
+        <path d="M240 -30 h120 q30 0 30 30 q0 34 -40 34 h-100 q-14 0 -18 -12z" fill="#D32F2F"/><path d="M226 44 h170 q24 0 24 -18" stroke="#F9A825" stroke-width="7" fill="none" stroke-linecap="round"/>
+        <rect x="330" y="-62" width="56" height="44" rx="8" fill="#43A047"/><rect x="352" y="-62" width="10" height="44" fill="#F9A825"/>
+        <circle cx="292" cy="-46" r="30" fill="#E53935"/><circle cx="292" cy="-84" r="18" fill="#F6C9A6"/><path d="M276 -76 q16 30 32 0 q0 22 -16 26 q-16 -4 -16 -26z" fill="#fff"/><path d="M274 -94 q20 -30 40 0z" fill="#E53935"/><circle cx="318" cy="-100" r="7" fill="#fff"/><rect x="272" y="-98" width="42" height="8" rx="4" fill="#fff"/>
+      </g></g></g>
+      <g transform="translate(1290 805)">
+        <rect x="-14" y="-60" width="28" height="60" fill="#7A4E2D"/>
+        <path d="M0 -360 L110 -190 L-110 -190z" fill="#2E8B57"/><path d="M0 -290 L140 -100 L-140 -100z" fill="#2A7F4F"/><path d="M0 -210 L170 -50 L-170 -50z" fill="#237447"/>
+        <path d="M-80 -150 Q 0 -115 90 -160 M-120 -85 Q 0 -45 130 -95" stroke="#F9C846" stroke-width="5" fill="none"/>
+        ${[[-40, -240], [40, -215], [-70, -170], [60, -150], [-100, -110], [100, -80], [-20, -130], [10, -70], [-130, -62], [130, -60], [30, -270], [-10, -300]].map(([x, y], i) => `<circle class="itw" style="animation-delay:${(i * .37 % 2).toFixed(2)}s" cx="${x}" cy="${y}" r="8" fill="${['#FF5252', '#FFD740', '#40C4FF', '#FF80AB'][i % 4]}"/>`).join('')}
+        <path class="iglow" style="transform-origin:0px -372px" d="M0 -402 l9 20 22 2 -17 14 6 22 -20 -12 -20 12 6 -22 -17 -14 22 -2z" fill="#FFD740"/>
+        ${[[-150, '#D32F2F', '#FFD740'], [-95, '#1E88E5', '#fff'], [100, '#43A047', '#D32F2F'], [150, '#F9A825', '#D32F2F']].map(([x, a, b], i) => `<g transform="translate(${x} ${-38 - i % 2 * 6})"><rect x="-26" y="0" width="52" height="${38 + i % 2 * 6}" rx="4" fill="${a}"/><rect x="-5" y="0" width="10" height="${38 + i % 2 * 6}" fill="${b}"/><path d="M0 0 q-16 -18 -22 -4 q8 6 22 4 q14 2 22 -4 q-6 -14 -22 4" fill="${b}"/></g>`).join('')}
+      </g>`,
+    front: () => `<g fill="#fff"><rect x="638" y="545" width="234" height="12" rx="6"/><path d="M598 620 h334 v10 q-14 10 -28 0 q-14 10 -28 0 q-14 10 -28 0 q-14 10 -28 0 q-14 10 -28 0 q-14 10 -28 0 q-14 10 -28 0 q-14 10 -28 0 q-14 10 -28 0 q-14 10 -28 0 q-14 10 -28 0 q-14 10 -28 0 v-10z"/>
+      <path d="M466 752 L530 708 L594 752 L586 756 L530 718 L474 756z"/><path d="M976 752 L1055 706 L1134 752 L1126 757 L1055 716 L984 757z"/>
+      <ellipse cx="260" cy="806" rx="140" ry="14"/><ellipse cx="1400" cy="806" rx="180" ry="14"/></g>`
+  },
+  newyear: {
+    back: (h) => `<rect width="1600" height="900" fill="#FFF8EC"/>
+      <path d="M-50 900 C 80 520 260 420 420 560 C 520 650 470 900 470 900z" fill="#FCE8D2"/><path d="M1650 900 C 1560 520 1400 380 1240 470 C 1110 560 1180 900 1180 900z" fill="#FCE8D2"/>
+      ${_bunt(-10, 8, 560, 30, 70, ['#D32F2F', '#F2B705', '#fff3d6'], 9)}${_bunt(1040, 30, 1610, 8, 70, ['#F2B705', '#D32F2F', '#fff3d6'], 9)}
+      ${h.fw(650, 140, 130, '#E6A817', 0) + h.fw(1000, 120, 95, '#D32F2F', 1.1) + h.fw(1250, 260, 110, '#F2B705', 2) + h.fw(830, 330, 70, '#E57373', .5) + h.fw(1450, 160, 70, '#E6A817', 1.6) + h.fw(600, 420, 60, '#F2B705', 2.6)}
+      ${[[1470, 330, '#D32F2F'], [1530, 300, '#F2B705'], [1500, 380, '#fff']].map(([x, y, c], i) => `<g class="ibal" style="animation-delay:${-i * .7}s;transform-origin:${x}px ${y}px"><path d="M${x} ${y + 62} q-10 60 8 140" stroke="#B08A3E" stroke-width="2" fill="none"/><ellipse cx="${x}" cy="${y}" rx="44" ry="56" fill="${c}" stroke="${c === '#fff' ? '#E6C77A' : 'none'}" stroke-width="3"/><path d="M${x - 6} ${y + 56} h12 l-6 8z" fill="${c === '#fff' ? '#E6C77A' : c}"/><ellipse cx="${x - 15}" cy="${y - 20}" rx="9" ry="15" fill="#fff" opacity=".45"/></g>`).join('')}
+      ${[[720, '#D32F2F', 17], [1160, '#F2B705', 21], [930, '#fff', 25], [1560, '#D32F2F', 19]].map(([x, c, d], i) => `<g class="ifloat" style="animation-duration:${d}s;animation-delay:${-i * 5.3}s"><path d="M${x} 1010 q-8 40 6 90" stroke="#B08A3E" stroke-width="2" fill="none"/><ellipse cx="${x}" cy="960" rx="30" ry="38" fill="${c}" stroke="${c === '#fff' ? '#E6C77A' : 'none'}" stroke-width="3"/></g>`).join('')}
+      <path d="M1600 120 q-60 30 -40 80 q20 50 -30 90" stroke="#F2B705" stroke-width="7" fill="none" stroke-linecap="round"/><path d="M0 130 q60 30 40 80 q-20 50 30 90" stroke="#D32F2F" stroke-width="7" fill="none" stroke-linecap="round"/>`,
+    front: () => ''
+  },
+  songkran: {
+    grass: '#7EC850',
+    back: () => `<defs><linearGradient id="isky2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#D4EFFF"/><stop offset=".65" stop-color="#FFFDF6"/></linearGradient></defs>
+      <rect width="1600" height="900" fill="url(#isky2)"/>
+      ${[[200, 140, 1, 80], [980, 110, .8, 100]].map(([x, y, k, d], i) => `<g class="icloud" style="animation-duration:${d}s;animation-delay:${-i * 37}s"><g transform="translate(${x} ${y}) scale(${k})"><ellipse rx="90" ry="32" fill="#fff"/><ellipse cx="-48" cy="8" rx="52" ry="24" fill="#fff"/><ellipse cx="44" cy="-12" rx="58" ry="34" fill="#fff"/></g></g>`).join('')}
+      <g transform="translate(1440 805)"><path d="M-12 -262 L0 -385 L12 -262z" fill="#E0B23C"/><rect x="-22" y="-276" width="44" height="12" rx="5" fill="#D4A72C"/><path d="M-72 -118 Q -72 -232 0 -272 Q 72 -232 72 -118z" fill="#E9C24F"/><rect x="-70" y="-120" width="140" height="20" fill="#D4A72C"/><rect x="-85" y="-100" width="170" height="100" fill="#F5E7C4"/><rect x="-20" y="-70" width="40" height="70" rx="20" fill="#C0392B" opacity=".75"/></g>
+      <g transform="translate(1230 805)"><rect x="-120" y="-120" width="240" height="120" fill="#FBF3E2"/><path d="M-160 -120 L0 -230 L160 -120z" fill="#C0392B"/><path d="M-130 -165 L0 -265 L130 -165z" fill="#E67E22"/><path d="M-160 -120 L0 -230 L160 -120" stroke="#E0B23C" stroke-width="8" fill="none"/><path d="M0 -265 q8 -30 22 -34" stroke="#E0B23C" stroke-width="8" fill="none" stroke-linecap="round"/><path d="M-160 -120 q-14 -26 -30 -30 M160 -120 q14 -26 30 -30" stroke="#E0B23C" stroke-width="8" fill="none" stroke-linecap="round"/>${[-80, -27, 27, 80].map(x => `<rect x="${x - 10}" y="-110" width="20" height="110" fill="#E8D4A8"/>`).join('')}</g>
+      ${_bunt(560, 14, 1610, 20, 90, ['#E53935', '#FDD835', '#43A047', '#1E88E5', '#EC407A', '#FB8C00'], 14, 46)}
+      ${[[-10, 0], [1610, 0]].map(([x, y], j) => `<g>${Array.from({ length: 7 }, (_, i) => `<circle cx="${x + (j ? -1 : 1) * (20 + i * 26)}" cy="${y + 20 + (i % 2) * 14}" r="${34 - i % 3 * 6}" fill="${['#4CAF50', '#66BB6A', '#388E3C'][i % 3]}"/>`).join('')}
+        ${Array.from({ length: 5 }, (_, i) => { const cx = x + (j ? -1 : 1) * (40 + i * 34); return `<g class="iswing" style="transform-origin:${cx}px 40px;animation-delay:${-i * .5}s">${Array.from({ length: 6 }, (_, k) => `<circle cx="${cx + (k % 2 ? 5 : -5)}" cy="${48 + k * 13}" r="${9 - k}" fill="#FDD835"/>`).join('')}</g>`; }).join('')}</g>`).join('')}
+      ${[[180, 1], [1420, -1]].map(([x, d], j) => `<g class="iswing" style="transform-origin:${x}px 30px;animation-delay:${-j * .9}s"><path d="M${x - 40} 30 q40 110 80 0" fill="none" stroke="#fff" stroke-width="16" stroke-dasharray="1 18" stroke-linecap="round"/><path d="M${x - 40} 30 q40 110 80 0" fill="none" stroke="#F8F3E8" stroke-width="5"/><circle cx="${x}" cy="112" r="11" fill="#E53935"/><path d="M${x - 6} 120 l-4 34 M${x} 122 v36 M${x + 6} 120 l4 34" stroke="#E53935" stroke-width="4"/></g>`).join('')}`,
+    front: () => `${[[700, 1], [1320, -1]].map(([x, d]) => `<g transform="translate(${x} 884)"><path d="M-46 -30 h92 q-6 34 -46 34 q-40 0 -46 -34z" fill="#CFD8DC" stroke="#90A4AE" stroke-width="3"/><path d="M-46 -30 h92" stroke="#ECEFF1" stroke-width="5"/>
+      <g class="isplash">${[0, 1, 2].map(k => `<path d="M${d * 10} -34 q${d * (40 + k * 25)} ${-90 - k * 30} ${d * (90 + k * 40)} ${-10 + k * 6}" stroke="#4FC3F7" stroke-width="${7 - k * 2}" fill="none" stroke-linecap="round" opacity=".85"/>`).join('')}${[0, 1, 2, 3].map(k => `<circle cx="${d * (60 + k * 28)}" cy="${-70 - (k % 2) * 30}" r="${6 - k % 2 * 2}" fill="#81D4FA"/>`).join('')}</g></g>`).join('')}`
+  }
+};
+
+/* ---------- v2.7.26: เอฟเฟกต์บนจอลูกค้า (หิมะ · กระดาษสี · หยดน้ำ · ใบไม้) ----------
+   ตอนจอว่าง: ลอยทับภาพ · ตอนคิดเงิน: อยู่ "ด้านหลัง" รายการสินค้า (ตัวหนังสือทับเอฟเฟกต์เสมอ อ่านชัด) และจำนวนน้อยลง
+   CSS transform ล้วน (ไม่วาดใหม่ทุกเฟรม) · เครื่องขายไม่มีงานเพิ่ม */
+const FX_LIST = [['theme', '✨', 'ตามธีม'], ['none', '🚫', 'ไม่มี'], ['snow', '❄️', 'หิมะ'], ['gold', '🎊', 'กระดาษสีทอง'], ['confetti', '🎉', 'กระดาษสี'], ['water', '💧', 'หยดน้ำ · มะลิ'], ['leaves', '🍃', 'ใบไม้ · ดอกไม้']];
+const FX_DEF = { t: 'theme', idle: true, sale: true, n: 1 };
+const fxCfg = c => ({ ...FX_DEF, ...((c && c.fxs) || {}) });
+const fxType = c => { const f = fxCfg(c); const t = f.t === 'theme' ? IDLE_THEME_FX[idleTheme(c)] : f.t; return FX_LIST.some(x => x[0] === t) ? t : 'none'; };
+const _svgU = s => `url("data:image/svg+xml,${encodeURIComponent(s)}")`;
+const FX_IMG = {
+  flake: _svgU('<svg xmlns="http://www.w3.org/2000/svg" viewBox="-12 -12 24 24"><g stroke="#fff" stroke-width="2" stroke-linecap="round">' + [0, 60, 120].map(a => `<g transform="rotate(${a})"><path d="M0-10V10M0-6l-3-3M0-6l3-3M0 6l-3 3M0 6l3 3"/></g>`).join('') + '</g></svg>'),
+  flakeL: _svgU('<svg xmlns="http://www.w3.org/2000/svg" viewBox="-12 -12 24 24"><g stroke="#A9C8E3" stroke-width="2" stroke-linecap="round">' + [0, 60, 120].map(a => `<g transform="rotate(${a})"><path d="M0-10V10M0-6l-3-3M0-6l3-3M0 6l-3 3M0 6l3 3"/></g>`).join('') + '</g></svg>'),
+  drop: _svgU('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 28"><path d="M10 1C10 1 2 12 2 18a8 8 0 0 0 16 0C18 12 10 1 10 1z" fill="#4FC3F7" fill-opacity=".75" stroke="#0288D1" stroke-opacity=".35"/><ellipse cx="7" cy="17" rx="2.2" ry="4" fill="#fff" fill-opacity=".8"/></svg>'),
+  jas: _svgU('<svg xmlns="http://www.w3.org/2000/svg" viewBox="-12 -12 24 24">' + [0, 72, 144, 216, 288].map(a => `<ellipse rx="3.6" ry="7" cy="-5" fill="#fff" stroke="#E0E0E0" stroke-width=".6" transform="rotate(${a})"/>`).join('') + '<circle r="2.6" fill="#FDD835"/></svg>'),
+  leaf: col => _svgU(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 21C3 9 11 3 21 3C21 13 15 21 3 21z" fill="${col}"/><path d="M4 20L18 6" stroke="#fff" stroke-opacity=".5" stroke-width="1.2"/></svg>`),
+  petal: col => _svgU(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="-12 -12 24 24">${[0, 72, 144, 216, 288].map(a => `<ellipse rx="4" ry="6.5" cy="-5" fill="${col}" transform="rotate(${a})"/>`).join('')}<circle r="2.4" fill="#fff8"/></svg>`)
+};
+const _fxR = (a, b) => a + Math.random() * (b - a);
+function fxHTML(type, n, sale) {
+  if (!type || type === 'none') return '';
+  const base = { snow: 34, gold: 28, confetti: 28, water: 26, leaves: 18 }[type] || 24, cnt = Math.max(4, Math.round(base * (+n || 1) * (sale ? .6 : 1))), k = sale ? .9 : 1;
+  let h = '';
+  for (let i = 0; i < cnt; i++) {
+    const x = ((i + _fxR(0, 1)) / cnt * 100).toFixed(1), dl = -_fxR(0, 14).toFixed(1);
+    let sz, d, sw = _fxR(2.5, 5).toFixed(1), am = _fxR(6, 22).toFixed(0) + 'px', rt = '0deg', st = '';
+    if (type === 'snow') { const fl = i % (sale ? 3 : 4) === 0; sz = (fl ? _fxR(16, 26) : _fxR(5, 12)) * k; d = _fxR(9, 16); rt = fl ? _fxR(90, 200).toFixed(0) + 'deg' : '0deg'; st = fl ? `background:${sale ? FX_IMG.flakeL : FX_IMG.flake} center/contain no-repeat` : (sale ? 'background:radial-gradient(circle,#B9D3EA 0 45%,#D6E6F4 60%,transparent 72%)' : 'background:radial-gradient(circle,#fff 0 45%,#ffffffaa 60%,transparent 72%);filter:drop-shadow(0 0 1.5px #7FA3C455)'); }
+    else if (type === 'gold' || type === 'confetti') { sz = _fxR(9, 16) * k; d = _fxR(6, 11); rt = _fxR(360, 900).toFixed(0) + 'deg'; const cols = type === 'gold' ? ['#E6A817', '#F9D976', '#D32F2F', '#C9A227', '#FFF3C4'] : ['#E8432E', '#1FB35B', '#F4A21C', '#4E9BD6', '#E84393']; st = `background:${cols[i % cols.length]};height:calc(var(--sz) * .42);border-radius:2px`; am = _fxR(10, 30).toFixed(0) + 'px'; sw = _fxR(1.2, 2.6).toFixed(1); }
+    else if (type === 'water') { const j = i % 5 === 0; sz = (j ? _fxR(16, 22) : _fxR(9, 15)) * k; d = j ? _fxR(10, 15) : _fxR(4, 7); rt = j ? _fxR(120, 300).toFixed(0) + 'deg' : '0deg'; am = j ? '18px' : _fxR(2, 6).toFixed(0) + 'px'; st = `background:${j ? FX_IMG.jas : FX_IMG.drop} center/contain no-repeat`; }
+    else { const p = i % 3 === 0; sz = (p ? _fxR(14, 20) : _fxR(16, 26)) * k; d = _fxR(10, 17); rt = _fxR(180, 540).toFixed(0) + 'deg'; am = _fxR(20, 45).toFixed(0) + 'px'; st = `background:${p ? FX_IMG.petal(['#F8BBD0', '#FFE082', '#fff'][i % 3]) : FX_IMG.leaf(['#7CB342', '#9CCC65', '#558B2F', '#FBC02D'][i % 4])} center/contain no-repeat`; }
+    h += `<i style="--x:${x}%;--d:${d.toFixed(1)}s;--dl:${dl}s"><b style="--sz:${sz.toFixed(1)}px;--sw:${sw}s;--am:${am};--rt:${rt};${st}"></b></i>`;
+  }
+  return h;
+}
+// host = กล่องที่จะใส่เอฟเฟกต์ (จอลูกค้า .dsp หรือกล่องตัวอย่าง) · mode: idle | sale | off
+const DispFx = {
+  apply(host, c, mode) {
+    if (!host) return;
+    const f = fxCfg(c), t = mode === 'off' || (mode === 'sale' && !f.sale) || (mode === 'idle' && !f.idle) ? 'none' : fxType(c);
+    const key = t + '|' + f.n + '|' + (mode === 'sale' ? 's' : 'i');
+    let el = host.querySelector(':scope > .dfx');
+    host.classList.toggle('fxb', t !== 'none' && mode === 'sale');
+    if (t === 'none') { if (el) el.remove(); return; }
+    if (el && el.dataset.fxk === key) return;
+    if (!el) { el = document.createElement('div'); el.className = 'dfx'; el.setAttribute('aria-hidden', 'true'); host.prepend(el); }
+    el.dataset.fxk = key; el.classList.toggle('behind', mode === 'sale'); el.innerHTML = fxHTML(t, f.n, mode === 'sale');
+  }
+};
+
+function idleScene(s, preview, opt = {}) {
+  const c = { ...IDLE_DEF, ...(s.idle || {}) }, th = idleTheme(c), T = IDLE_THEMES[th], fest = th !== 'clean';
+  if (opt.novid) { c.vids = []; c.yt = ''; }   // v2.7.26: จอรอเล่นวิดีโอ = แสดงแบบไม่มีวิดีโอ (จัดวางแยกได้)
+  const greet = idleGreet(c, th);
   IdleFont.ensure(c);
   const fw = (x, y, r, col, d) => `<g class="fw" style="transform-origin:${x}px ${y}px;animation-delay:${d}s">${Array.from({ length: 12 }, (_, i) => { const a = i * Math.PI / 6, r1 = r * .35, r2 = r; return `<line x1="${x + Math.cos(a) * r1}" y1="${y + Math.sin(a) * r1}" x2="${x + Math.cos(a) * r2}" y2="${y + Math.sin(a) * r2}" stroke="${col}" stroke-width="5" stroke-linecap="round"/>`; }).join('')}<circle cx="${x}" cy="${y}" r="${r * .16}" fill="none" stroke="${col}" stroke-width="5"/></g>`;
   const fx = (on) => on ? `<svg class="ibg fxo" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${[[220, 160, 110, '#F2735E', 0], [1380, 180, 90, '#A98BC9', 1.1], [820, 120, 70, '#F4A21C', 2], [1250, 700, 80, '#1FB35B', .6], [300, 720, 70, '#E84393', 1.7]].map(a => fw(...a)).join('')}</svg><div class="iconf">${Array.from({ length: 22 }, (_, i) => `<i style="left:${(i * 31 + 5) % 100}%;background:${['#E8432E', '#1FB35B', '#F4A21C', '#4E9BD6', '#E84393'][i % 5]};animation-delay:${-(i * 1.07) % 9}s;animation-duration:${6 + (i % 6)}s"></i>`).join('')}</div><div class="isparkle">${Array.from({ length: 10 }, (_, i) => `<b style="left:${(i * 47 + 9) % 96}%;top:${(i * 29 + 7) % 90}%;animation-delay:${i * .37}s">✦</b>`).join('')}</div>` : '';
@@ -62,7 +212,7 @@ function idleScene(s, preview) {
   const vid = !VL.length ? '' : preview ? `<div class="ivph">🎬 วิดีโอ ${VL.length} คลิป · เล่นตรงนี้บนจอลูกค้า</div>` : '<div class="ivs"></div>';
   const lines = String(c.info || '').split('\n').map(x => x.trim()).filter(Boolean);
   const flags = ['#F4A21C', '#E8432E', '#D96B6B', '#1FC59B', '#4E7FA8', '#F4A21C', '#E8432E'];
-  const conf = fest ? Array.from({ length: 16 }, (_, i) => `<i style="left:${(i * 37 + 7) % 100}%;background:${['#E8432E', '#1FB35B', '#F4A21C', '#4E9BD6', '#E84393'][i % 5]};animation-delay:${-(i * 1.13) % 9}s;animation-duration:${7 + (i % 5)}s;transform:rotate(${i * 40}deg)"></i>`).join('') : '';
+  const conf = th === 'normal' ? Array.from({ length: 16 }, (_, i) => `<i style="left:${(i * 37 + 7) % 100}%;background:${['#E8432E', '#1FB35B', '#F4A21C', '#4E9BD6', '#E84393'][i % 5]};animation-delay:${-(i * 1.13) % 9}s;animation-duration:${7 + (i % 5)}s;transform:rotate(${i * 40}deg)"></i>`).join('') : '';
   const store = `<g transform="translate(600 610)">
       <rect x="40" y="-60" width="230" height="56" rx="6" fill="#C8102E"/><text x="155" y="-23" text-anchor="middle" font-family="Prompt" font-weight="800" font-style="italic" font-size="34" fill="#fff">${esc(((s.shop || 'ร้านเมย์').replace(/^ร้าน\s*/, '').split(/\s+/)[0] || 'เมย์').slice(0, 10))}</text>
       <rect x="0" y="10" width="330" height="22" fill="#D6001C"/><rect x="10" y="32" width="310" height="148" fill="#F3F3F3"/>
@@ -80,25 +230,27 @@ function idleScene(s, preview) {
       <path d="M12 -22 l40 8" stroke="#F2C9A0" stroke-width="8" stroke-linecap="round"/><path d="M60 -30 l10 40" stroke="#444" stroke-width="6"/>
       <g class="puff"><circle cx="-115" cy="95" r="10" fill="#fff"/><circle cx="-135" cy="88" r="14" fill="#fff"/><circle cx="-160" cy="96" r="9" fill="#fff"/></g></g></g>` : '';
   const head = `<div class="ihd">${c.top ? `<div class="it1">${esc(c.top)}</div>` : ''}<div class="ibig">${esc(c.big || '')}${c.tag ? `<span class="itag">${esc(c.tag)}</span>` : ''}</div></div>`;
-  const vl = vid ? idleVLay(c) : '';
+  const vl = vid ? idleVLay(c) : c.ilay === 'free' ? 'free' : '', FI = vl === 'free' && !vid;
   const vb = vl === 'free' ? idleVBox(c) : null;
-  return `<div class="idsc${fest ? ' fest' : ''}${preview ? ' pv' : ''}${vl && vl !== 'full' ? ' vl-' + vl : ''}${vl === 'free' ? ' vl-split' : ''}" style="--if:${esc(IdleFont.family(c))}${vb ? `;--vx:${vb.x}%;--vy:${vb.y}%;--vw:${vb.w}%` : ''}">
+  return `<div class="idsc th-${th}${fest ? ' fest' : ''}${preview ? ' pv' : ''}${vl && vl !== 'full' ? ' vl-' + vl : ''}${vl === 'free' ? ' vl-split' : ''}" style="--if:${esc(IdleFont.family(c))}${vb ? `;--vx:${vb.x}%;--vy:${vb.y}%;--vw:${vb.w}%` : ''}">
     <svg class="ibg" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
-      <defs><pattern id="idots" width="22" height="22" patternUnits="userSpaceOnUse"><circle cx="5" cy="5" r="3.2" fill="#F7D9C8"/></pattern></defs>
+      ${T.back ? T.back({ fw }) : `<defs><pattern id="idots" width="22" height="22" patternUnits="userSpaceOnUse"><circle cx="5" cy="5" r="3.2" fill="#F7D9C8"/></pattern></defs>
       <path d="M-50 900 C 80 520 260 420 420 560 C 520 650 470 900 470 900z" fill="#FDE9DC"/><path d="M1650 900 C 1560 520 1400 380 1240 470 C 1110 560 1180 900 1180 900z" fill="#FDE9DC"/>
       <rect x="0" y="300" width="230" height="230" fill="url(#idots)" opacity=".7"/><rect x="1370" y="240" width="230" height="260" fill="url(#idots)" opacity=".7"/>
       ${fest ? fw(560, 70, 150, '#F2735E', 0) + fw(960, 600, 120, '#F2735E', 1.2) + fw(1170, 70, 70, '#A98BC9', .6) + fw(1380, 560, 60, '#F4A21C', 2.1) : ''}
-      ${fest ? `<g class="flagline"><path d="M1060 20 Q 1330 120 1620 60" fill="none" stroke="#333" stroke-width="3"/>${flags.map((f, i) => { const x = 1080 + i * 78, y = 30 + Math.sin(i / 6 * Math.PI) * 52; return `<path class="flag" style="animation-delay:${i * .15}s;transform-origin:${x + 30}px ${y}px" d="M${x} ${y} l60 6 l-24 74z" fill="${f}"/>`; }).join('')}</g>` : ''}
-      <rect x="0" y="808" width="1600" height="92" fill="#8C8C8C"/><rect x="0" y="800" width="1600" height="10" fill="#7EBB4A"/>
+      ${fest ? `<g class="flagline"><path d="M1060 20 Q 1330 120 1620 60" fill="none" stroke="#333" stroke-width="3"/>${flags.map((f, i) => { const x = 1080 + i * 78, y = 30 + Math.sin(i / 6 * Math.PI) * 52; return `<path class="flag" style="animation-delay:${i * .15}s;transform-origin:${x + 30}px ${y}px" d="M${x} ${y} l60 6 l-24 74z" fill="${f}"/>`; }).join('')}</g>` : ''}`}
+      <rect x="0" y="808" width="1600" height="92" fill="#8C8C8C"/><rect x="0" y="800" width="1600" height="10" fill="${T.grass || '#7EBB4A'}"/>
       <g class="dash">${Array.from({ length: 20 }, (_, i) => `<rect x="${i * 100}" y="850" width="50" height="6" rx="3" fill="#fff" opacity=".6"/>`).join('')}</g>
       ${store}
+      ${T.front ? T.front() : ''}
       ${scooter ? `<g transform="translate(0 700)">${scooter}</g>` : ''}
     </svg>
     <div class="iconf">${conf}</div>
     ${vl === 'free' ? (() => {
-      const P = idlePos(c, lines.map((_, i) => 'ln' + i)), it = (k, h, ctr) => h ? `<div class="ifx ifx-${k}${ctr ? ' ifc' : ''}" data-fk="${k}" style="left:${P[k].x}%;top:${P[k].y}%;--s:${P[k].s}">${h}</div>` : '';
-      return `<div class="ilay ifree">${it('logo', `<img class="ilogo" src="${s.brandC || 'logo.png'}" alt="">`)}${it('wel', s.welcome ? `<div class="iwel">${esc(s.welcome)}</div>` : '', 1)}${lines.map((l, i) => it('ln' + i, `<div class="iln${i ? '' : ' b'}">${esc(l)}</div>`, 1)).join('')}${it('sub', c.sub ? `<div class="isub">${esc(c.sub)}</div>` : '', 1)}${it('note', c.note ? `<div class="inote">${esc(c.note)}</div>` : '', 1)}${it('promo', s.promo ? `<div class="ipromo">${esc(s.promo)}</div>` : '', 1)}${it('qr', c.qr ? `<div class="iqr" data-qr="${esc(c.qr)}"></div>` : '')}${it('ph', c.phone ? `<div class="iph">📞 สั่งเลย โทร. <b>${esc(c.phone)}</b></div>` : '')}<div class="iright"><div class="ivw">${vid}</div></div></div></div>`;
+      const P = idlePos(c, lines.map((_, i) => 'ln' + i), FI), it = (k, h, ctr) => h ? `<div class="ifx ifx-${k}${ctr ? ' ifc' : ''}" data-fk="${k}" style="left:${P[k].x}%;top:${P[k].y}%;--s:${P[k].s}">${h}</div>` : '';
+      return `<div class="ilay ifree">${it('logo', `<img class="ilogo" src="${s.brandC || 'logo.png'}" alt="">`)}${it('wel', s.welcome ? `<div class="iwel">${esc(s.welcome)}</div>` : '', 1)}${lines.map((l, i) => it('ln' + i, `<div class="iln${i ? '' : ' b'}">${esc(l)}</div>`, 1)).join('')}${it('sub', c.sub ? `<div class="isub">${esc(c.sub)}</div>` : '', 1)}${it('note', c.note ? `<div class="inote">${esc(c.note)}</div>` : '', 1)}${it('promo', s.promo ? `<div class="ipromo">${esc(s.promo)}</div>` : '', 1)}${it('qr', c.qr ? `<div class="iqr" data-qr="${esc(c.qr)}"></div>` : '')}${it('ph', c.phone ? `<div class="iph">📞 สั่งเลย โทร. <b>${esc(c.phone)}</b></div>` : '')}${it('gr', greet ? `<div class="igr"><span>${esc(greet)}</span></div>` : '', 1)}${FI ? it('hd', c.top || c.big || c.tag ? head : '', 1) : `<div class="iright"><div class="ivw">${vid}</div></div>`}</div></div>`;
     })() : `
+    ${greet && !vid ? `<div class="igr igr-top"><span>${esc(greet)}</span></div>` : ''}
     <div class="ilay">
       <div class="ileft"><img class="ilogo" src="${s.brandC || 'logo.png'}" alt="">${s.welcome ? `<div class="iwel">${esc(s.welcome)}</div>` : ''}${lines.map((l, i) => `<div class="iln${i ? '' : ' b'}">${esc(l)}</div>`).join('')}</div>
       <div class="iright">${vid ? `<div class="ivw">${vid}</div>${head.replace('class="ihd"', 'class="ihd sm"')}` : head}</div>
@@ -144,10 +296,27 @@ function idleAfter(root) {
 .idsc .iwel{font-family:"Prompt",sans-serif;font-weight:700;font-size:4cqmin;color:#C8102E}
 .idsc .iln{font-weight:700;font-size:2.9cqmin;line-height:1.35}.idsc .iln.b{font-size:3.1cqmin}
 .idsc .iright{display:flex;flex-direction:column;align-items:center;justify-content:center;min-width:0}
-.idsc .ihd{text-align:center;font-family:"Prompt",sans-serif;color:#0A9447;line-height:1}
+.idsc .ihd{text-align:center;font-family:"Prompt",sans-serif;color:var(--ih,#0A9447);line-height:1}
+.idsc.th-xmas{--ih:#C62828}.idsc.th-newyear{--ih:#C62828}.idsc.th-songkran{--ih:#0B6FB8}.idsc.th-country{--ih:#2E7D32}
+.idsc .igr span{display:inline-block;font-family:var(--if,"Prompt");font-weight:800;font-size:4cqmin;line-height:1.25;color:#fff;padding:.7cqh 3cqw;border-radius:99px;background:linear-gradient(90deg,#C62828,#E53935);box-shadow:0 .6cqmin 2cqmin #0003;white-space:nowrap;animation:igr 3.2s ease-in-out infinite}
+.idsc.th-newyear .igr span{background:linear-gradient(90deg,#B71C1C,#D32F2F 45%,#C9A227);border:.35cqmin solid #F2D06B}.idsc.th-songkran .igr span{background:linear-gradient(90deg,#0B6FB8,#29B6F6)}.idsc.th-xmas .igr span{background:linear-gradient(90deg,#1B5E20,#2E7D32 50%,#C62828);border:.35cqmin solid #fff}
+.idsc .igr-top{position:absolute;top:2cqh;left:64%;transform:translateX(-50%);z-index:4}
+@keyframes igr{0%,100%{transform:translateY(0) rotate(-1deg)}50%{transform:translateY(-.6cqh) rotate(1deg)}}
+.idsc .ispin{animation:ispin 40s linear infinite}@keyframes ispin{to{transform:rotate(360deg)}}
+.idsc .icloud{animation:icloud 80s linear infinite}@keyframes icloud{from{transform:translateX(-400px)}to{transform:translateX(1900px)}}
+.idsc .ibird{animation:ibird 28s linear infinite}@keyframes ibird{0%{transform:translate(-120px,0)}50%{transform:translate(800px,-30px)}100%{transform:translate(1750px,10px)}}
+.idsc .isway{animation:isway 5s ease-in-out infinite alternate}@keyframes isway{from{transform:rotate(-1.2deg)}to{transform:rotate(1.2deg)}}
+.idsc .iswing{animation:iswing 3s ease-in-out infinite alternate}@keyframes iswing{from{transform:rotate(-6deg)}to{transform:rotate(6deg)}}
+.idsc .itw{animation:itw 1.6s ease-in-out infinite alternate}@keyframes itw{from{opacity:.25}to{opacity:1}}
+.idsc .iglow{animation:iglow 2s ease-in-out infinite alternate}@keyframes iglow{from{transform:scale(.9);opacity:.8}to{transform:scale(1.12);opacity:1}}
+.idsc .isleigh{animation:isleigh 24s linear infinite}@keyframes isleigh{from{transform:translateX(1700px)}to{transform:translateX(-600px)}}
+.idsc .bob2{animation:ibob2 1.4s ease-in-out infinite alternate}@keyframes ibob2{to{transform:translateY(-14px)}}
+.idsc .ibal{animation:ibal 4s ease-in-out infinite alternate}@keyframes ibal{from{transform:translateY(0) rotate(-3deg)}to{transform:translateY(-18px) rotate(3deg)}}
+.idsc .ifloat{animation:ifloat 20s linear infinite}@keyframes ifloat{from{transform:translateY(0)}to{transform:translateY(-1200px)}}
+.idsc .isplash{animation:isplash 1.8s ease-out infinite;transform-box:fill-box;transform-origin:0 100%}@keyframes isplash{0%{opacity:0;transform:scale(.4)}25%{opacity:1}100%{opacity:0;transform:scale(1.1)}}
 .idsc .it1{font-weight:800;font-size:8cqmin;letter-spacing:-.02em;animation:ipop 4s ease-in-out infinite}
 .idsc .ibig{font-weight:800;font-size:19cqmin;letter-spacing:-.03em;display:inline-flex;align-items:flex-end;gap:1cqw;animation:ipop 4s ease-in-out infinite .3s}
-.idsc .itag{font-size:5cqmin;font-style:italic;font-weight:800;border-bottom:.6cqmin solid #0A9447;padding-bottom:.4cqmin;margin-bottom:2.6cqmin}
+.idsc .itag{font-size:5cqmin;font-style:italic;font-weight:800;border-bottom:.6cqmin solid currentColor;padding-bottom:.4cqmin;margin-bottom:2.6cqmin}
 @keyframes ipop{0%,100%{transform:scale(1)}50%{transform:scale(1.04)}}
 .idsc .ihd.sm .it1{font-size:4.5cqmin}.idsc .ihd.sm .ibig{font-size:8cqmin}.idsc .ihd.sm .itag{font-size:3cqmin;margin-bottom:1.2cqmin}
 .idsc .ivw{width:100%;max-width:62cqw;aspect-ratio:16/9;border-radius:2cqmin;overflow:hidden;background:#000;box-shadow:0 1cqmin 4cqmin #0003;margin-bottom:1.5cqh}.idsc .iv{width:100%;height:100%;border:0;display:block;object-fit:cover}
@@ -175,7 +344,7 @@ function idleAfter(root) {
 .idsc.vl-split .ivw{width:min(100%,calc(80cqh*16/9));max-width:none;margin:0;border:.6cqmin solid #fff}
 .idsc.vl-free .ilay.ifree{display:block;padding:0}.idsc.vl-free .ifx{position:absolute;transform-origin:0 0;transform:scale(var(--s,1));z-index:5}
 .idsc.vl-free .ifx.ifc{transform-origin:50% 0;transform:translateX(-50%) scale(var(--s,1));width:max-content;white-space:nowrap;text-align:center}.idsc.vl-free .ifx.ifc.ifx-wel{white-space:normal;max-width:34cqw}.idsc.vl-free .ifx-sub,.idsc.vl-free .ifx-note{text-shadow:0 0 1cqmin #fff,0 0 2cqmin #fff}
-.idsc.vl-free .ifx-ph .iph{animation:none}.idsc.vl-free .iright{position:static}
+.idsc.vl-free .ifx-ph .iph{animation:none}.idsc.vl-free .ifx-hd .ihd{width:max-content}.idsc.vl-free .ifx-hd .ihd.sm .it1{font-size:8cqmin}.idsc.vl-free .iright{position:static}
 .idsc.vl-free .ivw{box-sizing:border-box;position:absolute;left:var(--vx);top:var(--vy);width:var(--vw)!important;height:auto;aspect-ratio:16/9;max-width:none;z-index:4;margin:0}
 .idsc.vl-band .ilay{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr) auto;grid-template-rows:minmax(0,1fr) auto;padding:2.5cqh 3cqw 2.5cqh;gap:2cqh 2cqw}
 .idsc.vl-band .ilay::before{content:"";grid-column:1/4;grid-row:2;margin:-1.2cqh -1.5cqw;background:#fffffff2;border-radius:2cqmin;box-shadow:0 .6cqmin 2.5cqmin #0002}
@@ -201,7 +370,13 @@ function idleAfter(root) {
 .idsc .fxo{pointer-events:none}.idsc .iempty{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#888;font-size:3cqmin;text-align:center;padding:4cqw}
 .idsc .isparkle{position:absolute;inset:0;pointer-events:none}.idsc .isparkle b{position:absolute;color:#FFD54F;font-size:3.4cqmin;text-shadow:0 0 1cqmin #fff;animation:isp 2.6s ease-in-out infinite;opacity:0}
 @keyframes isp{0%,100%{opacity:0;transform:scale(.4) rotate(0)}50%{opacity:1;transform:scale(1.2) rotate(90deg)}}
-@media (prefers-reduced-motion:reduce){.idsc *{animation:none!important}}`;
+.dfx{position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:6;contain:strict}.dfx.behind{z-index:0}
+.fxb>:not(.dfx){position:relative;z-index:1}.fxb .lst,.fxb .bd{background:transparent}
+.dfx i{position:absolute;top:0;left:var(--x);width:0;height:100%;animation:dfxfall var(--d) linear infinite;animation-delay:var(--dl);will-change:transform}
+.dfx i b{position:absolute;top:0;left:0;width:var(--sz);height:var(--sz);margin-left:calc(var(--sz) / -2);animation:dfxsway var(--sw) ease-in-out infinite alternate;animation-delay:var(--dl)}
+@keyframes dfxfall{from{transform:translateY(-5%)}to{transform:translateY(103%)}}
+@keyframes dfxsway{from{transform:translateX(calc(var(--am) * -1)) rotate(0deg)}to{transform:translateX(var(--am)) rotate(var(--rt))}}
+@media (prefers-reduced-motion:reduce){.idsc *,.dfx *{animation:none!important}}`;
   document.head.appendChild(st);
 })();
-window.IdleFont = IdleFont; window.idleScene = idleScene; window.idleAfter = idleAfter; window.idleCfg = idleCfg; window.ytId = ytId; window.IDLE_DEF = IDLE_DEF;
+window.IdleFont = IdleFont; window.idleScene = idleScene; window.DispFx = DispFx; window.idleTheme = idleTheme; window.idleAfter = idleAfter; window.idleCfg = idleCfg; window.ytId = ytId; window.IDLE_DEF = IDLE_DEF;
