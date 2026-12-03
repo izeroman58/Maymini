@@ -45,11 +45,11 @@ const Display = {
   last: null, t: null, dc: null, pc: null, offerId: '', sigT: null,
   // โลโก้/โฆษณา (ข้อมูลใหญ่) แยกจากรายการขาย — ส่งเฉพาะเมื่อเปลี่ยน ทุกการสแกนส่งแค่รายการ (เล็กมาก → เร็ว)
   assets() {
-    const st = S.settings || {}, sm = v => { v = String(v || ''); return v.length + ':' + v.slice(0, 48) + v.slice(-48); }, sig = [st.shopName, sm(st.displayCfg), sm(st.adsCfg), sm(st.displayAds), sm(st.displaySound), sm(st.brandLogo), sm(st.brandLogoW), Brand.custom() ? 1 : 0].join('|');
+    const st = S.settings || {}, sm = v => { v = String(v || ''); return v.length + ':' + v.slice(0, 48) + v.slice(-48); }, sig = [st.shopName, sm(st.displayCfg), sm(st.adsCfg), sm(st.displayAds), sm(st.displaySound), sm(st.displaySleep), sm(st.brandLogo), sm(st.brandLogoW), Brand.custom() ? 1 : 0].join('|');
     if (this.A && this.A.sig === sig) return this.A;
     const dc = cfg('displayCfg', { welcome: 'ยินดีต้อนรับ', promo: '' });
     let h = 0; for (let i = 0; i < sig.length; i++) h = (Math.imul(h, 31) + sig.charCodeAt(i)) | 0;
-    return this.A = { sig, k: 'a' + (h >>> 0).toString(36) + sig.length.toString(36), v: { shop: st.shopName || 'ร้านเมย์ มินิมาร์ท', welcome: dc.welcome, promo: dc.promo, logoMode: dc.logoMode || 'mark', logo: dc.logoMode === 'image' ? dc.logo || '' : '', brandW: Brand.custom() ? Brand.white() : '', brandC: st.brandLogo || '', ads: adsCfg(), idle: idleCfg(dc), snd: sndCfg() } };
+    return this.A = { sig, k: 'a' + (h >>> 0).toString(36) + sig.length.toString(36), v: { shop: st.shopName || 'ร้านเมย์ มินิมาร์ท', welcome: dc.welcome, promo: dc.promo, logoMode: dc.logoMode || 'mark', logo: dc.logoMode === 'image' ? dc.logo || '' : '', brandW: Brand.custom() ? Brand.white() : '', brandC: st.brandLogo || '', ads: adsCfg(), idle: idleCfg(dc), snd: sndCfg(), slp: slpCfg() } };
   },
   dev: (() => { let d = ''; try { d = localStorage.getItem('mm_dispSrc') || ''; if (!d) { d = Math.random().toString(36).slice(2, 10); localStorage.setItem('mm_dispSrc', d); } } catch (e) { } return d; })(),
   seq: 0,
@@ -57,7 +57,7 @@ const Display = {
     if (!feat('display')) return;
     const A = this.assets();
     this.seq = Math.max(this.seq + 1, Date.now());
-    const { shop, welcome, promo, logoMode, logo, brandW, brandC, ads, idle, snd, ...dyn } = state || {};   // repush ส่งของเดิมกลับมา → ตัดส่วนใหญ่ออกก่อน
+    const { shop, welcome, promo, logoMode, logo, brandW, brandC, ads, idle, snd, slp, ...dyn } = state || {};   // repush ส่งของเดิมกลับมา → ตัดส่วนใหญ่ออกก่อน
     const s = { ...dyn, ak: A.k, src: this.dev, seq: this.seq, cashier: (S.user && S.user.name) || '', ver: APP_VER, at: Date.now(), ask: this.askSt || null, pv: this.askSt ? null : (this.pvSt || null) };
     const full = { ...s, ...A.v };
     this.last = full;
@@ -330,6 +330,30 @@ const IdleVid = {
     } catch (e) { }
   }
 };
+/* ---------- v2.7.25: ปิดจอลูกค้าตอนปิดร้าน (เจ้าของตั้งครั้งเดียว ใช้กับจอลูกค้าทุกเครื่อง) ----------
+   ถึงเวลาปิด → หยุดวิดีโอ/เสียง ขึ้นจอดำ ปล่อย wake lock ให้จอดับเองตามเวลาพักหน้าจอของแท็บเล็ต
+   มีการคิดเงินระหว่างนั้น → แสดงรายการตามปกติ · แตะจอดำ = เปิดชั่วคราว 15 นาที
+   ทำงานเฉพาะในหน้าจอลูกค้า (เช็กเวลาทุก 30 วิ) — เครื่องขายไม่มีงานเพิ่ม */
+const SLP_DEF = { on: true, off: '20:00', open: '06:00' };
+const slpCfg = () => { const c = cfg('displaySleep', SLP_DEF), ok = v => /^\d{1,2}:\d{2}$/.test(v || ''); return { on: c.on !== false, off: ok(c.off) ? c.off : SLP_DEF.off, open: ok(c.open) ? c.open : SLP_DEF.open }; };
+const hm2m = v => { const [h, m] = String(v).split(':'); return (+h % 24) * 60 + (+m || 0); };
+const bkkMin = () => { const [h, m] = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Bangkok', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date()).split(':'); return (+h % 24) * 60 + (+m || 0); };
+const inSleep = (c, m = bkkMin()) => { if (!c || !c.on) return false; const a = hm2m(c.off), b = hm2m(c.open); if (a === b) return false; return a < b ? (m >= a && m < b) : (m >= a || m < b); };
+const hmTxt = v => v === '00:00' ? '00:00 (เที่ยงคืน)' : v + ' น.';
+const DispSleep = {
+  c: null, until: 0, on: false,
+  due(c) {
+    if (c && JSON.stringify(c) !== JSON.stringify(this.c)) { this.c = c; try { localStorage.setItem('mm_dispSlp', JSON.stringify(c)); } catch (e) { } }   // จำไว้: เปิดจอใหม่ตอนกลางคืน (เครื่องขายปิดแล้ว) ก็ยังรู้เวลา
+    if (!this.c) try { this.c = JSON.parse(localStorage.getItem('mm_dispSlp') || 'null'); } catch (e) { }
+    return inSleep(this.c) && Date.now() > this.until;
+  }
+};
+// wake lock เก็บตัวที่ขอไว้ จะได้ปล่อยตอนปิดร้านได้ (เดิมขอไว้ตลอดจอไม่ดับ)
+const WakeL = {
+  s: null,
+  async req() { if (DispSleep.on || document.hidden || !navigator.wakeLock || (this.s && !this.s.released)) return; try { const w = await navigator.wakeLock.request('screen'); this.s = w; if (DispSleep.on) this.rel(); } catch (e) { } },   // ปิดร้านระหว่างรอ → ปล่อยทันที
+  rel() { try { this.s && this.s.release(); } catch (e) { } this.s = null; }
+};
 const dispLogoHTML = (m, img, shop, brandW, big) => m === 'image' && img ? `<img src="${img}" alt="" style="height:${big ? 'clamp(60px,22vmin,200px)' : 'clamp(26px,7vmin,60px)'};width:auto;max-width:${big ? '92%' : '60vw'};object-fit:contain;display:block">` : m === 'name' ? `<b>${esc(shop || 'ร้านเมย์ มินิมาร์ท')}</b>` : `<img src="${brandW || 'logo-white.png'}" alt="ร้านเมย์ Mini Mart" style="height:${big ? 'clamp(60px,22vmin,200px)' : 'clamp(28px,7.5vmin,64px)'};width:auto;max-width:${big ? '92%' : '60vw'};object-fit:contain;display:block">`;
 const bkk = () => new Date().toLocaleTimeString('th-TH', { timeZone: 'Asia/Bangkok', hour: '2-digit', minute: '2-digit' });
 const LB = v => `<span class="cu">฿</span>${money(v, num(v) % 1 ? 2 : 0)}`;
@@ -340,7 +364,7 @@ VIEWS.display = (root, hash) => {
   // จำรหัสจอนี้ไว้ — ติดตั้งเป็นแอป "จอลูกค้า" แล้วเปิดจากไอคอน จะเข้าหน้านี้เต็มจอทันที
   try { if (code) localStorage.setItem('mm_dispOwnCode', code); } catch (e) { }
   try { const lk = document.querySelector('link[rel=manifest]'); if (lk && !/display\.webmanifest/.test(lk.href)) lk.href = 'display.webmanifest?v=1'; } catch (e) { }
-  try { navigator.wakeLock && navigator.wakeLock.request('screen').catch(() => { }); } catch (e) { }
+  WakeL.req();
   root.innerHTML = `<style>
    .dsp{position:fixed;inset:0;background:#fff;display:flex;flex-direction:column;font-family:var(--fh);color:#111;overflow:hidden}
    .dsp .cu{opacity:.38;font-weight:400;margin-right:.08em}
@@ -437,6 +461,9 @@ VIEWS.display = (root, hash) => {
    @media (orientation:portrait){.dsp .rp.ad{flex:0 0 40%}.dsp .bd{flex-direction:column}.dsp .lst{flex:1}.dsp .rp{flex:none;padding:1.5vmin 3vmin}.dsp .qr img{width:min(56vw,34vh)}}
   </style><div class="dsp" id="d"><div class="hd"><span class="sh" id="sh"></span><span class="ck" id="ck"></span><button class="dfs" id="fs" title="ย่อ/ขยายเต็มจอ"></button></div><div class="bd" id="bd"></div><div class="tot" id="tt" hidden></div><div class="ft"><span id="cnt"><span class="dot" id="lk"></span></span><span class="cs" id="cs"></span></div></div>`;
   const bd = $('#bd', root), tt = $('#tt', root);
+  // v2.7.25: จอดำตอนปิดร้าน — แตะ = เปิดชั่วคราว 15 นาที
+  root.insertAdjacentHTML('beforeend', '<div id="zz" style="position:fixed;inset:0;z-index:85;background:#000;color:#555;display:none;flex-direction:column;align-items:center;justify-content:center;font-family:var(--fh);text-align:center;gap:1.2vmin;cursor:pointer"><div style="font-size:5vmin">🌙 ปิดร้านแล้ว</div><div id="zzt" style="font-size:2.8vmin"></div><div style="font-size:2.4vmin;color:#444">แตะจอเพื่อเปิดชั่วคราว 15 นาที</div></div>');
+  $('#zz', root).addEventListener('click', () => { DispSleep.until = Date.now() + 15 * 60000; draw(cur); });
   // ---- หน้ากรอกข้อมูลของลูกค้า (เครื่องขายขอ) ----
   const askSt = { id: '', v: '', pick: '', el: null };
   const sendReply = r => {
@@ -520,8 +547,13 @@ VIEWS.display = (root, hash) => {
     const vdl = Math.max(0, Math.min(120, s && s.idle && s.idle.vdelay != null && s.idle.vdelay !== '' ? +s.idle.vdelay : 15)) * 1000;
     const hold = isIdle && saleAt > 0 && Date.now() - saleAt < vdl;
     clearTimeout(holdT); if (hold) holdT = setTimeout(() => { if (Display.cur) draw(Display.cur); }, vdl - (Date.now() - saleAt) + 80);
-    IdleVid.hold = hold || busyAsk;
-    DispSound.set(s && s.snd, busyAsk ? 'ask' : isIdle ? (hold ? 'hold' : 'idle') : 'sale');
+    // v2.7.25: ช่วงปิดร้าน + จอว่าง → จอดำ หยุดวิดีโอ/เสียง ปล่อยให้จอดับ
+    const zz = (DispSleep.want = DispSleep.due(s ? s.slp : undefined)) && isIdle && !hold && !busyAsk;
+    if (zz !== DispSleep.on) { DispSleep.on = zz; if (zz) { WakeL.rel(); const h = document.getElementById('fshint'); h && h.remove(); } else WakeL.req(); }
+    { const z = $('#zz', root); if (z) { z.style.display = zz ? 'flex' : 'none'; if (zz) $('#zzt', z).textContent = 'จอลูกค้าจะกลับมาเวลา ' + hmTxt(DispSleep.c.open); } }
+    IdleVid.hold = hold || busyAsk || zz;
+    DispSound.set(s && s.snd, busyAsk ? 'ask' : isIdle ? (hold || zz ? 'hold' : 'idle') : 'sale');
+    if (zz) { const dd = $('#d', root); dd && dd.classList.remove('vfs'); bd.dataset.ik = ''; bd.innerHTML = ''; tt.hidden = true; clearTimeout(AdPlayer.t); AdPlayer.key = ''; queueMicrotask(() => DispSound.sweep()); return; }
     { const dd = $('#d', root); if (dd) dd.classList.toggle('vfs', !!(IdleVid.full && (!s || !s.mode || s.mode === 'idle') && s && s.idle && s.idle.style !== 'off' && IdleVid.slot && IdleVid.slot.isConnected && !IdleVid.isEmpty)); }
     queueMicrotask(() => DispSound.sweep());
     const lg = (s && s.logo) || '', lm = (s && s.logoMode) || 'mark';
@@ -581,7 +613,7 @@ VIEWS.display = (root, hash) => {
     if (e.key !== 'mm_dispAssets' || !rawLast || !rawLast.ak || 'brandC' in rawLast) return;
     try { const L = JSON.parse(e.newValue || 'null'); if (L && L.k === rawLast.ak && (!AS || AS.k !== L.k || JSON.stringify(AS.v) !== JSON.stringify(L.v))) { AS = L; const m = { ...AS.v, ...rawLast }; Display.cur = m; draw(m); } } catch (er) { }
   });
-  const AK = ['shop', 'welcome', 'promo', 'logoMode', 'logo', 'brandW', 'brandC', 'ads', 'idle', 'snd'];
+  const AK = ['shop', 'welcome', 'promo', 'logoMode', 'logo', 'brandW', 'brandC', 'ads', 'idle', 'snd', 'slp'];
   let lastSrc = '', lastSeq = 0;
   const accept = s => {
     // เครื่องขายใช้เวอร์ชันใหม่กว่า → จอลูกค้าโหลดตัวเองใหม่ (ไม่ต้องไปกดรีเฟรชที่จอลูกค้า)
@@ -644,7 +676,7 @@ VIEWS.display = (root, hash) => {
         const r = await fetch(S.apiUrl, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ action: 'displayPull', payload: { code, v } }) }).then(x => x.json());
         if (r && r.ok && !r.same && r.v) { v = r.v; accept(r.state); }
       } catch (e) { }
-      clearTimeout(VIEWS.display.pt); VIEWS.display.pt = setTimeout(poll, document.hidden ? 5000 : direct ? 3000 : 700);
+      clearTimeout(VIEWS.display.pt); VIEWS.display.pt = setTimeout(poll, document.hidden ? 5000 : DispSleep.on ? 4000 : direct ? 3000 : 700);
     };
     VIEWS.display.poll = poll;
     poll();
@@ -652,7 +684,7 @@ VIEWS.display = (root, hash) => {
   // เต็มจอ: ปุ่มย่อ/ขยาย · เปิดเต็มจอเองอัตโนมัติ (เบราว์เซอร์ยอมให้เต็มจอเมื่อมีการแตะ/คลิกครั้งแรก) · จำว่าผู้ใช้ปิดเองหรือไม่
   const fsb = $('#fs', root), isFS = () => !!document.fullscreenElement;
   const paintFS = () => { fsb.innerHTML = I(isFS() ? IC.shrink : IC.expand, 22); };
-  const goFS = async () => { try { if (!isFS() && document.documentElement.requestFullscreen) await document.documentElement.requestFullscreen({ navigationUI: 'hide' }); } catch (e) { } try { navigator.wakeLock && await navigator.wakeLock.request('screen'); } catch (e) { } paintFS(); };
+  const goFS = async () => { try { if (!isFS() && document.documentElement.requestFullscreen) await document.documentElement.requestFullscreen({ navigationUI: 'hide' }); } catch (e) { } WakeL.req(); paintFS(); };
   fsb.onclick = async e => { e.stopPropagation(); if (isFS()) { LS.set('dispFS', false); try { await document.exitFullscreen(); } catch (x) { } } else { LS.set('dispFS', true); await goFS(); } paintFS(); };
   document.addEventListener('fullscreenchange', paintFS);
   const autoFS = () => { if (LS.get('dispFS', true) && !isFS() && location.hash.indexOf('#display') === 0) goFS(); };
@@ -662,7 +694,7 @@ VIEWS.display = (root, hash) => {
   const appMode = () => matchMedia('(display-mode: fullscreen)').matches || matchMedia('(display-mode: standalone)').matches;
   const hint = () => {
     let h = document.getElementById('fshint');
-    const need = LS.get('dispFS', true) && !isFS() && !appMode() && location.hash.indexOf('#display') === 0;
+    const need = LS.get('dispFS', true) && !isFS() && !appMode() && !DispSleep.on && location.hash.indexOf('#display') === 0;   // ปิดร้าน (จอดำ) ไม่ขึ้นป้ายสว่าง
     if (!need) { h && h.remove(); return; }
     if (h) return;
     h = document.createElement('div'); h.id = 'fshint';
@@ -675,9 +707,11 @@ VIEWS.display = (root, hash) => {
   setTimeout(hint, 600);
   // กลับมาแสดงผล (สลับแท็บ/ปลดล็อกจอ): อ่านสถานะล่าสุดทันที ไม่ต้องรอรอบดึงข้อมูลถัดไป
   const wake = () => { if (document.hidden) return; local(); if (Display.bc) try { Display.bc.postMessage({ hello: 1 }); } catch (e) { } if (VIEWS.display.poll) { clearTimeout(VIEWS.display.pt); VIEWS.display.poll(); } };
-  document.addEventListener('visibilitychange', () => { wake(); if (!document.hidden) { try { navigator.wakeLock && navigator.wakeLock.request('screen').catch(() => { }); } catch (e) { } } });
+  document.addEventListener('visibilitychange', () => { wake(); if (!document.hidden) WakeL.req(); });
   addEventListener('pageshow', wake); addEventListener('focus', wake);
-  try { navigator.wakeLock && navigator.wakeLock.request('screen').catch(() => { }); } catch (e) { }
+  WakeL.req();
+  // v2.7.25: เช็กเวลาปิด/เปิดจอทุก 30 วิ (เปลี่ยนสถานะเมื่อไรค่อยวาดใหม่)
+  clearInterval(VIEWS.display.zt); VIEWS.display.zt = setInterval(() => { if (location.hash.indexOf('#display') !== 0) return clearInterval(VIEWS.display.zt); const z = DispSleep.due(); if (z !== DispSleep.want) draw(cur); }, 30000);
 };
 
 VIEWS.displayset = el => {
@@ -701,7 +735,7 @@ VIEWS.displayset = el => {
      <label class="row" style="margin-bottom:6px"><input type="radio" name="lgm" value="image" ${dc.logoMode === 'image' ? 'checked' : ''}> รูปโลโก้ของร้าน (แนวนอน · พื้นโปร่งใสจะสวยที่สุด)</label>
      <label class="row" style="margin-bottom:8px"><input type="radio" name="lgm" value="name" ${dc.logoMode === 'name' ? 'checked' : ''}> ชื่อร้านแบบตัวอักษร</label>
      <div id="lgup" style="margin-bottom:8px"><label class="btn ghost sm">อัปโหลดรูปโลโก้<input type="file" accept="image/*" id="lgf" hidden></label></div>
-     <div id="lgp"></div><div class="tiny muted" style="margin-top:6px">กดบันทึกด้านล่าง แล้วจอลูกค้าทุกเครื่องจะเปลี่ยนภายใน ~30 วินาที</div></div><div class="card" id="snc"></div><div class="card" id="idc"></div><div class="card" id="cic"></div><div class="card" id="adc"></div><div class="card"><h3>ข้อความบนจอ</h3><label class="f"><span>ข้อความต้อนรับ</span><input class="in" id="wc" value="${esc(dc.welcome)}"></label><label class="f"><span>ข้อความโปรโมชัน (แสดงตอนว่าง)</span><input class="in" id="pm" value="${esc(dc.promo)}" placeholder="เช่น ส่งฟรี! สั่งครบ 300 บาท โทร 092-806-5163"></label><button class="btn green block" id="sv">บันทึก</button></div>` + shH('🔌 เชื่อมจอลูกค้ากับเครื่องนี้', 'ทำที่เครื่องขายแต่ละเครื่อง (ครั้งเดียว)') + pairH
+     <div id="lgp"></div><div class="tiny muted" style="margin-top:6px">กดบันทึกด้านล่าง แล้วจอลูกค้าทุกเครื่องจะเปลี่ยนภายใน ~30 วินาที</div></div><div class="card" id="snc"></div><div class="card" id="slc"></div><div class="card" id="idc"></div><div class="card" id="cic"></div><div class="card" id="adc"></div><div class="card"><h3>ข้อความบนจอ</h3><label class="f"><span>ข้อความต้อนรับ</span><input class="in" id="wc" value="${esc(dc.welcome)}"></label><label class="f"><span>ข้อความโปรโมชัน (แสดงตอนว่าง)</span><input class="in" id="pm" value="${esc(dc.promo)}" placeholder="เช่น ส่งฟรี! สั่งครบ 300 บาท โทร 092-806-5163"></label><button class="btn green block" id="sv">บันทึก</button></div>` + shH('🔌 เชื่อมจอลูกค้ากับเครื่องนี้', 'ทำที่เครื่องขายแต่ละเครื่อง (ครั้งเดียว)') + pairH
     : pairH + `<div class="card"><h3>หน้าจอ · โฆษณา · โลโก้บนจอลูกค้า</h3><div class="small muted" style="margin-bottom:10px">เจ้าของร้านเป็นผู้ตั้งค่า (จากมือถือหรือเครื่องไหนก็ได้) — เครื่องนี้ดึงการตั้งค่าใหม่ไปแสดงบนจอลูกค้าเองภายใน ~30 วินาทีหลังเจ้าของบันทึก</div><button class="btn ghost block" id="dpull">🔄 ดึงการตั้งค่าล่าสุดตอนนี้</button></div>`);
   const dpl = $('#dpull', el); if (dpl) dpl.onclick = async () => { if (!S.apiUrl) return toast('ยังไม่ได้เชื่อมต่อเซิร์ฟเวอร์', 1); dpl.disabled = true; const ch = await Display.pullSettings(true); dpl.disabled = false; toast(ch ? '✓ อัปเดตจอลูกค้าตามการตั้งค่าล่าสุดแล้ว' : ch === false ? '✓ การตั้งค่าเป็นล่าสุดแล้ว' : 'ดึงการตั้งค่าไม่สำเร็จ — ตรวจอินเทอร์เน็ต', ch == null ? 1 : 0); };
   $('#op', el).onclick = async () => {
@@ -723,6 +757,7 @@ VIEWS.displayset = el => {
   const adc = $('#adc', el); if (adc) adSettings(adc);
   const idc = $('#idc', el); if (idc) idleSettings(idc);
   const snc = $('#snc', el); if (snc) soundSettings(snc);
+  const slc = $('#slc', el); if (slc) sleepSettings(slc);
   const cic = $('#cic', el);
   if (cic) { const dr = () => { cic.innerHTML = `<h3>ลูกค้ากรอกข้อมูลบนจอลูกค้า</h3><label class="row" style="margin:4px 0"><input type="checkbox" id="ci" ${custInputOn() ? 'checked' : ''}> <b>เปิดให้ลูกค้ากดกรอกเลขบัญชี / เบอร์โทร / เลขบิล ที่จอลูกค้า</b></label>
       <div class="small muted">ใช้ได้เมื่อจอลูกค้าเป็นจอทัชสกรีน (แท็บเล็ต/มือถือ) · ถ้าเป็นจอเสริมที่แตะไม่ได้ ให้ปิด — จอลูกค้าจะแสดงเลขบัญชี ธนาคาร เครือข่าย เบอร์ และยอด ที่พนักงานกรอก ให้ลูกค้าตรวจสอบอย่างเดียว (แสดงทั้งเปิดและปิด)</div>`;
@@ -923,6 +958,32 @@ function idleSettings(box) {
   $$('#ist button', box).forEach(b => b.onclick = () => { read(); c.style = b.dataset.s; pv(); saveNow().then(() => toast('บันทึกแบบหน้าจอตอนว่างแล้ว — จอลูกค้าเปลี่ยนภายใน ~30 วินาที')).catch(e => toast(e.message, 1)); });   // v2.7.13: แตะเลือกแบบ = บันทึกเลย
   $('#isv', box).onclick = async () => { read(); try { busy(1); await saveSetting('displayCfg', { ...cfg('displayCfg', {}), idle: { ...c } }); busy(0); toast('บันทึกแล้ว — จอลูกค้าเปลี่ยนภายในไม่กี่วินาที'); Display.repush && Display.repush(); } catch (e) { busy(0); toast(e.message, 1); } };
   pv(); drawVids();
+}
+
+// v2.7.25: ปิดจอลูกค้าตอนปิดร้าน (เจ้าของร้าน) — เปลี่ยนแล้วบันทึกทันที ใช้กับจอลูกค้าทุกเครื่อง
+function sleepSettings(box) {
+  const c = slpCfg();
+  box.innerHTML = `<h3 style="margin-bottom:4px">🌙 ปิดจอลูกค้าตอนปิดร้าน</h3>
+    <div class="small muted" style="margin-bottom:8px">ถึงเวลาปิด จอลูกค้าหยุดวิดีโอและเสียง ขึ้นจอดำ แล้วจอดับเองตามเวลาพักหน้าจอของแท็บเล็ต (ประหยัดแบต) · ใช้กับจอลูกค้าทุกเครื่อง</div>
+    <label class="row" style="margin-bottom:2px"><input type="checkbox" id="z_on" ${c.on ? 'checked' : ''}> <b style="white-space:nowrap">เปิดใช้</b></label>
+    <div class="tiny muted" style="margin:0 0 10px 28px">ช่วงเทศกาลเปิดดึก: ปิดสวิตช์นี้ หรือกด “เทศกาล · ปิดเที่ยงคืน”</div>
+    <div id="z_more" style="${c.on ? '' : 'opacity:.45;pointer-events:none'}">
+      <div class="row" style="gap:12px;flex-wrap:wrap;margin-bottom:8px">
+        <label class="row small" style="gap:6px">ปิดจอ <input class="in" type="time" id="z_off" value="${c.off}" style="width:130px"></label>
+        <label class="row small" style="gap:6px">เปิดจอ <input class="in" type="time" id="z_open" value="${c.open}" style="width:130px"></label>
+      </div>
+      <div class="row" style="gap:6px;flex-wrap:wrap;margin-bottom:8px"><span class="small muted">ตั้งเร็ว:</span><button class="btn ghost sm" data-zp="20:00">ปกติ · ปิด 20:00</button><button class="btn ghost sm" data-zp="00:00">เทศกาล · ปิดเที่ยงคืน</button></div>
+    </div>
+    <div class="small" id="z_st" style="margin-bottom:6px"></div>
+    <div class="tiny muted" style="line-height:1.6">• ตั้ง “ระยะหมดเวลาหน้าจอ” ของแท็บเล็ตจอลูกค้าไว้ 1–2 นาที (ตั้งค่า › หน้าจอ) จอจะดับหลังขึ้นจอดำ<br>• ตอนเช้าหน้าเว็บสั่งเปิดจอเองไม่ได้ — กดปุ่มเปิดหรือแตะจอ 1 ครั้ง (ถ้าแท็บเล็ตไม่ได้ตั้งรหัสล็อก จะกลับมาเล่นทันที)<br>• ระหว่างปิดจอ ถ้าพนักงานคิดเงิน จอลูกค้ายังแสดงรายการตามปกติ · แตะจอดำ = เปิดชั่วคราว 15 นาที</div>`;
+  const st = () => { const n = $('#z_st', box); if (n) n.innerHTML = !c.on ? '<span class="muted">ปิดใช้อยู่ — จอลูกค้าเปิดตลอด</span>' : c.off === c.open ? '<span style="color:var(--red)">เวลาปิดกับเวลาเปิดต้องไม่เท่ากัน</span>' : inSleep(c) ? `ตอนนี้อยู่ในช่วงปิดจอ · กลับมาเวลา <b>${hmTxt(c.open)}</b>` : `ตอนนี้จอเปิดอยู่ · ปิดจอเวลา <b>${hmTxt(c.off)}</b> เปิดอีกครั้ง <b>${hmTxt(c.open)}</b>`; };
+  let t;
+  const save = () => { st(); clearTimeout(t); t = setTimeout(() => saveSetting('displaySleep', c).then(() => { Display.A = null; Display.repush && Display.repush(); toast(c.on ? `ตั้งปิดจอลูกค้า ${hmTxt(c.off)} – เปิด ${hmTxt(c.open)} แล้ว` : 'ปิดการปิดจออัตโนมัติแล้ว — จอลูกค้าเปิดตลอด'); }).catch(e => toast(e.message, 1)), 500); };
+  $('#z_on', box).onchange = e => { c.on = e.target.checked; $('#z_more', box).style.cssText = c.on ? '' : 'opacity:.45;pointer-events:none'; save(); };
+  $('#z_off', box).onchange = e => { if (e.target.value) { c.off = e.target.value; save(); } };
+  $('#z_open', box).onchange = e => { if (e.target.value) { c.open = e.target.value; save(); } };
+  $$('[data-zp]', box).forEach(b => b.onclick = () => { c.off = b.dataset.zp; $('#z_off', box).value = c.off; save(); });
+  st();
 }
 
 // v2.7.16: เสียงบนจอลูกค้า (เจ้าของร้าน) — เปลี่ยนแล้วบันทึกทันที ใช้กับจอลูกค้าทุกเครื่อง

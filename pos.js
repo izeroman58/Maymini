@@ -469,23 +469,32 @@ async function payQR(amount, mode) {
 /* ---------- v2.7.19: พูดสรุปการชำระเงินให้ลูกค้าฟัง (ประเภทชำระ · รับเงิน · เงินทอน) — เปิด/ปิดที่ไอคอนลำโพงบนหน้าขาย ---------- */
 const PayVoice = {
   on() { return LS.get('payVoice', true) === true; },
-  baht(v) { v = Math.round(num(v) * 100) / 100; const b = Math.floor(v), st = Math.round((v - b) * 100); return (b ? b + ' บาท' : (st ? '' : 'ศูนย์ บาท')) + (st ? ' ' + st + ' สตางค์' : ''); },
+  unit() { return LS.get('payVoiceBaht', true) !== false; },   // v2.7.25: สวิตช์คำว่า "บาท" ท้ายตัวเลข
+  baht(v) {
+    v = Math.round(num(v) * 100) / 100; const b = Math.floor(v), st = Math.round((v - b) * 100);
+    if (!this.unit()) return st ? v.toFixed(2) : String(b || 'ศูนย์');   // ปิด "บาท" → ตัวเลขล้วนทุกกรณี (ร้านไม่ทอนสตางค์)
+    return st ? (b ? b + ' บาท ' : '') + st + ' สตางค์' : (b ? b : 'ศูนย์') + ' บาท';
+  },
+  // v2.7.25: แบบสั้น — "รับเงินสด 200 บาท , ทอน 20 บาท , ขอบคุณค่ะ" · เงินเชื่อพูดแค่ "ขอบคุณค่ะ" (ไม่ประกาศให้คนอื่นได้ยิน)
   text(total, payments, cash, change) {
-    const N = { cash: 'เงินสด', transfer: 'การโอนเงิน', welfare: 'บัตรสวัสดิการ', credit: 'เงินเชื่อ' }, L = payments || [], T = [...new Set(L.map(p => p.type))];
-    const parts = ['ยอดรวม ' + this.baht(total)];
-    if (T.length > 1) parts.push('ชำระ ' + L.map(p => (N[p.type] || 'อื่น ๆ') + ' ' + this.baht(p.amount)).join(' และ '));
-    else if (T[0] === 'credit') parts.push('บันทึกเป็นเงินเชื่อ');
-    else parts.push('ชำระด้วย' + (N[T[0]] || 'อื่น ๆ'));
-    if (num(cash) > 0) { parts.push('รับเงิน ' + this.baht(cash)); parts.push(num(change) > 0 ? 'เงินทอน ' + this.baht(change) : 'พอดี ไม่มีเงินทอน'); }
-    else if (T.length === 1 && T[0] !== 'credit') parts.push('ได้รับเงินแล้ว');
+    const N = { cash: 'เงินสด', transfer: 'เงินโอน', welfare: 'บัตรสวัสดิการ' }, L = (payments || []).filter(p => p.type !== 'credit' && num(p.amount) > 0);
+    const parts = [];
+    const nc = L.filter(p => p.type === 'cash').length;   // เงินสดก้อนเดียว → พูดยอดที่ลูกค้ายื่นจริง (ไม่ใช่ยอดที่ตัด)
+    L.forEach((p, i) => parts.push((i ? '' : 'รับ') + (N[p.type] || 'อื่น ๆ') + ' ' + this.baht(p.type === 'cash' && nc === 1 && num(cash) > 0 ? cash : p.amount)));
+    if (num(change) > 0) parts.push('ทอน ' + this.baht(change));
+    else if (L.length === 1 && L[0].type === 'cash' && num(cash) > 0) parts[0] += ' พอดี';
     parts.push('ขอบคุณค่ะ');
     return parts.join(' , ');
   },
-  say(total, payments, cash, change) {
+  // v2.7.25: ทวนยอดตอนกดปุ่มชำระเงิน
+  total(v) { this.speak('รวม ' + this.baht(v)); },
+  say(total, payments, cash, change) { this.speak(this.text(total, payments, cash, change)); },
+  speak(txt) {
     if (!this.on() || !window.speechSynthesis) return;
     const v = Voice.v || Voice.pick(); if (!v) { if (!this.warned) { this.warned = 1; toast('เสียงพูดยอดเงิน: เครื่องนี้ยังไม่มีเสียงภาษาไทย — แตะไอคอนลำโพงเพื่อดูวิธีติดตั้ง', 1, 5000); } return; }
-    try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(this.text(total, payments, cash, change)); u.lang = 'th-TH'; u.voice = v; u.rate = 1.05; u.volume = 1; speechSynthesis.speak(u); } catch (e) { }
+    try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(txt); u.lang = 'th-TH'; u.voice = v; u.rate = 1.05; u.volume = 1; speechSynthesis.speak(u); } catch (e) { }
   },
+  toggleUnit() { const on = !this.unit(); LS.set('payVoiceBaht', on); toast(on ? 'พูดคำว่า "บาท" ท้ายตัวเลข' : 'ไม่พูดคำว่า "บาท" — เช่น "รวม 180"'); },
   toggle() {
     const on = !this.on(); if (on && !window.speechSynthesis) return toast('เครื่อง/เบราว์เซอร์นี้ไม่รองรับเสียงพูด', 1);
     LS.set('payVoice', on); $$('.ppv').forEach(b => { b.classList.toggle('off', !on); b.title = on ? 'พูดยอดเงินให้ลูกค้า: เปิด' : 'พูดยอดเงินให้ลูกค้า: ปิด'; });
@@ -1219,6 +1228,7 @@ const POS = {
         ['เครื่องคิดเลข', '<rect x="4.5" y="2.5" width="15" height="19" rx="2"/><rect x="7.5" y="5.5" width="9" height="4" rx="1"/><path d="M8 13h.01M12 13h.01M16 13h.01M8 17h.01M12 17h.01M16 17h.01"/>', () => Calc.open()],
         pconn().drawer && ['เปิดลิ้นชัก', '<rect x="2.5" y="10" width="19" height="10" rx="1.5"/><path d="M4.5 10l2-5.5h11l2 5.5"/><path d="M9.5 15h5"/>', () => RP.kick().then(() => toast('เปิดลิ้นชักแล้ว'), e => toast(e.message, 1))],
         [PayVoice.on() ? 'พูดยอดเงินให้ลูกค้า: เปิด' : 'พูดยอดเงินให้ลูกค้า: ปิด', '<path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/>', () => { PayVoice.toggle(); const b = $('#ppv'); if (b) b.innerHTML = PayVoice.icon(PayVoice.on()); }],
+        PayVoice.on() && [PayVoice.unit() ? 'พูดคำว่า "บาท": เปิด' : 'พูดคำว่า "บาท": ปิด', '<path d="M12 1v22M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/>', () => PayVoice.toggleUnit()],
         ['เครื่องยิงบาร์โค้ด', IC.scan, () => go('scannerset')],
         ['จอลูกค้า', IC.monitor, () => go('displayset')]] },
       { t: 'หน้าขาย', ic: IC.grid, items: [
@@ -1238,6 +1248,7 @@ const POS = {
     if (this.sm) { this.sm = false; this._searchScan = null; }
     if (!can('sell')) return toast('ไม่มีสิทธิ์ขาย', 1);
     this.pay = { type: 'cash', payments: [], split: false };
+    PayVoice.total(this.totals().total);   // v2.7.25: ทวนยอด "รวม 180 บาท"
     $('#pos', this.el).classList.remove('showT');
     this.render();
   },
