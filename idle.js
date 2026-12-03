@@ -204,6 +204,12 @@ function idleScene(s, preview, opt = {}) {
   IdleFont.ensure(c);
   const fw = (x, y, r, col, d) => `<g class="fw" style="transform-origin:${x}px ${y}px;animation-delay:${d}s">${Array.from({ length: 12 }, (_, i) => { const a = i * Math.PI / 6, r1 = r * .35, r2 = r; return `<line x1="${x + Math.cos(a) * r1}" y1="${y + Math.sin(a) * r1}" x2="${x + Math.cos(a) * r2}" y2="${y + Math.sin(a) * r2}" stroke="${col}" stroke-width="5" stroke-linecap="round"/>`; }).join('')}<circle cx="${x}" cy="${y}" r="${r * .16}" fill="none" stroke="${col}" stroke-width="5"/></g>`;
   const fx = (on) => on ? `<svg class="ibg fxo" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${[[220, 160, 110, '#F2735E', 0], [1380, 180, 90, '#A98BC9', 1.1], [820, 120, 70, '#F4A21C', 2], [1250, 700, 80, '#1FB35B', .6], [300, 720, 70, '#E84393', 1.7]].map(a => fw(...a)).join('')}</svg><div class="iconf">${Array.from({ length: 22 }, (_, i) => `<i style="left:${(i * 31 + 5) % 100}%;background:${['#E8432E', '#1FB35B', '#F4A21C', '#4E9BD6', '#E84393'][i % 5]};animation-delay:${-(i * 1.07) % 9}s;animation-duration:${6 + (i % 6)}s"></i>`).join('')}</div><div class="isparkle">${Array.from({ length: 10 }, (_, i) => `<b style="left:${(i * 47 + 9) % 96}%;top:${(i * 29 + 7) % 90}%;animation-delay:${i * .37}s">✦</b>`).join('')}</div>` : '';
+  // v2.7.27: หน้าเล่นวิดีโอ = ภาพเคลื่อนไหวตามธีมเสมอ (ข้อความข้าง ๆ วิดีโอ) · ภาพนิ่ง/สไลด์ใช้เฉพาะจอว่าง/จอรอ
+  if ((c.style === 'still' || c.style === 'slides') && !opt.novid && idleVids(c).length) c.style = 'festive';
+  if (c.style === 'still') {   // ภาพนิ่ง: ภาพเดียวตามธีม/เทศกาล ไม่ซูม ไม่มีข้อความ ไม่สไลด์ (เอฟเฟกต์ซ้อนได้จากแท็บเอฟเฟกต์)
+    const L = (c.slides || []).filter(x => x && x.id), pick = L.find(x => x.th === th) || L.find(x => !x.th || x.th === 'all') || L[0];
+    return `<div class="idsc still th-${th}${preview ? ' pv' : ''}" data-still="${pick ? esc(pick.id) : ''}" data-fit="${c.sfit === 'contain' ? 'contain' : 'cover'}"><div class="isl"></div>${pick ? '' : '<div class="iempty">ยังไม่มีภาพนิ่ง — เพิ่มภาพที่ เพิ่มเติม › จอลูกค้า › หน้าจอ · ธีม</div>'}</div>`;
+  }
   if (c.style === 'slides') {
     const L = (c.slides || []).filter(x => x && x.id);
     return `<div class="idsc slides${preview ? ' pv' : ''}" style="--if:${esc(IdleFont.family(c))}" data-sec="${Math.max(3, +c.sec || 8)}" data-fit="${c.fit === 'cover' ? 'cover' : 'contain'}" data-ids="${esc(L.map(x => x.id).join(','))}"><div class="isl"></div>${fx(c.fx !== false)}${L.length ? '' : '<div class="iempty">ยังไม่มีภาพ — เพิ่มภาพที่ เพิ่มเติม › จอลูกค้า › หน้าจอตอนว่าง</div>'}${c.phone ? `<div class="icta" style="position:absolute;right:3cqw;bottom:3cqh"><div class="iph">📞 สั่งเลย โทร. <b>${esc(c.phone)}</b></div></div>` : ''}</div>`;
@@ -276,8 +282,12 @@ function idleSlides(root) {
   };
   next();
 }
+function idleStill(root) {
+  const sc = $('.idsc.still[data-still]', root); if (!sc || sc._run || !sc.dataset.still) return; sc._run = 1;
+  AdFiles.url(sc.dataset.still).then(u => { if (!sc.isConnected) return; const im = document.createElement('img'); im.src = u; im.alt = ''; im.style.cssText = `position:absolute;inset:0;width:100%;height:100%;object-fit:${sc.dataset.fit}`; $('.isl', sc).appendChild(im); }).catch(() => { });
+}
 function idleAfter(root) {
-  idleSlides(root); $$('.iqr[data-qr]', root).forEach(q => { const t = q.dataset.qr; q.removeAttribute('data-qr'); (window.qrDataUrl ? qrDataUrl(t, 6) : Promise.reject()).then(src => { q.innerHTML = `<img src="${src}" alt="">`; }).catch(() => q.remove()); }); }
+  idleSlides(root); idleStill(root); $$('.iqr[data-qr]', root).forEach(q => { const t = q.dataset.qr; q.removeAttribute('data-qr'); (window.qrDataUrl ? qrDataUrl(t, 6) : Promise.reject()).then(src => { q.innerHTML = `<img src="${src}" alt="">`; }).catch(() => q.remove()); }); }
 (function () {
   const st = document.createElement('style');
   st.textContent = `.idsc{position:relative;width:100%;height:100%;overflow:hidden;background:#FFFDFB;container-type:size;font-family:"Sarabun","Noto Sans Thai",sans-serif;color:#2B2B2B}
@@ -365,7 +375,7 @@ function idleAfter(root) {
 }
 @container (max-aspect-ratio: 1/1){.idsc .ilay{grid-template-columns:1fr;grid-template-rows:auto 1fr auto auto;padding-bottom:12cqh}.idsc .ibot,.idsc .icta{grid-column:1;justify-self:center;text-align:center}.idsc .ibig{font-size:15cqmin}}
 .idsc,.idsc .iwel,.idsc .ihd,.idsc .isub,.idsc .iph{font-family:var(--if,"Prompt")}.idsc .iln,.idsc .inote{font-family:var(--if,"Sarabun")}
-.idsc.slides{background:#fff}.idsc .isl{position:absolute;inset:0}.idsc .isl .is{position:absolute;inset:0;width:100%;height:100%;opacity:0;transition:opacity 1.2s ease;animation:ikb1 9s ease-in-out forwards}.idsc .isl .is.on{opacity:1}.idsc .isl .is.kb2{animation-name:ikb2}
+.idsc.slides,.idsc.still{background:#fff}.idsc .isl{position:absolute;inset:0}.idsc .isl .is{position:absolute;inset:0;width:100%;height:100%;opacity:0;transition:opacity 1.2s ease;animation:ikb1 9s ease-in-out forwards}.idsc .isl .is.on{opacity:1}.idsc .isl .is.kb2{animation-name:ikb2}
 @keyframes ikb1{from{transform:scale(1)}to{transform:scale(1.06) translate(-1%,-1%)}}@keyframes ikb2{from{transform:scale(1.06) translate(1%,1%)}to{transform:scale(1)}}
 .idsc .fxo{pointer-events:none}.idsc .iempty{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#888;font-size:3cqmin;text-align:center;padding:4cqw}
 .idsc .isparkle{position:absolute;inset:0;pointer-events:none}.idsc .isparkle b{position:absolute;color:#FFD54F;font-size:3.4cqmin;text-shadow:0 0 1cqmin #fff;animation:isp 2.6s ease-in-out infinite;opacity:0}

@@ -567,7 +567,7 @@ VIEWS.display = (root, hash) => {
       if (s && s.idle && s.idle.style !== 'off' && window.idleScene) {
         const vids = (window.idleVids ? idleVids(s.idle) : []);
         // v2.7.26: ช่วงรอเล่นวิดีโอ (หลังคิดเงิน/ลูกค้ากดเบอร์) = หน้าจอแบบไม่มีวิดีโอ (จัดวางแยกได้) · ธีมตามวันที่
-        const hide = !!(vids.length && IdleVid.hold && (s.idle.ilay === 'std' || s.idle.ilay === 'free')), th = window.idleTheme ? idleTheme(s.idle) : '';
+        const hide = !!(vids.length && IdleVid.hold && (s.idle.ilay === 'std' || s.idle.ilay === 'free' || s.idle.style === 'still' || s.idle.style === 'slides')), th = window.idleTheme ? idleTheme(s.idle) : '';
         DispSleep.th = th;
         const vfull = vids.length && !hide && idleVLay(s.idle) === 'full';   // v2.7.17: วิดีโอเต็มจอ เหลือแถบแดงบน (ค่าเริ่มต้น)
         IdleVid.full = !!vfull;
@@ -807,8 +807,8 @@ function idleSettings(box, tabOf = () => 'look') {
       <div id="ipv" style="position:relative;aspect-ratio:16/9;width:min(100%,calc(44vh * 16 / 9));margin:0 auto 6px;border-radius:12px;overflow:hidden;box-shadow:0 2px 10px #0002"></div>
       <div class="tiny muted" id="ipvn" style="margin-bottom:4px"></div></div>
     <section data-tab="look">
-      ${H(1, 'รูปแบบหน้าจอตอนว่าง')}
-      <div class="seg" id="ist" style="flex-wrap:wrap"><button data-s="festive">🎞️ ภาพเคลื่อนไหวตามธีม</button><button data-s="slides">🖼️ ภาพของร้าน (สไลด์โชว์)</button><button data-s="off">แบบเดิม</button></div>
+      ${H(1, 'จอว่าง / จอรอเล่นวิดีโอ ใช้แบบไหน', 'หน้าเล่นวิดีโอใช้ภาพเคลื่อนไหวตามธีมเสมอ (ข้อความอยู่ข้าง ๆ วิดีโอ)')}
+      <div class="seg" id="ist" style="flex-wrap:wrap"><button data-s="festive">🎞️ ภาพเคลื่อนไหว</button><button data-s="still">🖼️ ภาพนิ่ง</button><button data-s="slides">🔁 สไลด์โชว์</button><button data-s="off">แบบเดิม</button></div>
       <div id="ithw">${H(2, 'ธีม / เทศกาล', 'แตะเลือก = บันทึกทันที · จอลูกค้าทุกเครื่องเปลี่ยนภายใน ~30 วินาที')}
         <div id="ith" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:8px">${IDLE_THEME_LIST.map(([k, ic, t]) => `<button class="btn ghost" data-th="${k}" style="flex-direction:column;min-height:72px;padding:8px 4px;font-size:13px;line-height:1.25"><span style="font-size:26px">${ic}</span>${t}</button>`).join('')}</div>
         <div id="ithauto" class="small" style="margin-top:8px;background:var(--bg);border-radius:10px;padding:8px 10px"></div>
@@ -817,7 +817,7 @@ function idleSettings(box, tabOf = () => 'look') {
           ${[['xmas', '🎄 คริสต์มาส'], ['newyear', '🎆 ปีใหม่'], ['songkran', '💦 สงกรานต์']].map(([k, t]) => `<label class="f"><span>${t}</span><input class="in" data-g="${k}" value="${esc(G[k] || '')}" placeholder="${esc(IDLE_GREET[k]())}"></label>`).join('')}
           <div class="tiny muted">เว้นว่าง = ใช้ข้อความในช่องสีเทา (ปีใหม่เปลี่ยนเลข พ.ศ. ให้เอง)</div></details></div>
       <div id="isl"></div>
-      <div id="ifs">${H(3, 'ข้อความบนจอ', 'แก้แล้วดูตัวอย่างด้านบน แล้วกดบันทึกด้านล่าง')}
+      <div id="ifs">${H(3, 'ข้อความบนจอ')}<div class="small muted" id="ifsh" style="margin:-4px 0 8px"></div>
         <label class="f"><span>ข้อความต้อนรับ (ใต้โลโก้)</span><input class="in" id="wc" value="${esc(dc0.welcome || '')}"></label>
         ${F('info', 'ข้อความใต้ข้อความต้อนรับ (บรรทัดละ 1 ข้อ เช่น ที่อยู่ เวลาเปิด-ปิด)', 'บ้านกะเลา ต.หมื่นศรี อ.สำโรงทาบ จ.สุรินทร์\nเปิดทุกวัน 06.00 - 20.00 น.', true)}
         <div class="grid2">${F('sub', 'ข้อความตัวหนา', 'เช่น สั่งสินค้าตั้งแต่ 300 บาทขึ้นไป')}${F('note', 'หมายเหตุตัวเล็ก', 'เช่น ในระยะทางไม่เกิน 5 กิโลเมตร')}</div>
@@ -838,7 +838,7 @@ function idleSettings(box, tabOf = () => 'look') {
   // ---- ตัวอย่างสด ----
   const pv = () => {
     read();
-    const tab = tabOf(), vids = idleVids(c), sep = c.ilay === 'std' || c.ilay === 'free';
+    const tab = tabOf(), vids = idleVids(c), sep = c.ilay === 'std' || c.ilay === 'free' || c.style === 'still' || c.style === 'slides';
     if (!vids.length) pvMode = 'idle';
     $$('#ipm button', box).forEach(b => { b.classList.toggle('on', b.dataset.m === pvMode); b.disabled = b.dataset.m === 'vid' && !vids.length; });
     $$('#ist button', box).forEach(b => b.classList.toggle('on', b.dataset.s === (c.style === 'clean' ? 'festive' : c.style)));
@@ -848,7 +848,8 @@ function idleSettings(box, tabOf = () => 'look') {
       <label class="row" style="gap:6px;margin-top:6px">วันปกติใช้ <select class="in" id="ith0" style="width:auto;min-height:36px">${['normal', 'clean', 'country'].map(k => `<option value="${k}" ${(c.theme0 || 'normal') === k ? 'selected' : ''}>${thName(k)}</option>`).join('')}</select></label>` : `ธีมตอนนี้: <b>${thName(th)}</b>`;
     const t0 = $('#ith0', box); if (t0) t0.onchange = () => { c.theme0 = t0.value; saveQ('บันทึกธีมวันปกติแล้ว'); };
     $('#ithw', box).style.display = c.style === 'off' ? 'none' : '';
-    $('#ifs', box).style.display = c.style === 'slides' ? 'none' : '';
+    $('#ifs', box).style.display = c.style === 'slides' && !idleVids(c).length ? 'none' : '';
+    $('#ifsh', box).textContent = c.style === 'still' || c.style === 'slides' ? 'ใช้กับหน้าเล่นวิดีโอ (ข้อความข้าง ๆ วิดีโอ) · แก้แล้วกดบันทึกด้านล่าง' : 'แก้แล้วดูตัวอย่างด้านบน แล้วกดบันทึกด้านล่าง';
     drawSlides();
     $('#ipvn', box).innerHTML = c.style === 'off' ? '' : `ธีม: <b>${thName(th)}</b> · เอฟเฟกต์: <b>${(FX_LIST.find(x => x[0] === fxt) || [, , 'ไม่มี'])[2]}</b>${pvMode === 'idle' && vids.length ? ' · แสดงช่วงรอเล่นวิดีโอหลังคิดเงิน' : ''}`;
     const p = $('#ipv', box);
@@ -857,7 +858,7 @@ function idleSettings(box, tabOf = () => 'look') {
     p.innerHTML = idleScene(sObj(), true, { novid: novid && (sep || !vids.length) });
     if (novid && vids.length && !sep) { const w = $('.ivw', p); if (w) w.style.visibility = 'hidden'; }   // ผังเดียวกับตอนเล่นวิดีโอ ซ่อนกรอบวิดีโอ
     if (!novid && idleVLay(c) === 'full') { const w = $('.ivw', p), sc = $('.idsc', p); if (w && sc) { sc.style.position = 'relative'; w.style.cssText = 'position:absolute;inset:0;z-index:5;max-width:none;width:100%;height:100%;border-radius:0;margin:0'; sc.appendChild(w); } }
-    if (tab === 'pos' && ((novid && (c.ilay === 'free' || (!vids.length && c.ilay === 'free'))) || (!novid && idleVLay(c) === 'free'))) posEdit(p, novid);
+    if (tab === 'pos' && ((novid && c.style === 'festive' && c.ilay === 'free') || (!novid && vids.length && idleVLay(c) === 'free'))) posEdit(p, novid);
     idleAfter(p);
     DispFx.apply(p, c, 'idle');
   };
@@ -901,10 +902,11 @@ function idleSettings(box, tabOf = () => 'look') {
   const drawPos = () => {
     const w = $('#ipos', box); if (!w) return; const vids = idleVids(c), il = c.ilay === 'std' || c.ilay === 'free' ? c.ilay : vids.length ? 'auto' : 'std';
     const seg = (attr, cur, L) => `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(96px,1fr));gap:6px;margin-top:6px">${L.map(([k, t, ic]) => `<button class="btn ${cur === k ? 'primary' : 'ghost'}" ${attr}="${k}" style="flex-direction:column;padding:8px 4px;font-size:13px;line-height:1.25;min-height:64px"><span style="font-size:22px">${ic}</span>${t}</button>`).join('')}</div>`;
-    const editing = pvMode === 'idle' ? il === 'free' : vids.length && idleVLay(c) === 'free';
-    w.innerHTML = (c.style !== 'festive' && c.style !== 'clean' ? '<div class="alert amber" style="margin-top:8px">จัดวางได้เมื่อเลือกรูปแบบ "ภาพเคลื่อนไหวตามธีม" ในแท็บ 🎨 หน้าจอ · ธีม</div>' : '') +
-      H(1, '🖼️ จอว่าง / จอรอเล่นวิดีโอ', vids.length ? 'หน้าที่แสดงตอนไม่มีลูกค้า และช่วงรอหลังคิดเงินก่อนเล่นวิดีโอต่อ' : 'หน้าที่แสดงตอนไม่มีลูกค้า') +
-      seg('data-il', il, (vids.length ? [['auto', 'เหมือนตอนเล่นวิดีโอ', '⧉']] : []).concat([['std', 'มาตรฐาน', '▦'], ['free', 'จัดวางเอง (ลากวาง)', '✥']])) +
+    const editing = pvMode === 'idle' ? (c.style === 'festive' || c.style === 'clean') && il === 'free' : vids.length && idleVLay(c) === 'free';
+    const mv = c.style === 'festive' || c.style === 'clean';
+    w.innerHTML = H(1, '🖼️ จอว่าง / จอรอเล่นวิดีโอ', vids.length ? 'หน้าที่แสดงตอนไม่มีลูกค้า และช่วงรอหลังคิดเงินก่อนเล่นวิดีโอต่อ' : 'หน้าที่แสดงตอนไม่มีลูกค้า') +
+      (mv ? seg('data-il', il, (vids.length ? [['auto', 'เหมือนตอนเล่นวิดีโอ', '⧉']] : []).concat([['std', 'มาตรฐาน', '▦'], ['free', 'จัดวางเอง (ลากวาง)', '✥']]))
+        : `<div class="small muted" style="background:var(--bg);border-radius:10px;padding:8px 10px">${c.style === 'still' ? '🖼️ ใช้ภาพนิ่ง — แสดงภาพเต็มจอ ไม่ต้องจัดวาง' : c.style === 'slides' ? '🔁 ใช้สไลด์โชว์ — แสดงภาพเต็มจอ ไม่ต้องจัดวาง' : 'แบบเดิม — ไม่ต้องจัดวาง'} (เปลี่ยนได้ที่แท็บ 🎨 หน้าจอ · ธีม)</div>`) +
       (vids.length ? H(2, '🎬 ตอนเล่นวิดีโอ') + seg('data-vl', idleVLay(c), [['full', 'เต็มจอ', '🖥️'], ['split', 'ซ้ายข้อมูล ขวาวิดีโอ', '◧'], ['band', 'วิดีโอใหญ่ + แถบล่าง', '⬒'], ['pip', 'วิดีโอมุมขวาบน', '◳'], ['free', 'จัดวางเอง (ลากวาง)', '✥']]) : '<div class="tiny muted" style="margin-top:8px">ยังไม่มีวิดีโอ — เพิ่มได้ที่แท็บ 🎬 วิดีโอ</div>') +
       `<div style="margin-top:12px;border-radius:12px;padding:10px 12px;background:${editing ? 'rgba(78,155,214,.16);border:1px solid rgba(78,155,214,.5)' : 'var(--bg)'}">${editing
         ? `<div class="small"><b>กำลังจัดวาง: ${pvMode === 'idle' ? '🖼️ จอว่าง / จอรอ' : '🎬 ตอนเล่นวิดีโอ'}</b> — บน <b>ตัวอย่างด้านบน</b> ลากย้ายโลโก้ ข้อความทีละบรรทัด QR เบอร์โทร${pvMode === 'idle' ? ' หัวข้อใหญ่ ป้ายเทศกาล' : ' ป้ายเทศกาล และกรอบวิดีโอ'} · ลากจุดฟ้ามุมขวาล่างเพื่อย่อ/ขยาย</div>
@@ -986,9 +988,43 @@ function idleSettings(box, tabOf = () => 'look') {
       drawVids(); pv(); if (n) toast(`เพิ่มคลิปแล้ว ${n} ไฟล์ — จอลูกค้าจะโหลดเก็บไว้ในเครื่องเอง`);
     };
   };
+const upSlides = async (e, done) => {
+    const files = [...e.target.files]; if (!files.length) return;
+    try {
+      for (let k = 0; k < files.length; k++) {
+        busy(1, `กำลังอัปโหลดภาพ ${k + 1}/${files.length}...`);
+        const im = await loadImg(URL.createObjectURL(files[k])), sc = Math.min(1, 1920 / im.width, 1080 / im.height), cv = document.createElement('canvas');
+        cv.width = Math.round(im.width * sc); cv.height = Math.round(im.height * sc); const x = cv.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, cv.width, cv.height); x.drawImage(im, 0, 0, cv.width, cv.height);
+        const du = cv.toDataURL('image/jpeg', .88);
+        const up = await api('upload', { kind: 'ad', name: files[k].name, mime: 'image/jpeg', base64: du });
+        await AdFiles.put(up.fileId, du);
+        (c.slides || (c.slides = [])).push({ id: up.fileId, name: files[k].name });
+      }
+      await saveNow(); busy(0); toast('เพิ่มภาพแล้ว'); done();
+    } catch (er) { busy(0); toast(er.message, 1); }
+  };
+  // v2.7.27: ภาพนิ่ง — ภาพเดียวเต็มจอ ไม่ซูม ไม่มีข้อความ ไม่สไลด์ · เลือกว่าภาพไหนใช้ช่วงเทศกาลไหน (ใช้รายการภาพเดียวกับสไลด์โชว์)
+  const drawStill = (w, L) => {
+    const TH = [['all', 'ทุกช่วง (ค่าเริ่มต้น)'], ['normal', '🎉 วันปกติ'], ['country', '🌾 ชนบท'], ['xmas', '🎄 คริสต์มาส'], ['newyear', '🎆 ปีใหม่'], ['songkran', '💦 สงกรานต์']];
+    const now = idleTheme(c), pick = L.find(x => x.th === now) || L.find(x => !x.th || x.th === 'all') || L[0];
+    w.innerHTML = H(0, '🖼️ ภาพนิ่ง', 'อัปโหลดภาพที่ออกแบบไว้ (แนวนอน 16:9 เช่น 1920×1080) · แสดงเต็มจอภาพเดียว ไม่ซูม ไม่มีข้อความ ไม่สไลด์ · ตั้งว่าภาพไหนใช้ช่วงไหน แล้วเลือกธีม "อัตโนมัติตามวันที่" ด้านบน ภาพจะเปลี่ยนเองตามเทศกาล') +
+      L.map((x, i) => `<div class="row" style="gap:8px;padding:8px 0;border-bottom:1px solid var(--line);flex-wrap:wrap"><div class="slt" data-id="${esc(x.id)}" style="width:112px;height:63px;border-radius:6px;background:#eee;overflow:hidden;flex:none;${pick === x ? 'outline:3px solid var(--green);outline-offset:1px' : ''}"></div>
+        <div class="grow" style="min-width:140px"><div class="small" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(x.name || 'ภาพ ' + (i + 1))}${pick === x ? ' <b style="color:var(--green)">· แสดงอยู่ตอนนี้</b>' : ''}</div>
+        <select class="in" data-sth="${i}" style="min-height:36px;margin-top:4px">${TH.map(([k, t]) => `<option value="${k}" ${(x.th || 'all') === k ? 'selected' : ''}>ใช้ช่วง: ${t}</option>`).join('')}</select></div>
+        <button class="btn ghost sm" data-rm="${i}">🗑</button></div>`).join('') +
+      `<div class="row" style="gap:8px;margin:10px 0;flex-wrap:wrap"><label class="btn sm">＋ เพิ่มภาพ<input type="file" id="isf" accept="image/*" multiple hidden></label>
+        <select class="in" id="isfit" style="width:auto;min-height:36px"><option value="cover">เต็มจอ (ตัดขอบเล็กน้อย)</option><option value="contain">แสดงทั้งภาพ</option></select></div>`;
+    $('#isfit', w).value = c.sfit === 'contain' ? 'contain' : 'cover';
+    $$('.slt', w).forEach(t => AdFiles.url(t.dataset.id).then(u => t.innerHTML = `<img src="${u}" style="width:100%;height:100%;object-fit:cover">`).catch(() => { }));
+    $$('[data-sth]', w).forEach(sl => sl.onchange = () => { const x = c.slides[+sl.dataset.sth]; if (sl.value === 'all') delete x.th; else x.th = sl.value; drawSlides(); saveQ('บันทึกแล้ว'); });
+    $('#isfit', w).onchange = e => { c.sfit = e.target.value; saveQ(); };
+    $$('[data-rm]', w).forEach(b => b.onclick = async () => { const x = c.slides[+b.dataset.rm]; if (!(await confirmDlg('ลบภาพนี้?', 'ลบ', true))) return; c.slides.splice(+b.dataset.rm, 1); try { busy(1); await saveNow(); api('adDelete', { id: x.id }).catch(() => { }); AdFiles.drop(x.id); busy(0); drawSlides(); pv(); } catch (e) { busy(0); toast(e.message, 1); } });
+    $('#isf', w).onchange = e => upSlides(e, () => { drawSlides(); pv(); });
+  };
   const drawSlides = () => {
-    const w = $('#isl', box); if (c.style !== 'slides') { w.innerHTML = ''; return; }
+    const w = $('#isl', box); if (c.style !== 'slides' && c.style !== 'still') { w.innerHTML = ''; return; }
     const L = c.slides || (c.slides = []);
+    if (c.style === 'still') return drawStill(w, L);
     w.innerHTML = `<div class="small muted" style="margin-bottom:6px">อัปโหลดภาพที่ออกแบบไว้ (แนวนอน 16:9 เช่น 1920×1080) — แสดงเต็มจอ เปลี่ยนภาพแบบค่อย ๆ จาง ซูมช้า ๆ และมีเอฟเฟกต์เคลื่อนไหวซ้อนด้านบน</div>
       ${L.map((x, i) => `<div class="row" style="gap:8px;padding:6px 0;border-bottom:1px solid var(--line)"><div class="slt" data-id="${esc(x.id)}" style="width:96px;height:54px;border-radius:6px;background:#eee;overflow:hidden;flex:none"></div><div class="grow small" style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(x.name || 'ภาพ ' + (i + 1))}</div><button class="btn ghost sm" data-up="${i}" ${i ? '' : 'disabled'}>▲</button><button class="btn ghost sm" data-dn="${i}" ${i < L.length - 1 ? '' : 'disabled'}>▼</button><button class="btn ghost sm" data-rm="${i}" style="color:var(--red)">ลบ</button></div>`).join('')}
       <div class="row" style="gap:8px;margin:8px 0;flex-wrap:wrap"><label class="btn sm">＋ เพิ่มภาพ<input type="file" id="isf" accept="image/*" multiple hidden></label>
@@ -1006,21 +1042,7 @@ function idleSettings(box, tabOf = () => 'look') {
     $('#ifit', w).onchange = e => { c.fit = e.target.value; saveNow().then(pv).catch(er => toast(er.message, 1)); };
     $('#ifx', w).onchange = e => { c.fx = e.target.checked; saveNow().then(pv).catch(er => toast(er.message, 1)); };
     $('#iphs', w).onchange = e => { c.phone = e.target.value.trim(); const ph = $('[data-k=phone]', box); if (ph) ph.value = c.phone; saveNow().then(pv).catch(er => toast(er.message, 1)); };
-    $('#isf', w).onchange = async e => {
-      const files = [...e.target.files]; if (!files.length) return;
-      try {
-        for (let k = 0; k < files.length; k++) {
-          busy(1, `กำลังอัปโหลดภาพ ${k + 1}/${files.length}...`);
-          const im = await loadImg(URL.createObjectURL(files[k])), sc = Math.min(1, 1920 / im.width, 1080 / im.height), cv = document.createElement('canvas');
-          cv.width = Math.round(im.width * sc); cv.height = Math.round(im.height * sc); const x = cv.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, cv.width, cv.height); x.drawImage(im, 0, 0, cv.width, cv.height);
-          const du = cv.toDataURL('image/jpeg', .88);
-          const up = await api('upload', { kind: 'ad', name: files[k].name, mime: 'image/jpeg', base64: du });
-          await AdFiles.put(up.fileId, du);
-          (c.slides || (c.slides = [])).push({ id: up.fileId, name: files[k].name });
-        }
-        await saveNow(); busy(0); toast('เพิ่มภาพแล้ว'); pv();
-      } catch (er) { busy(0); toast(er.message, 1); }
-    };
+    $('#isf', w).onchange = e => upSlides(e, pv);
   };
   $('#ifont', box).value = c.font || 'prompt';
   $('#ifont', box).onchange = e => { if (e.target.value === 'custom' && !c.fontId) { e.target.value = c.font || 'prompt'; return toast('อัปโหลดไฟล์ฟอนต์ก่อน', 1); } c.font = e.target.value; pv(); };
