@@ -420,8 +420,17 @@ function promptpayPayload(id, amount) {
   let s = f('00', '01') + f('01', amount ? '12' : '11') + f('29', f('00', 'A000000677010111') + acc) + f('53', '764') + (amount ? f('54', num(amount).toFixed(2)) : '') + f('58', 'TH') + '6304';
   return s + crc16(s);
 }
-async function qrDataUrl(text, cell = 6) {
-  const q = new QRLib(-1, 0); q.addData(text); q.make();   // 0 = ระดับแก้ผิด M
+// v2.7.29: QR สแกนง่ายขึ้น — ข้อมูล Thai QR (ตัวเลข/อักษรใหญ่) ใช้โหมด Alphanumeric (ข้อมูลแน่นน้อยกว่าโหมด byte ~30%) + ระดับแก้ผิด L (พอสำหรับหน้าจอ)
+// → จุดใน QR น้อยลง ช่องใหญ่ขึ้น กล้องมือถือรุ่นเก่า/จอสะท้อนแสงอ่านง่ายขึ้น · ข้อความอื่น (ลิงก์ LINE ฯลฯ) ใช้โหมด byte เหมือนเดิม
+const QR_AN = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ $%*+-./:';
+function qrMake(text) {
+  text = String(text || ''); const q = new QRLib(-1, 1);   // 1 = ระดับแก้ผิด L
+  if (/^[0-9A-Z $%*+\-./:]+$/.test(text)) q.dataList.push({ mode: 2, getLength: () => text.length, write(b) { let i = 0; for (; i + 1 < text.length; i += 2) b.put(QR_AN.indexOf(text[i]) * 45 + QR_AN.indexOf(text[i + 1]), 11); if (i < text.length) b.put(QR_AN.indexOf(text[i]), 6); } });
+  else q.addData(text);
+  q.make(); return q;
+}
+async function qrDataUrl(text, cell = 8) {
+  const q = qrMake(text);
   const n = q.getModuleCount(), m = 4, cv = document.createElement('canvas'); cv.width = cv.height = (n + m * 2) * cell;
   const x = cv.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, cv.width, cv.height); x.fillStyle = '#000';
   for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (q.isDark(r, c)) x.fillRect((c + m) * cell, (r + m) * cell, cell, cell);

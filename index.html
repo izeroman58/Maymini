@@ -495,7 +495,7 @@ html.dark .cit .cdebt b,html.dark .cdred,html.dark .csum .cs-debt .v{color:#FF5C
    May MiniMart — แอปจัดการร้าน (ไฟล์เดียว)
    ========================================================= */
 'use strict';
-const APP_VER = '2.7.28';
+const APP_VER = '2.7.29';
 /* โลโก้ร้าน: ตั้งได้ที่ ตั้งค่า › โลโก้ร้าน (เก็บในฐานข้อมูล) · ไม่ตั้ง = ใช้ไฟล์ logo.png / logo-white.png */
 const Brand = {
   color() { return (window.S && S.settings && S.settings.brandLogo) || 'logo.png'; },      // พื้นสว่าง
@@ -891,14 +891,14 @@ function tick() {
 const sndBtn = () => `<button type="button" class="sndt" title="เสียงกดแป้น (แตะเพื่อปิด/เปิด)" onclick="toggleKeySnd()">${keySndOn() ? '🔊' : '🔇'}</button><button type="button" class="vct${keyVoiceOn() ? '' : ' off'}" title="เสียงพูดตัวเลข (แตะเพื่อปิด/เปิด)" onclick="toggleKeyVoice()">🗣️</button>`;
 // v2.7.5: เสียงพูดตามปุ่มที่กด — ใช้เสียงภาษาไทยที่ติดตั้งในเครื่อง (Android: Google/Samsung TTS ทำงานในเครื่อง ไม่ต้องใช้เน็ต)
 const keyVoiceOn = () => LS.get('keyVoice', false) === true;
-// v2.7.28: ตั้งค่าเสียงพูด (ต่อเครื่อง — เสียงที่มีขึ้นกับเครื่อง) · rate = พูดยอดเงิน · krate = พูดตัวเลขตอนกดแป้น · pitch = โทนเสียง
+// v2.7.29: ตั้งค่าเสียงพูด (ต่อเครื่อง — เสียงที่มีขึ้นกับเครื่อง) · rate = พูดยอดเงิน · krate = พูดตัวเลขตอนกดแป้น · pitch = โทนเสียง
 const VCFG_DEF = { uri: '', rate: 1, krate: 1.6, pitch: 1 };
 const vcfg = () => { const c = { ...VCFG_DEF, ...(LS.get('voiceCfg', {}) || {}) }; const cl = (x, a, b, d) => { x = +x; return isFinite(x) ? Math.max(a, Math.min(b, x)) : d; }; c.rate = cl(c.rate, .6, 1.4, 1); c.krate = cl(c.krate, .8, 2.2, 1.6); c.pitch = cl(c.pitch, .7, 1.3, 1); return c; };
 const Voice = {
   W: { 0: 'ศูนย์', 1: 'หนึ่ง', 2: 'สอง', 3: 'สาม', 4: 'สี่', 5: 'ห้า', 6: 'หก', 7: 'เจ็ด', 8: 'แปด', 9: 'เก้า', '00': 'ศูนย์ศูนย์', '.': 'จุด', del: 'ลบ', ok: 'ตกลง', '+': 'บวก', '-': 'ลบ', '*': 'คูณ', '/': 'หาร', '=': 'เท่ากับ', '%': 'เปอร์เซ็นต์' },
   MUTE: { c: 1, C: 1, bk: 1, x: 1, clr: 1 },   // ล้าง / ย้อน / ปิด = ไม่พูด
   v: null, ok: null,
-  // v2.7.28: เลือกเสียงเองได้ (จำแยกเครื่อง) · อัตโนมัติ = เสียงไทยในเครื่องก่อน + เสียงผู้หญิง/เสียงธรรมชาติที่รู้จักชื่อ
+  // v2.7.29: เลือกเสียงเองได้ (จำแยกเครื่อง) · อัตโนมัติ = เสียงไทยในเครื่องก่อน + เสียงผู้หญิง/เสียงธรรมชาติที่รู้จักชื่อ
   score(v) {
     const n = (v.name + ' ' + v.voiceURI).toLowerCase();
     return (v.localService ? 50 : 0) + (/premwadee|kanya|narisa|achara|female|หญิง/.test(n) ? 40 : 0) + (/natural|neural|enhanced|premium|wavenet/.test(n) ? 25 : 0) - (/niwat|pattara|\bmale\b|ชาย/.test(n) ? 40 : 0);
@@ -939,7 +939,7 @@ function voiceHelp() {
   return ov;
 }
 window.voiceHelp = voiceHelp;
-// v2.7.28: ตั้งค่าเสียงพูด — เลือกเสียง · ความเร็ว · โทน · ฟังตัวอย่างทันที · บันทึก/ค่าเริ่มต้น
+// v2.7.29: ตั้งค่าเสียงพูด — เลือกเสียง · ความเร็ว · โทน · ฟังตัวอย่างทันที · บันทึก/ค่าเริ่มต้น
 function voiceSettings() {
   if (!window.speechSynthesis) return toast('เครื่อง/เบราว์เซอร์นี้ไม่รองรับเสียงพูด', 1);
   const saved = vcfg(), c = { ...saved }; let unit = LS.get('payVoiceBaht', true) !== false;
@@ -4116,24 +4116,24 @@ window.addEventListener('hashchange', () => { if (Nav.ready) return; const v = l
 loadScript('https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.6/JsBarcode.all.min.js', 'JsBarcode').catch(() => { });
 </script>
 <!-- ไฟล์ js ใส่ ?v=เวอร์ชัน เพื่อให้เบราว์เซอร์โหลดของใหม่ทันทีที่อัปเดต (ต้องตรงกับ APP_VER) -->
-<script src="qr.js?v=2.7.28"></script>
-<script src="logic.js?v=2.7.28"></script>
-<script src="cache.js?v=2.7.28"></script>
-<script src="offline.js?v=2.7.28"></script>
-<script src="scanner.js?v=2.7.28"></script>
-<script src="printer.js?v=2.7.28"></script>
-<script src="pos.js?v=2.7.28"></script>
-<script src="idle.js?v=2.7.28"></script>
-<script src="display.js?v=2.7.28"></script>
-<script src="reports.js?v=2.7.28"></script>
-<script src="inventory.js?v=2.7.28"></script>
-<script src="people.js?v=2.7.28"></script>
-<script src="quality.js?v=2.7.28"></script>
-<script src="services.js?v=2.7.28"></script>
-<script src="owner.js?v=2.7.28"></script>
-<script src="books.js?v=2.7.28"></script>
-<script src="restock.js?v=2.7.28"></script>
-<script src="asks.js?v=2.7.28"></script>
+<script src="qr.js?v=2.7.29"></script>
+<script src="logic.js?v=2.7.29"></script>
+<script src="cache.js?v=2.7.29"></script>
+<script src="offline.js?v=2.7.29"></script>
+<script src="scanner.js?v=2.7.29"></script>
+<script src="printer.js?v=2.7.29"></script>
+<script src="pos.js?v=2.7.29"></script>
+<script src="idle.js?v=2.7.29"></script>
+<script src="display.js?v=2.7.29"></script>
+<script src="reports.js?v=2.7.29"></script>
+<script src="inventory.js?v=2.7.29"></script>
+<script src="people.js?v=2.7.29"></script>
+<script src="quality.js?v=2.7.29"></script>
+<script src="services.js?v=2.7.29"></script>
+<script src="owner.js?v=2.7.29"></script>
+<script src="books.js?v=2.7.29"></script>
+<script src="restock.js?v=2.7.29"></script>
+<script src="asks.js?v=2.7.29"></script>
 <script>
 boot();
 if ('serviceWorker' in navigator && location.protocol === 'https:') {

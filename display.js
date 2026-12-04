@@ -415,8 +415,8 @@ VIEWS.display = (root, hash) => {
    .dsp .ft{flex:none;display:flex;justify-content:space-between;align-items:center;gap:8px;padding:3px max(28px,5vmin) 3px max(32px,6vmin);font-size:clamp(10px,2.38vmin,18.7px);color:#666;background:#fafafa;border-top:1px solid #eee}
    .dsp .ft .cs{font-weight:800;color:#222;white-space:nowrap;font-size:clamp(13px,3.4vmin,25.5px)}
    .dsp .side{flex:none;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#FFF3F4;padding:2vmin 3vmin;text-align:center;gap:1vmin}
-   .dsp .qr{background:#fff;padding:1.5vmin;border-radius:2vmin;box-shadow:0 2px 10px #0001}
-   .dsp .qr img{display:block;image-rendering:pixelated;width:min(42vh,26vw);height:auto}
+   .dsp .qr{background:#fff;padding:1vmin;border-radius:1.6vmin;box-shadow:0 2px 10px #0001}
+   .dsp .qr img{display:block;image-rendering:pixelated;width:min(48vh,30vw);height:auto}
    .dsp .cen{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:1.5vmin;padding:3vmin}
    .dsp .mk{font-family:var(--flogo);font-weight:800;font-style:italic;color:var(--red);font-size:clamp(60px,24vmin,220px);line-height:1;letter-spacing:-3px}
    .dsp .huge{font-size:clamp(48px,20vmin,200px);font-weight:800;line-height:1;font-variant-numeric:tabular-nums}
@@ -458,7 +458,7 @@ VIEWS.display = (root, hash) => {
    .dsp .adv[data-fit=cover] img,.dsp .adv[data-fit=cover] video{object-fit:cover}
    .dsp .rp.ad .adx{flex:none;display:flex;flex-wrap:wrap;gap:1vmin;justify-content:center;padding:1vmin}
    .dsp .idl{flex:2;min-width:0}
-   @media (orientation:portrait){.dsp .rp.ad{flex:0 0 40%}.dsp .bd{flex-direction:column}.dsp .lst{flex:1}.dsp .rp{flex:none;padding:1.5vmin 3vmin}.dsp .qr img{width:min(56vw,34vh)}}
+   @media (orientation:portrait){.dsp .rp.ad{flex:0 0 40%}.dsp .bd{flex-direction:column}.dsp .lst{flex:1}.dsp .rp{flex:none;padding:1.5vmin 3vmin}.dsp .qr img{width:min(64vw,40vh)}}
   </style><div class="dsp" id="d"><div class="hd"><span class="sh" id="sh"></span><span class="ck" id="ck"></span><button class="dfs" id="fs" title="ย่อ/ขยายเต็มจอ"></button></div><div class="bd" id="bd"></div><div class="tot" id="tt" hidden></div><div class="ft"><span id="cnt"><span class="dot" id="lk"></span></span><span class="cs" id="cs"></span></div></div>`;
   const bd = $('#bd', root), tt = $('#tt', root);
   // v2.7.25: จอดำตอนปิดร้าน — แตะ = เปิดชั่วคราว 15 นาที
