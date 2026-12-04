@@ -363,7 +363,7 @@ VIEWS.display = (root, hash) => {
   const code = (String(hash || '').split('-')[1] || '').trim();
   // จำรหัสจอนี้ไว้ — ติดตั้งเป็นแอป "จอลูกค้า" แล้วเปิดจากไอคอน จะเข้าหน้านี้เต็มจอทันที
   try { if (code) localStorage.setItem('mm_dispOwnCode', code); } catch (e) { }
-  try { const lk = document.querySelector('link[rel=manifest]'); if (lk && !/display\.webmanifest/.test(lk.href)) lk.href = 'display.webmanifest?v=1'; } catch (e) { }
+  try { const lk = document.querySelector('link[rel=manifest]'); if (lk && !/display\.webmanifest/.test(lk.href)) lk.href = 'display.webmanifest?v=2'; } catch (e) { }
   WakeL.req();
   root.innerHTML = `<style>
    .dsp{position:fixed;inset:0;background:#fff;display:flex;flex-direction:column;font-family:var(--fh);color:#111;overflow:hidden}
@@ -703,6 +703,10 @@ VIEWS.display = (root, hash) => {
   const autoFS = () => { if (LS.get('dispFS', true) && !isFS() && location.hash.indexOf('#display') === 0) goFS(); };
   ['pointerdown', 'keydown'].forEach(ev => document.addEventListener(ev, autoFS, true));
   autoFS(); paintFS();
+  // ทางออกสำหรับเครื่องที่ล็อกอิน POS อยู่: แตะค้างที่นาฬิกา 2 วินาที → กลับหน้าขาย (ลูกค้าแตะเล่นไม่เจอ · เครื่องจอลูกค้าที่ไม่ได้ล็อกอินจะไม่มีผล)
+  { const ck = $('#ck', root); let ht = 0; const stop = () => clearTimeout(ht);
+    if (ck) { ck.addEventListener('pointerdown', () => { stop(); ht = setTimeout(() => { if (!S.user || !S.token) return; try { localStorage.removeItem('mm_dispDev'); } catch (e) { } history.replaceState(null, '', location.pathname); location.reload(); }, 2000); });
+      ['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => ck.addEventListener(ev, stop)); } }
   // เบราว์เซอร์ไม่ยอมให้เต็มจอเองโดยไม่มีการแตะ → ขึ้นป้ายใหญ่ให้แตะ 1 ครั้ง (ถ้าเปิดจากไอคอนแอป "จอลูกค้า" จะเต็มจอเองทันที ไม่ขึ้นป้ายนี้)
   const appMode = () => matchMedia('(display-mode: fullscreen)').matches || matchMedia('(display-mode: standalone)').matches;
   const hint = () => {
