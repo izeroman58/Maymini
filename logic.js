@@ -609,6 +609,33 @@ var Logic = (function () {
     db.append('CustomerTx', [{ id: uid('T'), date: db.now(), customerId: id, type: 'points_adjust', amount: '', points: String(n(pts)), ref: opId || '', by: u.username, note: note || '' }]);
     return { points: c.points };
   }
+  // เพิ่มสมาชิกให้ใบเสร็จย้อนหลัง (ลืมเลือกลูกค้าตอนขาย) → บิลมีชื่อลูกค้า + ได้แต้ม/ยอดซื้อสะสมเหมือนเลือกตอนขาย
+  // แต้มคิดจากการตั้งค่าแต้มของร้าน (ไม่รวมเงินรับแทน/ใช้หนี้) · คืนเงินบิลนี้ภายหลัง = หักแต้มคืนตามปกติ
+  // เจ้าของ: ทุกบิล · พนักงาน (สิทธิ์ลูกค้า): เฉพาะบิลของตัวเองวันนี้
+  function orderSetCustomer(db, u, id, cid, opId) {
+    var o = db.read('Orders', { ids: [id] })[0];
+    if (!o) err('ไม่พบใบเสร็จ ' + id + ' (บิลที่เพิ่งขายตอนไม่มีเน็ต ให้รอส่งบิลก่อน)');
+    if (o.customerId) { if (o.customerId === cid) return { order: o, dup: true }; err('ใบเสร็จนี้มีสมาชิกแล้ว: ' + (o.customerName || o.customerId)); }
+    if (o.status !== 'sale') err('ใบเสร็จนี้คืนเงินแล้ว — เพิ่มสมาชิกไม่ได้');
+    if (u.role !== 'owner' && !pinOk(db, 'customers')) {
+      need(db, u, 'customers');
+      if (o.cashier !== u.username || String(o.date).slice(0, 10) !== String(db.now()).slice(0, 10)) err('พนักงานเพิ่มสมาชิกย้อนหลังได้เฉพาะบิลของตัวเองวันนี้ — บิลอื่นให้เจ้าของร้านทำ');
+    }
+    var items = J(o.items, []);
+    if (payPart(o, 'credit') || items.some(function (it) { return it && it.debt; })) err('บิลเงินเชื่อ/ใช้หนี้ ต้องเลือกลูกค้าตอนขาย');
+    var c = customerOf(db, cid);
+    var pc = { enabled: true, bahtPerPoint: 25 };
+    try { var sv = (db.settings() || {}).pointsCfg; if (sv) { var x = JSON.parse(sv); for (var k in x) pc[k] = x[k]; } } catch (e) { }
+    var non = items.reduce(function (s, it) { return s + (it && (it.pass || it.debt) ? Math.abs(n(it.qty) * n(it.price)) : 0); }, 0);
+    var earned = pc.enabled ? Math.floor(Math.max(0, Math.abs(n(o.total)) - non) / Math.max(1, n(pc.bahtPerPoint))) : 0;
+    var o2 = {}; for (var kk in o) o2[kk] = o[kk];
+    o2.customerId = c.id; o2.customerName = c.name; o2.pointsEarned = String(earned); o2.pointsUsed = '0';
+    var now = db.now(), r = applyOrderEffects(db, [o2], 1, [], [c], now, u.username);
+    db.upsert('Orders', [{ id: o.id, customerId: c.id, customerName: c.name, pointsEarned: String(earned), pointsUsed: '0' }]);
+    db.append('CustomerTx', [{ id: uid('T'), date: now, customerId: c.id, type: 'order_link', amount: '', points: String(earned), ref: o.id, by: u.username, note: 'ยอดบิล ' + r2(Math.abs(n(o.total))) + ' บาท' }]);
+    db.log(u, 'orderSetCustomer', o.id + ' → ' + c.name + ' +' + earned + ' แต้ม');
+    return { order: o2, customer: r.customers[0] || null, points: earned };
+  }
   // ปรับยอดค้างชำระ (เจ้าของ): ตั้งยอดใหม่ เช่น ยกหนี้เก่ามาจากสมุด / แก้ยอดผิด · บันทึกส่วนต่างในประวัติ
   function adjustCredit(db, u, id, credit, note, opId) {
     if (u.role !== 'owner' && !pinOk(db, 'credit')) err('ปรับยอดค้างชำระได้เฉพาะเจ้าของร้าน');
@@ -746,6 +773,7 @@ var Logic = (function () {
       case 'customerTx': return { rows: customerTx(db, u, p.id, p.limit) };
       case 'instCancel': return instCancel(db, u, p.id, p.note);
       case 'adjustPoints': return adjustPoints(db, u, p.id, p.points, p.note, p.opId);
+      case 'orderSetCustomer': return orderSetCustomer(db, u, p.id, p.customerId, p.opId);
       case 'clockIn': return clockIn(db, u, p.deviceId, p.at);
       case 'clockOut': return clockOut(db, u, p.at);
       case 'dailySummary': return { days: dailySummary(db, u, p.from, p.to) };

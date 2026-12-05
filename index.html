@@ -120,6 +120,15 @@ body.kiosk main{padding-bottom:calc(24px + var(--safe-b))}
 .outbox{position:fixed;right:10px;top:calc(64px + var(--safe-t));z-index:40;background:var(--amber);color:#fff;border-radius:99px;padding:3px 10px;font-size:12px;font-weight:600;box-shadow:var(--sh)}
 .outbox.bad{background:var(--red)}
 .iconbtn.ppv.off{opacity:.55}
+.catpick{display:flex;align-items:center;gap:10px;text-align:left;cursor:pointer;font:inherit;color:var(--ink)}.catpick .cdot{width:16px;height:16px;border-radius:5px;flex:none}.catpick .chev{color:var(--ink3,#999);font-size:14px}
+.cpkg{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:8px}
+.cpk{position:relative;display:flex;align-items:center;gap:10px;padding:6px 10px 6px 6px;border:2px solid transparent;border-radius:12px;background:var(--card,#fff);box-shadow:inset 0 0 0 1px var(--line);cursor:pointer;font:inherit;color:var(--ink);min-height:58px;text-align:left}
+.cpk img,.cpk .cpc{width:42px;height:42px;border-radius:9px;object-fit:cover;flex:none;background:var(--cc)}
+.cpk .cpn{flex:1;font-size:16px;font-weight:600;line-height:1.25}
+.cpk .cpq{font-size:12px;color:var(--ink3,#999);flex:none}
+.cpk.on{border-color:var(--red);background:var(--red-l,#fde8ea)}.cpk.on .cpq::after{content:' ✓';color:var(--red);font-weight:800;font-size:16px}
+.btn.on{box-shadow:inset 0 0 0 2px var(--red)}
+@media (max-width:520px){.cpkg{grid-template-columns:repeat(2,1fr)}.cpk{gap:8px;padding:5px 8px 5px 5px}.cpk .cpn{font-size:15px}.cpk img,.cpk .cpc{width:36px;height:36px}}
 .cmb{position:fixed;z-index:500;background:var(--card,#fff);border-radius:12px;box-shadow:0 8px 28px #0004;overflow:auto;padding:4px;display:flex;flex-direction:column;border:1px solid var(--line)}
 .cmb button{border:0;background:none;color:var(--ink,#222);text-align:left;font:inherit;font-size:16px;padding:11px 12px;border-radius:8px;cursor:pointer;min-height:44px}
 .cmb button:hover{background:rgba(127,127,127,.12)}.cmb button.on{background:rgba(200,16,46,.12);font-weight:700}
@@ -495,7 +504,7 @@ html.dark .cit .cdebt b,html.dark .cdred,html.dark .csum .cs-debt .v{color:#FF5C
    May MiniMart — แอปจัดการร้าน (ไฟล์เดียว)
    ========================================================= */
 'use strict';
-const APP_VER = '2.7.30';
+const APP_VER = '2.7.31';
 /* โลโก้ร้าน: ตั้งได้ที่ ตั้งค่า › โลโก้ร้าน (เก็บในฐานข้อมูล) · ไม่ตั้ง = ใช้ไฟล์ logo.png / logo-white.png */
 const Brand = {
   color() { return (window.S && S.settings && S.settings.brandLogo) || 'logo.png'; },      // พื้นสว่าง
@@ -891,14 +900,14 @@ function tick() {
 const sndBtn = () => `<button type="button" class="sndt" title="เสียงกดแป้น (แตะเพื่อปิด/เปิด)" onclick="toggleKeySnd()">${keySndOn() ? '🔊' : '🔇'}</button><button type="button" class="vct${keyVoiceOn() ? '' : ' off'}" title="เสียงพูดตัวเลข (แตะเพื่อปิด/เปิด)" onclick="toggleKeyVoice()">🗣️</button>`;
 // v2.7.5: เสียงพูดตามปุ่มที่กด — ใช้เสียงภาษาไทยที่ติดตั้งในเครื่อง (Android: Google/Samsung TTS ทำงานในเครื่อง ไม่ต้องใช้เน็ต)
 const keyVoiceOn = () => LS.get('keyVoice', false) === true;
-// v2.7.30: ตั้งค่าเสียงพูด (ต่อเครื่อง — เสียงที่มีขึ้นกับเครื่อง) · rate = พูดยอดเงิน · krate = พูดตัวเลขตอนกดแป้น · pitch = โทนเสียง
+// v2.7.31: ตั้งค่าเสียงพูด (ต่อเครื่อง — เสียงที่มีขึ้นกับเครื่อง) · rate = พูดยอดเงิน · krate = พูดตัวเลขตอนกดแป้น · pitch = โทนเสียง
 const VCFG_DEF = { uri: '', rate: 1, krate: 1.6, pitch: 1 };
 const vcfg = () => { const c = { ...VCFG_DEF, ...(LS.get('voiceCfg', {}) || {}) }; const cl = (x, a, b, d) => { x = +x; return isFinite(x) ? Math.max(a, Math.min(b, x)) : d; }; c.rate = cl(c.rate, .6, 1.4, 1); c.krate = cl(c.krate, .8, 2.2, 1.6); c.pitch = cl(c.pitch, .7, 1.3, 1); return c; };
 const Voice = {
   W: { 0: 'ศูนย์', 1: 'หนึ่ง', 2: 'สอง', 3: 'สาม', 4: 'สี่', 5: 'ห้า', 6: 'หก', 7: 'เจ็ด', 8: 'แปด', 9: 'เก้า', '00': 'ศูนย์ศูนย์', '.': 'จุด', del: 'ลบ', ok: 'ตกลง', '+': 'บวก', '-': 'ลบ', '*': 'คูณ', '/': 'หาร', '=': 'เท่ากับ', '%': 'เปอร์เซ็นต์' },
   MUTE: { c: 1, C: 1, bk: 1, x: 1, clr: 1 },   // ล้าง / ย้อน / ปิด = ไม่พูด
   v: null, ok: null,
-  // v2.7.30: เลือกเสียงเองได้ (จำแยกเครื่อง) · อัตโนมัติ = เสียงไทยในเครื่องก่อน + เสียงผู้หญิง/เสียงธรรมชาติที่รู้จักชื่อ
+  // v2.7.31: เลือกเสียงเองได้ (จำแยกเครื่อง) · อัตโนมัติ = เสียงไทยในเครื่องก่อน + เสียงผู้หญิง/เสียงธรรมชาติที่รู้จักชื่อ
   score(v) {
     const n = (v.name + ' ' + v.voiceURI).toLowerCase();
     return (v.localService ? 50 : 0) + (/premwadee|kanya|narisa|achara|female|หญิง/.test(n) ? 40 : 0) + (/natural|neural|enhanced|premium|wavenet/.test(n) ? 25 : 0) - (/niwat|pattara|\bmale\b|ชาย/.test(n) ? 40 : 0);
@@ -939,7 +948,7 @@ function voiceHelp() {
   return ov;
 }
 window.voiceHelp = voiceHelp;
-// v2.7.30: ตั้งค่าเสียงพูด — เลือกเสียง · ความเร็ว · โทน · ฟังตัวอย่างทันที · บันทึก/ค่าเริ่มต้น
+// v2.7.31: ตั้งค่าเสียงพูด — เลือกเสียง · ความเร็ว · โทน · ฟังตัวอย่างทันที · บันทึก/ค่าเริ่มต้น
 function voiceSettings() {
   if (!window.speechSynthesis) return toast('เครื่อง/เบราว์เซอร์นี้ไม่รองรับเสียงพูด', 1);
   const saved = vcfg(), c = { ...saved }; let unit = LS.get('payVoiceBaht', true) !== false;
@@ -1862,12 +1871,24 @@ async function openScanner(onCode, opts = {}) {
   let stream = null, stop = false, last = '', lastAt = 0, reader = null, timer = null;
   // v2.7.9: กล้องเปิดทิ้งไว้ไม่ได้สแกน 2 นาที → ปิดเอง (กล้องเป็นตัวทำให้เครื่องร้อน/แบตหมดเร็วที่สุด)
   let idleAt = Date.now(); const idleT = setInterval(() => { if (stop) return clearInterval(idleT); if (Date.now() - idleAt > 120000) { clearInterval(idleT); close(); toast('ปิดกล้องอัตโนมัติ (ไม่ได้สแกน 2 นาที) — ช่วยลดความร้อนและประหยัดแบต'); } }, 5000);
-  const close = () => { stop = true; clearTimeout(timer); clearInterval(idleT); try { reader && reader.reset(); } catch (e) { } stream && stream.getTracks().forEach(t => t.stop()); el.remove(); opts.onClose && opts.onClose(); };
+  // v2.7.31: กล้องถูกบัง (เปิดหน้าต่างอื่นทับ เช่น หน้าเพิ่มสินค้า) หรือสลับไปแอปอื่น → หยุดอ่าน/ไม่มีเสียงทันที
+  //          บังต่อเนื่อง 15 วิ (แป้นตัวเลข 45 วิ · สลับแอป 5 วิ) → ปิดกล้องจริง (กล้องเปิดค้างใต้หน้าต่าง = เครื่องร้อน แบตหมด)
+  const covered = () => { if (!el.isConnected) return true; const ovs = document.querySelectorAll('.ov'), top = ovs[ovs.length - 1]; return !!top && !top.contains(el) && !!(el.compareDocumentPosition(top) & Node.DOCUMENT_POSITION_FOLLOWING); };
+  const off = () => document.hidden || covered();
+  let offAt = 0; const watch = setInterval(() => {
+    if (stop) return clearInterval(watch);
+    if (!off()) { if (offAt) { offAt = 0; idleAt = Date.now(); } return; }
+    if (!offAt) offAt = Date.now();
+    const kp = !document.hidden && [...document.querySelectorAll('.ov')].pop()?.classList.contains('kpov');   // แป้นตัวเลข (เช่น ใส่จำนวนนับสต็อก) รอนานกว่า
+    if (Date.now() - offAt > (document.hidden ? 5000 : kp ? 45000 : 15000)) close();
+  }, 1000);
+  const close = () => { stop = true; clearTimeout(timer); clearInterval(idleT); clearInterval(watch); try { reader && reader.reset(); } catch (e) { } stream && stream.getTracks().forEach(t => t.stop()); el.remove(); opts.onClose && opts.onClose(); };
   // นับ 1 ครั้งต่อการสแกน 1 ครั้ง: บาร์โค้ดเดิมจะนับซ้ำได้เมื่อเลื่อนออกจากกล้องแล้วสแกนใหม่ (ไม่เห็นเกิน 0.7 วิ) — ถือค้างไว้ไม่นับเพิ่ม
   let seenAt = 0;
   const hit = (code, manual) => {
     code = String(code).trim(); if (!code) return;
     const now = Date.now();
+    if (!manual && (stop || off())) return;   // กล้องถูกบัง/ปิดแล้ว → ไม่นับ ไม่มีเสียง
     if (!manual && code === last && now - seenAt < 700) { seenAt = now; return; }
     last = code; lastAt = seenAt = now; idleAt = now; beep();
     try { const fr = $('.frame', el); fr.style.borderColor = '#4ade80'; fr.style.boxShadow = '0 0 0 9999px #00000066, 0 0 0 6px #4ade80'; setTimeout(() => { fr.style.borderColor = ''; fr.style.boxShadow = ''; }, 250); navigator.vibrate && navigator.vibrate(30); } catch (e) { }
@@ -1879,6 +1900,7 @@ async function openScanner(onCode, opts = {}) {
   inp.onkeydown = e => { if (e.key === 'Enter') { hit(inp.value, true); inp.value = ''; } };
   try {
     stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false });
+    if (stop) { stream.getTracks().forEach(t => t.stop()); stream = null; return close; }   // ปิดไปก่อนกล้องพร้อม → ไม่เปิดค้าง
     video.srcObject = stream; await video.play();
     const track = stream.getVideoTracks()[0];
     $('[data-torch]', el).onclick = async () => { try { const on = !track._torch; await track.applyConstraints({ advanced: [{ torch: on }] }); track._torch = on; } catch (e) { toast('กล้องนี้ไม่รองรับไฟฉาย'); } };
@@ -1887,16 +1909,19 @@ async function openScanner(onCode, opts = {}) {
     if (useNative) {
       const det = new BarcodeDetector({ formats: ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128', 'code_39', 'qr_code', 'itf'] });
       st.textContent = 'เล็งบาร์โค้ดให้อยู่ในกรอบ';
-      const loop = async () => { if (stop) return; if (!document.hidden) { try { const r = await det.detect(video); if (r.length) hit(r[0].rawValue); } catch (e) { } } timer = setTimeout(loop, document.hidden ? 1000 : 140); };
+      // ไม่ได้สแกนเกิน 20 วิ → อ่านช้าลง (0.3 วิ/ครั้ง) ลดงานเครื่อง · สแกนติดแล้วกลับมาเร็วเอง
+      const loop = async () => { if (stop) return; const o = off(); if (!o) { try { const r = await det.detect(video); if (r.length) hit(r[0].rawValue); } catch (e) { } } if (stop) return; timer = setTimeout(loop, o ? 1000 : Date.now() - idleAt > 20000 ? 300 : 140); };
       loop();
     } else {
       st.textContent = 'กำลังโหลดตัวอ่านบาร์โค้ด...';
       await loadScript('https://unpkg.com/@zxing/library@0.21.3/umd/index.min.js', 'ZXing');
+      if (stop) return close;
       const hints = new Map(); hints.set(ZXing.DecodeHintType.POSSIBLE_FORMATS, [ZXing.BarcodeFormat.EAN_13, ZXing.BarcodeFormat.EAN_8, ZXing.BarcodeFormat.UPC_A, ZXing.BarcodeFormat.CODE_128, ZXing.BarcodeFormat.QR_CODE]);
       hints.set(ZXing.DecodeHintType.TRY_HARDER, true);
       stream.getTracks().forEach(t => t.stop()); stream = null;
       reader = new ZXing.BrowserMultiFormatReader(hints, 150);
       await reader.decodeFromConstraints({ video: { facingMode: { ideal: 'environment' } } }, video, (res) => { if (res && !stop) hit(res.getText()); });
+      if (stop) { try { reader.reset(); } catch (e) { } return close; }
       st.textContent = 'เล็งบาร์โค้ดให้อยู่ในกรอบ';
     }
   } catch (e) {
@@ -2804,6 +2829,23 @@ window.ProdQ = ProdQ;
 addEventListener('online', () => { const L = ProdQ.list; L.forEach(x => { if (!x.pin) delete x.nt; }); ProdQ.list = L; ProdQ.flush(); }); document.addEventListener('mm:booted', () => setTimeout(() => ProdQ.flush(), 1500)); setInterval(() => { if (ProdQ.n() && !ProdQ.busy && !ProdQ.rt) ProdQ.flush(); }, 30000);
 // ลบสินค้าในเครื่องทันที แล้วส่งเบื้องหลัง
 function removeProductLocal(sku) { S.products = S.products.filter(x => x.sku !== sku); LS.set('products', S.products); buildIndex(); ProdQ.add([{ k: 'del', sku }]); }
+// ปุ่มเลือกหมวด (หน้าเพิ่ม/แก้สินค้า) + ลิ้นชักตัวเลือกหมวด — แตะเลือกได้เลย ไม่ต้องพิมพ์ (แป้นพิมพ์ไม่เด้ง)
+function catPickLabel(v) { return v ? `<span class="cdot" style="background:${esc(catColor(v))}"></span><span class="grow">${esc(v)}</span><span class="chev">▾</span>` : `<span class="grow muted">แตะเพื่อเลือกหมวด</span><span class="chev">▾</span>`; }
+function pickCategory(cur, cb) {
+  const names = [...new Set(S.categories.slice().sort((a, b) => num(a.sort) - num(b.sort)).map(c => c.name).concat(S.products.map(x => x.category).sort()).filter(Boolean))];
+  const cnt = {}; S.products.forEach(x => { if (x.category) cnt[x.category] = (cnt[x.category] || 0) + 1; });
+  const img = n => (typeof Img !== 'undefined' && Img.get('cat:' + n)) || '';
+  const btn = n => { const im = img(n); return `<button type="button" class="cpk${n === cur ? ' on' : ''}" data-v="${esc(n)}" style="--cc:${esc(catColor(n))}">${im ? `<img src="${im}" alt="">` : '<span class="cpc"></span>'}<span class="cpn">${esc(n)}</span><span class="cpq">${cnt[n] || ''}</span></button>`; };
+  const ov = sheet('เลือกหมวดหมู่', `<div class="cpkg">${names.map(btn).join('')}</div>
+    <div class="row wrap" style="margin-top:12px;gap:8px"><button type="button" class="btn ghost sm${cur ? '' : ' on'}" data-v="">ไม่ระบุหมวด</button><span class="grow"></span><button type="button" class="btn ghost sm" id="cnew">＋ หมวดใหม่</button></div>
+    <div class="row hidden" id="cnw" style="margin-top:8px;gap:8px"><input class="in grow" id="cni" placeholder="ชื่อหมวดใหม่" autocomplete="off"><button type="button" class="btn" id="cnok">ใช้หมวดนี้</button></div>`, '', { backdropClose: true, cls: 'cpks' });
+  const pick = v => { ov.remove(); cb(v); };
+  $$('[data-v]', ov).forEach(b => b.onclick = () => pick(b.dataset.v));
+  const on = $('.cpk.on', ov); if (on) setTimeout(() => { try { on.scrollIntoView({ block: 'center' }); } catch (e) { } }, 50);
+  $('#cnew', ov).onclick = () => { $('#cnw', ov).classList.remove('hidden'); $('#cni', ov).focus(); };
+  const ok = () => { const v = $('#cni', ov).value.trim().replace(/\s+/g, ' '); if (!v) return; const ex = names.find(n => norm(n) === norm(v)); pick(ex || v); };
+  $('#cnok', ov).onclick = ok; $('#cni', ov).onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); ok(); } };
+}
 async function editProduct(p0) {
   if (!(await gate('editProducts'))) return; // รหัสเจ้าของครั้งเดียว แล้วแก้ต่อได้จนกว่าจะออกจากหน้าจัดการสินค้า
   const isNew = !p0 || !p0.sku;
@@ -2822,7 +2864,7 @@ async function editProduct(p0) {
       <input class="in ${num(p.costPct) > 0 ? 'hidden' : ''}" id="f_cost" type="number" inputmode="decimal" step="any" value="${esc(p.cost)}">
       <div class="row ${num(p.costPct) > 0 ? '' : 'hidden'}" id="cpw" style="gap:6px"><input class="in grow" id="f_costPct" type="number" inputmode="decimal" step="any" min="0" max="100" placeholder="เช่น 70" value="${num(p.costPct) > 0 ? esc(p.costPct) : ''}"><b>%</b></div>
       <div class="tiny muted" id="cph" style="margin-top:4px"></div></div></div>
-    <label class="f"><span>หมวดหมู่ <span class="tiny muted">(แตะเพื่อเลือก หรือพิมพ์ชื่อหมวดใหม่)</span></span><input class="in" id="f_category" list="catl" value="${esc(p.category)}" placeholder="เลือกหมวด / พิมพ์หมวดใหม่"><datalist id="catl">${cats.map(c => `<option value="${esc(c)}">`).join('')}</datalist></label>
+    <div class="f"><span>หมวดหมู่</span><input type="hidden" id="f_category" value="${esc(p.category)}"><button type="button" class="in catpick" id="f_catbtn">${catPickLabel(p.category)}</button></div>
     <div class="grid2"><label class="f"><span>รหัส SKU</span><input class="in" id="f_sku" value="${esc(p.sku)}" ${isNew ? '' : 'readonly'}></label>
     <label class="f"><span>หน่วย</span><input class="in" id="f_unit" placeholder="ชิ้น/แพ็ค/กก." value="${esc(p.unit)}"></label></div>
     <div class="card" style="padding:10px 12px">
@@ -2854,6 +2896,8 @@ async function editProduct(p0) {
   $('#nsgo', ov).onclick = () => NS.run(true);
   if (isNew && p.barcode) NS.run();
   $('#f_barcode', ov).addEventListener('input', () => { if (isNew || NS.shown) NS.soon(); });
+  // v2.7.31: หมวดหมู่ = แตะแล้วเลือกจากลิ้นชัก ไม่เด้งแป้นพิมพ์
+  $('#f_catbtn', ov).onclick = () => pickCategory($('#f_category', ov).value, v => { $('#f_category', ov).value = v; $('#f_catbtn', ov).innerHTML = catPickLabel(v); });
   $('#bscan', ov).onclick = () => openScanner(code => { $('#f_barcode', ov).value = code; chk(); NS.run(); return 'close'; });
   bindBarcodeField(ov, 'f_barcode', () => { chk(); NS.run(); });
   $('#bgen', ov).onclick = () => { $('#f_barcode', ov).value = internalBarcode($('#f_sku', ov).value); chk(); toast('สร้างบาร์โค้ดภายในร้าน (ขึ้นต้น 21)'); };
@@ -4126,24 +4170,24 @@ window.addEventListener('hashchange', () => { if (Nav.ready) return; const v = l
 loadScript('https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.6/JsBarcode.all.min.js', 'JsBarcode').catch(() => { });
 </script>
 <!-- ไฟล์ js ใส่ ?v=เวอร์ชัน เพื่อให้เบราว์เซอร์โหลดของใหม่ทันทีที่อัปเดต (ต้องตรงกับ APP_VER) -->
-<script src="qr.js?v=2.7.30"></script>
-<script src="logic.js?v=2.7.30"></script>
-<script src="cache.js?v=2.7.30"></script>
-<script src="offline.js?v=2.7.30"></script>
-<script src="scanner.js?v=2.7.30"></script>
-<script src="printer.js?v=2.7.30"></script>
-<script src="pos.js?v=2.7.30"></script>
-<script src="idle.js?v=2.7.30"></script>
-<script src="display.js?v=2.7.30"></script>
-<script src="reports.js?v=2.7.30"></script>
-<script src="inventory.js?v=2.7.30"></script>
-<script src="people.js?v=2.7.30"></script>
-<script src="quality.js?v=2.7.30"></script>
-<script src="services.js?v=2.7.30"></script>
-<script src="owner.js?v=2.7.30"></script>
-<script src="books.js?v=2.7.30"></script>
-<script src="restock.js?v=2.7.30"></script>
-<script src="asks.js?v=2.7.30"></script>
+<script src="qr.js?v=2.7.31"></script>
+<script src="logic.js?v=2.7.31"></script>
+<script src="cache.js?v=2.7.31"></script>
+<script src="offline.js?v=2.7.31"></script>
+<script src="scanner.js?v=2.7.31"></script>
+<script src="printer.js?v=2.7.31"></script>
+<script src="pos.js?v=2.7.31"></script>
+<script src="idle.js?v=2.7.31"></script>
+<script src="display.js?v=2.7.31"></script>
+<script src="reports.js?v=2.7.31"></script>
+<script src="inventory.js?v=2.7.31"></script>
+<script src="people.js?v=2.7.31"></script>
+<script src="quality.js?v=2.7.31"></script>
+<script src="services.js?v=2.7.31"></script>
+<script src="owner.js?v=2.7.31"></script>
+<script src="books.js?v=2.7.31"></script>
+<script src="restock.js?v=2.7.31"></script>
+<script src="asks.js?v=2.7.31"></script>
 <script>
 boot();
 if ('serviceWorker' in navigator && location.protocol === 'https:') {

@@ -127,7 +127,7 @@ const Display = {
             const ch = ev.channel; this.dc = ch;
             ch.onopen = () => { this.rxAt = Date.now(); this.dcAK = ''; this.last && this.send(this.last) && (this.dcAK = this.last.ak); };
             ch.onmessage = m => { this.rxAt = Date.now(); if (m.data === 'ping') { try { ch.send('pong'); } catch (e) { } return; } if (m.data === 'need') { this.last && this.send(this.last) && (this.dcAK = this.last.ak); return; } if (m.data === 'hello') { this.last && this.send(this.last); return; } try { const o = JSON.parse(m.data); if (o && o.reply) this.reply(o.reply); } catch (e) { } };
-            ch.onclose = () => { if (this.dc === ch) this.dc = null; };
+            ch.onclose = () => { if (this.dc === ch) { this.dc = null; clearTimeout(this.sigT); this.sigT = setTimeout(tick, 1500); } };   // ช่องหลุด → รีบรับคำขอเชื่อมใหม่
           };
           await pc.setRemoteDescription(off.sdp);
           await pc.setLocalDescription(await pc.createAnswer());
@@ -135,7 +135,7 @@ const Display = {
           await sig(code, 'answer', { id: off.id, sdp: pc.localDescription.toJSON ? pc.localDescription.toJSON() : { type: 'answer', sdp: pc.localDescription.sdp } });
         }
       } catch (e) { }
-      this.sigT = setTimeout(tick, document.hidden ? 12000 : open ? 6000 : 4000);
+      this.sigT = setTimeout(tick, document.hidden ? 12000 : open ? 20000 : 4000);   // v2.7.31: เชื่อมตรงอยู่ = ถาม Google ห่างขึ้น (เดิม 6 วิ) ลดงานเครื่องขาย
     };
     tick();
   }
@@ -643,6 +643,7 @@ VIEWS.display = (root, hash) => {
       if (s.ak && (!AS || AS.k !== s.ak)) { try { Display.rx && Display.rx.readyState === 'open' && Display.rx.send('need'); } catch (e) { } }
       if (AS) s = { ...AS.v, ...s };
     }
+    if (s.mode && s.mode !== 'idle') Display.actAt = Date.now();   // กำลังคิดเงิน → ถามเครื่องขายถี่ขึ้น
     Display.cur = s; draw(s); };
   // สถานะล่าสุดที่เครื่องขายเก็บไว้ในเครื่องนี้ (เปิดหน้าขาย + จอลูกค้าในเครื่องเดียวกัน)
   const local = maxAge => { try { const s = JSON.parse(localStorage.getItem('mm_dispState') || 'null'); if (s && (!maxAge || Date.now() - (s.at || 0) < maxAge)) accept(s); } catch (e) { } };
@@ -689,7 +690,11 @@ VIEWS.display = (root, hash) => {
         const r = await fetch(S.apiUrl, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ action: 'displayPull', payload: { code, v } }) }).then(x => x.json());
         if (r && r.ok && !r.same && r.v) { v = r.v; accept(r.state); }
       } catch (e) { }
-      clearTimeout(VIEWS.display.pt); VIEWS.display.pt = setTimeout(poll, document.hidden ? 5000 : DispSleep.on ? 4000 : direct ? 3000 : 700);
+      // v2.7.31 ลดความร้อน/แบตจอลูกค้า: เดิมถาม Google ทุก 0.7–3 วิ ทั้งวัน (Wi-Fi ทำงานตลอด)
+      //   เชื่อมตรงอยู่ = ข้อมูลมาทางช่องตรงทันทีอยู่แล้ว → ถามสำรองทุก 5 วิตอนคิดเงิน / 15 วิตอนว่าง
+      //   ไม่ได้เชื่อมตรง = ทุก 0.7 วิตอนคิดเงิน (เร็วเหมือนเดิม) / 2 วิตอนว่าง (ลูกค้าคนแรกช้าขึ้นไม่เกิน ~1 วิ)
+      const act = Date.now() - (Display.actAt || 0) < 120000;
+      clearTimeout(VIEWS.display.pt); VIEWS.display.pt = setTimeout(poll, document.hidden ? 5000 : direct ? (act ? 5000 : 15000) : DispSleep.on ? 4000 : act ? 700 : 2000);
     };
     VIEWS.display.poll = poll;
     poll();

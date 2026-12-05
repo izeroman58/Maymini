@@ -58,7 +58,7 @@ VIEWS.customers = async el => {
   const h = () => { if (!el.isConnected) return document.removeEventListener('mm:customers', h); draw(); }; document.addEventListener('mm:customers', h);
   loadCustomers(!S.customers).then(() => { if (el.isConnected) draw(); });
 };
-const CTX_T = { credit_sale: 'ซื้อเงินเชื่อ', credit_pay: 'ชำระหนี้', credit_pay_void: 'ยกเลิกการชำระหนี้ (คืนเงินบิล)', credit_refund: 'คืนเงิน (เชื่อ)', credit_adjust: 'ปรับยอดค้างชำระ', points_adjust: 'ปรับแต้ม' };
+const CTX_T = { order_link: 'ซื้อ · เพิ่มสมาชิกย้อนหลัง', credit_sale: 'ซื้อเงินเชื่อ', credit_pay: 'ชำระหนี้', credit_pay_void: 'ยกเลิกการชำระหนี้ (คืนเงินบิล)', credit_refund: 'คืนเงิน (เชื่อ)', credit_adjust: 'ปรับยอดค้างชำระ', points_adjust: 'ปรับแต้ม' };
 function customerDetail(c0) {
   const id = c0.id, own = isOwner();
   const cur = () => (S.customers || []).find(x => x.id === id) || c0;

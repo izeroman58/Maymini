@@ -112,6 +112,8 @@ function mixBar(parts) {
 }
 const pctChg = (a, b) => b ? (a - b) / Math.abs(b) * 100 : null;
 const chgTag = (a, b, inv) => { const c = pctChg(a, b); if (c == null || !isFinite(c)) return ''; const up = c >= 0, good = inv ? !up : up; return `<span style="color:${Math.abs(c) < 0.5 ? '#888' : good ? 'var(--green)' : 'var(--red)'};font-weight:600">${up ? '▲' : '▼'} ${Math.abs(c).toFixed(Math.abs(c) < 10 ? 1 : 0)}%</span>`; };
+// ช่วงวันที่แบบ "วันนี้/7 วัน/เดือนนี้…" คิดใหม่ทุกครั้งที่เปิดหน้า (แอปเปิดค้างข้ามวัน เดิมยังเป็นวันเก่า)
+function rangeFresh(state) { const R = RANGES.find(x => x[0] === state.r); if (R && R[2]) [state.from, state.to] = R[2](); return state; }
 function rangePicker(el, state, onChange) {
   el.innerHTML = `<div class="chips">${RANGES.map(([k, n]) => `<button class="chip ${state.r === k ? 'on' : ''}" data-r="${k}">${n}</button>`).join('')}</div>
     <div class="row ${state.r === 'custom' ? '' : 'hidden'}" id="cr" style="margin-bottom:8px"><input class="in" type="date" id="f" value="${state.from}"><span>ถึง</span><input class="in" type="date" id="t" value="${state.to}"><button class="btn sm" id="ok">ดู</button></div>`;
@@ -179,6 +181,7 @@ function blendImported(A, I) {
 
 /* ---------- รายงาน/ยอดขาย (รวมสรุปตามช่วงเวลา + รายเดือน/รายปี ไว้หน้าเดียว) ---------- */
 VIEWS.reports = el => {
+  rangeFresh(RS);
   if (!seesSales()) { el.innerHTML = vhead('รายงาน/ยอดขาย') + `<div class="card empty">${I(IC.shield, 40)}<p>รายงานยอดขายสำหรับเจ้าของร้าน</p></div>`; return; }
   const own = isOwner(); if (!own) RS.top = 'range';
   el.innerHTML = vhead('รายงาน/ยอดขาย') + (own ? `<div class="seg" id="rtop" style="margin-bottom:12px"><button data-t="range" class="${RS.top === 'range' ? 'on' : ''}">📊 สรุปตามช่วงเวลา</button><button data-t="month" class="${RS.top === 'month' ? 'on' : ''}">📅 รายเดือน · รายปี</button></div>` : '') + '<div id="rbody"></div>';
@@ -322,7 +325,7 @@ function reportsRange(el) {
 const RR = { r: 'today', from: todayISO(), to: todayISO(), q: '' };
 VIEWS.salesreceipts = el => {
   const limited = !seesSales();
-  if (limited) { RR.r = 'today'; RR.from = RR.to = todayISO(); }
+  if (limited) { RR.r = 'today'; RR.from = RR.to = todayISO(); } else rangeFresh(RR);
   el.innerHTML = vhead(limited ? 'บิลของฉันวันนี้' : 'ใบเสร็จรับเงิน', isOwner() ? `<button class="btn ghost sm" id="rx">${I(IC.io, 18)} ส่งออก / นำเข้า</button>` : '', 'more') + `<div id="rp"></div>
     <div class="grid3" id="sm" style="margin-bottom:10px"></div>
     <div class="search" style="margin-bottom:10px"><svg class="s" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg><input class="in" id="q" placeholder="ค้นหาเลขที่ / ลูกค้า / พนักงาน" value="${esc(RR.q)}"><button class="scanbtn" id="sc">${I(IC.scan, 20)}</button></div>
@@ -334,7 +337,7 @@ VIEWS.salesreceipts = el => {
     const sales = rows.filter(o => o.status !== 'refund'), refunds = rows.filter(o => o.status === 'refund');
     $('#sm', el).innerHTML = `<div class="stat center"><div class="k">ใบเสร็จทั้งหมด</div><div class="v">${rows.length}</div></div><div class="stat center"><div class="k">ขาย</div><div class="v" style="color:var(--green)">${sales.length}</div></div><div class="stat center"><div class="k">คืนเงิน</div><div class="v" style="color:var(--red)">${refunds.length}</div></div>`;
     $('#ls', el).innerHTML = res.length ? res.slice(0, 300).map(o => `<div class="item" data-id="${esc(o.id)}"><div class="grow"><div class="t">${esc(o.id)} ${o._pending ? '<span class="tag amber">รอส่ง</span>' : ''}${o.status === 'refunded' ? '<span class="tag gray">คืนเงินแล้ว</span>' : ''}</div><div class="m">${esc(String(o.date).replace('T', ' ').slice(0, 16))} · ${esc(o.cashierName || o.cashier)}${o.customerName ? ' · ' + esc(o.customerName) : ''} · ${esc(o._pays.map(p => PAYNAME[p.type] || p.type).join('+'))}</div></div><div class="price" style="font-size:16px;color:${o.status === 'refund' ? 'var(--red)' : 'var(--ink)'}">${o.status === 'refund' ? 'คืน ' : ''}${baht(Math.abs(num(o.total)))}</div></div>`).join('') : '<div class="empty">ไม่มีใบเสร็จ</div>';
-    $$('#ls [data-id]', el).forEach(x => x.onclick = () => orderDetail(rows.find(o => o.id === x.dataset.id), () => load(true)));
+    $$('#ls [data-id]', el).forEach(x => x.onclick = () => orderDetail(rows.find(o => o.id === x.dataset.id), () => load(true), draw));
   };
   // บิลที่ขายจากเครื่องนี้ (วันนี้) + บิลรอส่ง → แสดงทันที ไม่ต้องรอเน็ต
   const localRows = () => {
@@ -367,16 +370,64 @@ async function openOrderById(id, date) {
   if (!o) { try { busy(1, 'กำลังเปิดใบเสร็จ...'); o = (await api('getOrder', { id })).order; } catch (e) { busy(0); return toast(e.offline ? 'ไม่มีเน็ต — เปิดใบเสร็จนี้ไม่ได้' : e.message, 1); } busy(0); }
   orderDetail({ ...o, _items: Logic.J(o.items, []), _pays: Logic.J(o.payments, []) });
 }
-function orderDetail(o, onChange) {
+// เพิ่มสมาชิกย้อนหลัง: เจ้าของทุกบิล · พนักงาน (สิทธิ์ลูกค้า) เฉพาะบิลของตัวเองวันนี้ · บิลเงินเชื่อ/ใช้หนี้ต้องเลือกตอนขาย
+function canLinkMember(o) {
+  if (!o || o.status !== 'sale' || o.customerId || String(o.id).indexOf('LV-') === 0) return false;
+  if ((o._pays || []).some(p => p.type === 'credit') || (o._items || []).some(it => it && it.debt)) return false;
+  return isOwner() || (can('customers') && !!S.user && o.cashier === S.user.username && String(o.date).slice(0, 10) === todayISO());
+}
+function linkEarn(o) {
+  const pc = typeof ptsCfg === 'function' ? ptsCfg() : { enabled: true, bahtPerPoint: 25 };
+  const non = (o._items || []).filter(it => it && (it.pass || it.debt)).reduce((s, it) => s + Math.abs(num(it.qty) * num(it.price)), 0);
+  return pc.enabled ? Math.floor(Math.max(0, Math.abs(num(o.total)) - non) / Math.max(1, num(pc.bahtPerPoint))) : 0;
+}
+async function ostorePatch(id, patch) {
+  if (!window.OStore || !OStore.allowed()) return;
+  try { const o = await OStore.tx('o', 'readonly', st => st.get(id)); if (o) await OStore.put([{ ...o, ...patch }]); } catch (e) { }
+}
+function orderLinkMember(o, done) {
+  pickCustomer(c => {
+    if (!c) return;
+    const pts = linkEarn(o), tot = Math.abs(num(o.total));
+    const ov = sheet('เพิ่มสมาชิกให้ใบเสร็จ', `<div class="card"><div class="kv"><span class="muted">ใบเสร็จ</span><span>${esc(o.id)} · ${esc(String(o.date).replace('T', ' ').slice(0, 16))}</span></div>
+      <div class="kv"><span class="muted">ยอดบิล</span><b>${baht(tot)}</b></div><div class="kv"><span class="muted">สมาชิก</span><b>${esc(c.name)}${c.phone ? ` <span class="muted small">${esc(c.phone)}</span>` : ''}</b></div>
+      <div class="kv" style="font-size:18px"><span>แต้มที่จะได้</span><b style="color:var(--green)">+${pts} แต้ม</b></div></div>
+      <p class="small muted">ยอดซื้อสะสมและแต้มเพิ่มให้สมาชิกเหมือนเลือกตอนขาย · เพิ่มแล้วเปลี่ยนสมาชิกไม่ได้ · คืนเงินบิลนี้ภายหลัง = หักแต้มคืน</p>`,
+      `<button class="btn ghost grow" id="no">ยกเลิก</button><button class="btn green grow" id="ok">✔ ยืนยัน +${pts} แต้ม</button>`);
+    $('#no', ov).onclick = () => ov.remove();
+    $('#ok', ov).onclick = () => {
+      const patch = { customerId: c.id, customerName: c.name, pointsEarned: pts, pointsUsed: 0 };
+      if (o._pending) {
+        // บิลยังไม่ส่ง → ใส่สมาชิกในบิลที่รอส่งเลย (ส่งแล้ว Google คิดแต้มให้เหมือนเลือกตอนขาย)
+        if (Sync.busy) return toast('กำลังส่งบิลนี้อยู่ — รอสักครู่แล้วลองใหม่', 1);
+        const ob = Sync.box, x = ob.find(y => y.id === o.id);
+        if (!x) return toast('บิลนี้เพิ่งส่งไปแล้ว — ปิดแล้วเปิดใบเสร็จใหม่อีกครั้ง', 1);
+        Object.assign(x, patch); LS.set('outbox', ob);
+      } else CustQ.push('orderSetCustomer', { id: o.id, customerId: c.id });
+      const cu = (S.customers || []).find(x => x.id === c.id) || c;
+      if (!o._pending) {
+        custLocal(c.id, { points: String(num(cu.points) + pts), totalSpent: String(Math.round((num(cu.totalSpent) + tot) * 100) / 100), visits: String(num(cu.visits) + 1), lastVisit: o.date });
+        custTxLocal(c.id, { type: 'order_link', amount: '', points: String(pts), ref: o.id, note: 'ยอดบิล ' + tot + ' บาท' });
+      }
+      Object.assign(o, patch);
+      ['dayOrders', 'recentOrders'].forEach(k => { const L = LS.get(k, null); if (Array.isArray(L)) { const y = L.find(z => z && z.id === o.id); if (y) { Object.assign(y, patch); LS.set(k, L); } } });
+      ostorePatch(o.id, patch);
+      ov.remove(); toast(`เพิ่ม ${c.name} ในบิล ${o.id} แล้ว · +${pts} แต้ม`);
+      done && done();
+    };
+  });
+}
+function orderDetail(o, onChange, onPatch) {
   const isR = o.status === 'refund';
   const ov = sheet(`${isR ? 'ใบคืนเงิน' : 'ใบเสร็จ'} ${esc(o.id)}`, `
-    <div class="card"><div class="kv"><span class="muted">วันที่</span><span>${esc(String(o.date).replace('T', ' ').slice(0, 16))}</span></div><div class="kv"><span class="muted">พนักงาน</span><span>${esc(o.cashierName || o.cashier)}</span></div>${o.deviceName ? `<div class="kv"><span class="muted">เครื่อง</span><span>${esc(o.deviceName)}</span></div>` : ''}${o.customerName ? `<div class="kv"><span class="muted">ลูกค้า</span><span>${esc(o.customerName)}</span></div>` : ''}${o.refundOf ? `<div class="kv"><span class="muted">อ้างอิง</span><span>${esc(o.refundOf)}</span></div>` : ''}${o.note ? `<div class="kv"><span class="muted">หมายเหตุ</span><span>${esc(o.note)}</span></div>` : ''}</div>
+    <div class="card"><div class="kv"><span class="muted">วันที่</span><span>${esc(String(o.date).replace('T', ' ').slice(0, 16))}</span></div><div class="kv"><span class="muted">พนักงาน</span><span>${esc(o.cashierName || o.cashier)}</span></div>${o.deviceName ? `<div class="kv"><span class="muted">เครื่อง</span><span>${esc(o.deviceName)}</span></div>` : ''}${o.customerName ? `<div class="kv"><span class="muted">ลูกค้า</span><span>${esc(o.customerName)}${num(o.pointsEarned) ? ` <span class="tag green">+${num(o.pointsEarned)} แต้ม</span>` : ''}</span></div>` : ''}${o.refundOf ? `<div class="kv"><span class="muted">อ้างอิง</span><span>${esc(o.refundOf)}</span></div>` : ''}${o.note ? `<div class="kv"><span class="muted">หมายเหตุ</span><span>${esc(o.note)}</span></div>` : ''}</div>
     <div class="card">${o._items.map(it => `<div class="kv"><span>${esc(it.name)} <span class="muted">× ${num(it.qty)}</span></span><span>${it.price === '' || it.price == null ? '' : money(num(it.qty) * num(it.price))}</span></div>`).join('')}
       ${num(o.discount) ? `<div class="kv"><span>ส่วนลด</span><span>-${money(Math.abs(num(o.discount)))}</span></div>` : ''}<div class="kv" style="font-weight:700;font-size:17px"><span>รวม</span><span>${baht(o.total)}</span></div>
       ${o._pays.map(p => `<div class="kv small"><span>${PAYNAME[p.type] || p.type}</span><span>${money(p.amount)}</span></div>`).join('')}${num(o.change) ? `<div class="kv small"><span>รับเงิน / ทอน</span><span>${money(o.cash)} / ${money(o.change)}</span></div>` : ''}
       ${can('viewCost') && o.cost !== '' ? `<div class="kv small muted"><span>ต้นทุน / กำไร</span><span>${money(o.cost)} / ${money(num(o.total) - num(o.cost))}</span></div>` : ''}</div>`,
-    `<button class="btn ghost grow" id="pr">${I(IC.print, 18)} พิมพ์ซ้ำ</button>${o.status === 'sale' && can('refund') && !o._pending ? `<button class="btn grow" id="rf">${I(IC.refund, 18)} คืนเงิน</button>` : ''}`);
+    `${canLinkMember(o) ? `<button class="btn green grow" id="lk">${I(IC.userplus, 18)} เพิ่มสมาชิก</button>` : ''}<button class="btn ghost grow" id="pr">${I(IC.print, 18)} พิมพ์ซ้ำ</button>${o.status === 'sale' && can('refund') && !o._pending ? `<button class="btn grow" id="rf">${I(IC.refund, 18)} คืนเงิน</button>` : ''}`);
   $('#pr', ov).onclick = () => RP.printOrder({ ...o, reprint: true }).catch(e => toast(e.message, 1));
+  const lk = $('#lk', ov); if (lk) lk.onclick = () => orderLinkMember(o, () => { ov.remove(); onPatch && onPatch(); orderDetail(o, onChange, onPatch); });
   const rf = $('#rf', ov); if (rf) rf.onclick = () => {
     const o2 = sheet('คืนเงินทั้งใบ', `<p class="small">คืนเงิน <b>${baht(o.total)}</b> ให้ใบเสร็จ ${esc(o.id)} — ระบบจะคืนสต็อก${o.customerId ? ' ปรับยอด/แต้ม/เงินเชื่อของลูกค้า' : ''} และออกใบคืนเงิน</p><label class="f"><span>เหตุผล</span><input class="in" id="rs" placeholder="เช่น สินค้าชำรุด"></label>`, `<button class="btn block" id="ok">ยืนยันคืนเงิน</button>`);
     $('#ok', o2).onclick = async () => {
