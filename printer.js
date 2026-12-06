@@ -8,6 +8,8 @@ const rcfg = () => cfg('receiptCfg', RCFG_DEF);
 const PCONN_DEF = { type: 'system', chunk: 120, delay: 15, baud: 9600, autoPrint: true, drawer: false, drawerAll: false, drawerPin: '2', name: '' };
 // เดิมค่าเริ่มต้นส่งคำสั่งลิ้นชักทั้ง 2 ขา — เครื่องพิมพ์ที่ไม่รองรับขา 5 จะเลื่อนกระดาษ → เปลี่ยนเป็นขา 2 (มาตรฐาน) ครั้งเดียว
 (() => { const c = LS.get('printerConn', null); if (c && c.drawerPin === 'both' && !LS.get('drawerMig', false)) { c.drawerPin = '2'; LS.set('printerConn', c); } LS.set('drawerMig', true); })();
+// v2.7.32: ร้านต้องการให้ลิ้นชักเด้งเฉพาะรับเงินสด (โอน/สแกนจ่ายไม่เด้ง) → ปิด "ทุกการชำระ" ให้ครั้งเดียวทุกเครื่อง (ติ๊กกลับได้เอง)
+(() => { if (LS.get('drawerMig2', false)) return; const c = LS.get('printerConn', null); if (c && c.drawerAll) { c.drawerAll = false; LS.set('printerConn', c); } LS.set('drawerMig2', true); })();
 const drawerBytes = () => { const pin = pconn().drawerPin, out = []; (pin === '2' ? [0] : pin === '5' ? [1] : [0, 1]).forEach(m => out.push(0x1B, 0x70, m, 0x19, 0xFA)); return out; };
 const pconn = () => ({ ...PCONN_DEF, ...LS.get('printerConn', {}) });
 
@@ -236,7 +238,7 @@ const RP = {
     await document.fonts.ready;
     const cv = await renderReceipt(order, o);
     const c = pconn();
-    await this.printCanvas(cv, { drawer: o.drawer != null ? o.drawer : (c.drawer && JSON.parse(typeof order.payments === 'string' ? order.payments : JSON.stringify(order.payments || [])).some(p => p.type === 'cash')) });
+    await this.printCanvas(cv, { drawer: order.reprint ? false : o.drawer != null ? o.drawer : (c.drawer && JSON.parse(typeof order.payments === 'string' ? order.payments : JSON.stringify(order.payments || [])).some(p => p.type === 'cash')) });
   }
 };
 
@@ -301,7 +303,8 @@ VIEWS.printer = el => {
     <div class="row"><div class="grow small" id="pst"></div><button class="btn sm" id="pcon">เชื่อมต่อ</button><button class="btn ghost sm" id="ptest">ทดสอบพิมพ์</button></div>
     <label class="row small" style="margin-top:10px"><input type="checkbox" id="auto" ${pc.autoPrint ? 'checked' : ''}> พิมพ์ใบเสร็จอัตโนมัติหลังรับชำระ</label>
     <label class="row small" style="margin-top:6px"><input type="checkbox" id="drw" ${pc.drawer ? 'checked' : ''}> เปิดลิ้นชักเก็บเงินทันทีเมื่อกดรับเงินสด (สายลิ้นชัก RJ11 เสียบช่อง DK/Cash drawer หลังเครื่องพิมพ์)</label>
-    <label class="row small" style="margin-top:6px;padding-left:26px"><input type="checkbox" id="drwa" ${pc.drawerAll ? 'checked' : ''}> เปิดลิ้นชักทุกการชำระ (รวมโอน/บัตร)</label>
+    <div class="tiny muted" style="padding-left:26px">เด้ง: เงินสด · รับเงินพอดี · แยกชำระที่มีเงินสด — ไม่เด้ง: โอน/สแกนจ่าย · บัตรสวัสดิการ · เงินเชื่อ · พิมพ์ใบเสร็จซ้ำ</div>
+    <label class="row small" style="margin-top:6px;padding-left:26px"><input type="checkbox" id="drwa" ${pc.drawerAll ? 'checked' : ''}> เปิดลิ้นชักทุกการชำระ (รวมโอน/บัตร · ไม่แนะนำ)</label>
     <div class="row small" style="margin-top:6px;padding-left:26px;gap:8px">ขาสั่งลิ้นชัก <select class="in" id="dpin" style="width:auto;min-height:36px;padding:2px 8px"><option value="2">ขา 2 (มาตรฐาน)</option><option value="5">ขา 5</option><option value="both">ขา 2 + 5</option></select><button class="btn ghost sm" id="dtest">ทดสอบเปิดลิ้นชัก</button></div>
     <div class="tiny muted" style="margin-top:6px;padding-left:26px">ไม่ได้ต่อลิ้นชักกับเครื่องพิมพ์ → อย่าติ๊ก (ระบบจะส่งคำสั่งไปเครื่องพิมพ์ทุกครั้งที่รับเงิน · ผ่าน RawBT จะเห็นหน้าต่าง RawBT และกระดาษเลื่อนเล็กน้อย)</div>
     <details style="margin-top:8px"><summary class="small muted">ขั้นสูง</summary><div class="grid3" style="margin-top:8px"><label class="f"><span>ขนาดชิ้น BT (ไบต์)</span><input class="in" type="number" id="chunk" value="${pc.chunk}"></label><label class="f"><span>หน่วงเวลา (ms)</span><input class="in" type="number" id="delay" value="${pc.delay}"></label><label class="f"><span>Baud (Serial)</span><input class="in" type="number" id="baud" value="${pc.baud}"></label></div></details>

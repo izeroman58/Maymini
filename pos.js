@@ -6,7 +6,7 @@
 const touchUI = () => matchMedia('(pointer: coarse)').matches;
 const PAYNAME = { cash: 'เงินสด', transfer: 'โอน/สแกนจ่าย', welfare: 'บัตรสวัสดิการ', credit: 'เงินเชื่อ' };
 const PAYCOLOR = { cash: '#0B8A3E', transfer: '#1F5FBF', welfare: '#7B3FB8', credit: '#B86E00' };
-const PAYCFG_DEF = { transfer: true, welfare: true, credit: true, promptpay: '', qrImage: '', qrText: '', quick: [20, 50, 100, 500, 1000] };
+const PAYCFG_DEF = { transfer: true, welfare: true, credit: true, promptpay: '', qrImage: '', qrText: '', qrPoi: 'keep', quick: [20, 50, 100, 500, 1000] };
 const PTSCFG_DEF = { enabled: true, bahtPerPoint: 25, pointValue: 1 };
 const payCfg = () => cfg('payCfg', PAYCFG_DEF);
 const ptsCfg = () => cfg('pointsCfg', PTSCFG_DEF);
@@ -439,10 +439,14 @@ async function qrDataUrl(text, cell = 8) {
 /* QR ร้าน (เช่น แม่มณี/QR ร้านค้าธนาคาร) → ใส่ยอดเงินเข้าไปใน QR (มาตรฐาน Thai QR / EMVCo: tag 54 = ยอด, tag 01 = 12) */
 function emvParse(s) { const out = []; let i = 0; s = String(s || ''); while (i + 4 <= s.length) { const id = s.substr(i, 2), n = parseInt(s.substr(i + 2, 2), 10); if (isNaN(n)) return null; out.push([id, s.substr(i + 4, n)]); i += 4 + n; } return i === s.length ? out : null; }
 function isThaiQR(s) { const t = emvParse(s); return !!(t && t.some(x => x[0] === '00') && t.some(x => x[0] === '63') && crc16(s.slice(0, -4)) === s.slice(-4).toUpperCase()); }
-function amountQR(base, amount) {
+// v2.7.32: poi 'keep' (แบบ 1 · ค่าเริ่มต้น) = คงชนิด QR เดิมของร้าน (ส่วนใหญ่ 11 = QR ถาวร) แล้วใส่ยอดเพิ่ม
+//          → ธนาคารอื่นไม่มองเป็น "QR ใช้ครั้งเดียว" ที่ต้องตรวจเลขอ้างอิงกับธนาคารเจ้าของ QR (เดิมสแกนได้ยอดแต่จ่ายไม่ผ่าน)
+//          poi 'dyn' (แบบ 2) = แบบเดิม: เปลี่ยนเป็น 12 (QR ใช้ครั้งเดียว)
+function amountQR(base, amount, poi) {
   const t = emvParse(base); if (!t) return null;
   const m = new Map(t.filter(x => x[0] !== '63').map(x => [x[0], x[1]]));
-  m.set('01', '12'); m.set('54', num(amount).toFixed(2));
+  if ((poi || payCfg().qrPoi) === 'dyn' || !m.has('01')) m.set('01', (poi || payCfg().qrPoi) === 'dyn' ? '12' : '11');
+  m.set('54', num(amount).toFixed(2));
   const f = (id, v) => id + String(v.length).padStart(2, '0') + v;
   const s = [...m.keys()].sort().map(k => f(k, m.get(k))).join('') + '6304';
   return s + crc16(s);
@@ -1416,16 +1420,22 @@ VIEWS.payset = el => {
    <div class="card"><h3>QR รวมยอดอัตโนมัติจาก QR ร้าน</h3>
      <div class="small muted" style="margin-bottom:6px">ระบบอ่านข้อความในรูป QR ของร้านให้เอง (แท็บเล็ต Android) แล้วสร้าง QR ที่มียอดเงินทุกบิล — ลูกค้าไม่ต้องพิมพ์ยอด · ถ้าเครื่องนี้อ่านรูปไม่ได้ ให้วางข้อความ QR ด้านล่าง (ใช้แอปสแกน QR ในมือถือ คัดลอกข้อความ)</div>
      <label class="f"><span>ข้อความใน QR ร้าน</span><textarea class="in" id="qt" rows="2" style="font-family:monospace;font-size:12px">${esc(pc.qrText || '')}</textarea></label>
-     <div class="row" style="gap:12px;align-items:center"><div id="qra" style="width:120px;height:120px;background:#fff;border-radius:10px;box-shadow:inset 0 0 0 1.5px var(--line);display:flex;align-items:center;justify-content:center;overflow:hidden"></div><div class="small" id="qrs"></div></div></div>
+     <div class="row" style="gap:12px;align-items:center"><div id="qra" style="width:120px;height:120px;background:#fff;border-radius:10px;box-shadow:inset 0 0 0 1.5px var(--line);display:flex;align-items:center;justify-content:center;overflow:hidden"></div><div class="small" id="qrs"></div></div>
+     <div id="qpw" class="hidden" style="margin-top:12px"><div class="small" style="font-weight:700;margin-bottom:4px">รูปแบบ QR ใส่ยอด — ลองสแกนจ่ายจริง 1 บาท ด้วยแอปธนาคารอื่น (ไม่ใช่ธนาคารเจ้าของ QR) แล้วเลือกแบบที่จ่ายผ่าน</div>
+       <div class="qpo">${[['keep', 'แบบ 1 (แนะนำ)', 'QR ถาวร + ใส่ยอด'], ['dyn', 'แบบ 2 (แบบเดิม)', 'QR ใช้ครั้งเดียว']].map(([k, a, b]) => `<label class="qpc${(pc.qrPoi || 'keep') === k ? ' on' : ''}"><input type="radio" name="qpoi" value="${k}" ${(pc.qrPoi || 'keep') === k ? 'checked' : ''}><div class="qpi" data-k="${k}"></div><b>${a}</b><span class="tiny muted">${b} · ยอด 1.00</span></label>`).join('')}</div>
+       <div class="tiny muted" style="margin-top:6px">ถ้าแบบไหนสแกนแล้ว "ทำรายการไม่สำเร็จ" กับบางธนาคาร ให้เลือกอีกแบบแล้วกดบันทึก · ใช้กับทุกเครื่อง</div></div></div>
    <div class="card"><h3>ปุ่มรับเงินลัด (บาท)</h3><input class="in" id="qk" value="${esc((pc.quick || []).join(', '))}"><div class="tiny muted" style="margin-top:4px">ระบบจะเพิ่มยอดปัดขึ้นอัตโนมัติ (เช่น ยอด 65 → 70, 80, 100, 500)</div></div>
    <div class="card"><h3>แต้มสะสม</h3><label class="row" style="margin-bottom:10px"><input type="checkbox" id="pe" ${pt.enabled ? 'checked' : ''}> เปิดใช้แต้มสะสม</label>
      <div class="grid2"><label class="f"><span>ซื้อทุก ๆ (บาท) ได้ 1 แต้ม</span><input class="in" type="number" id="bp" value="${pt.bahtPerPoint}"></label><label class="f"><span>1 แต้ม แลกเป็นส่วนลด (บาท)</span><input class="in" type="number" step="any" id="pv" value="${pt.pointValue}"></label></div></div>
    <button class="btn block green" id="sv">บันทึก</button>`;
   const prevAuto = async () => {
     const t = $('#qt', el).value.trim(), a = $('#qra', el), st = $('#qrs', el);
-    if (!t) { a.innerHTML = '<span class="tiny muted">ไม่มี</span>'; st.innerHTML = $('#pp', el).value.trim() ? 'ใช้พร้อมเพย์ด้านบนสร้าง QR พร้อมยอดอยู่แล้ว' : 'ยังไม่มีข้อความ QR — อัปโหลดรูป QR ร้าน หรือวางข้อความ'; return; }
-    if (!isThaiQR(t)) { a.innerHTML = '<span class="tiny" style="color:var(--red)">ไม่ถูกต้อง</span>'; st.textContent = 'ข้อความนี้ไม่ใช่ QR รับเงินมาตรฐาน Thai QR'; return; }
-    a.innerHTML = `<img src="${await qrDataUrl(amountQR(t, 1), 3)}" style="width:100%">`;
+    if (!t) { $('#qpw', el).classList.add('hidden'); a.innerHTML = '<span class="tiny muted">ไม่มี</span>'; st.innerHTML = $('#pp', el).value.trim() ? 'ใช้พร้อมเพย์ด้านบนสร้าง QR พร้อมยอดอยู่แล้ว' : 'ยังไม่มีข้อความ QR — อัปโหลดรูป QR ร้าน หรือวางข้อความ'; return; }
+    if (!isThaiQR(t)) { $('#qpw', el).classList.add('hidden'); a.innerHTML = '<span class="tiny" style="color:var(--red)">ไม่ถูกต้อง</span>'; st.textContent = 'ข้อความนี้ไม่ใช่ QR รับเงินมาตรฐาน Thai QR'; return; }
+    const pk = ($('[name=qpoi]:checked', el) || {}).value || 'keep';
+    a.innerHTML = `<img src="${await qrDataUrl(amountQR(t, 1, pk), 3)}" style="width:100%">`;
+    $('#qpw', el).classList.remove('hidden');
+    for (const d of $$('.qpi', el)) d.innerHTML = `<img src="${await qrDataUrl(amountQR(t, 1, d.dataset.k), 4)}" style="width:100%;display:block">`;
     st.innerHTML = `✔️ อ่าน QR ร้านได้${qrShopName(t) ? ' — ' + esc(qrShopName(t)) : ''}<br><b>ตัวอย่าง QR ยอด 1.00 บาท</b> — ลองสแกนด้วยแอปธนาคาร ตรวจว่ายอดขึ้น 1.00 และชื่อร้านถูกต้อง (ไม่ต้องกดโอน)`;
   };
   const prev = async () => { prevAuto(); const v = $('#pp', el).value.replace(/\D/g, ''); $('#qrp', el).innerHTML = v && !ppOK(v) ? '<span class="tiny" style="color:var(--red);padding:6px;text-align:center">พร้อมเพย์ต้อง 10/13/15 หลัก</span>' : v ? `<img src="${await qrDataUrl(promptpayPayload(v, 1), 3)}" style="width:100%">` : qrImg ? `<img src="${qrImg}" style="width:100%">` : '<span class="tiny muted">ไม่มี QR</span>'; };
@@ -1448,12 +1458,13 @@ VIEWS.payset = el => {
   };
   $('#qx', el).onclick = () => { qrImg = ''; $('#qt', el).value = ''; prev(); };
   $('#qt', el).oninput = () => { clearTimeout(el.t2); el.t2 = setTimeout(prev, 300); };
+  $$('[name=qpoi]', el).forEach(r => r.onchange = () => { $$('.qpc', el).forEach(x => x.classList.toggle('on', x.contains(r) && r.checked)); prevAuto(); });
   $('#sv', el).onclick = async () => {
     const ppv = $('#pp', el).value.replace(/\D/g, '');
     if (ppv && !ppOK(ppv)) return toast('หมายเลขพร้อมเพย์ต้องเป็นเบอร์มือถือ 10 หลัก, เลขบัตร/ผู้เสียภาษี 13 หลัก หรือ e-Wallet 15 หลัก', 1, 6000);
     try {
       busy(1);
-      await saveSetting('payCfg', { transfer: $('#tr', el).checked, welfare: $('#wf', el).checked, credit: $('#cr', el).checked, promptpay: $('#pp', el).value.replace(/\D/g, ''), qrImage: qrImg, qrText: isThaiQR($('#qt', el).value.trim()) ? $('#qt', el).value.trim() : '', quick: $('#qk', el).value.split(/[,\s]+/).map(Number).filter(Boolean) });
+      await saveSetting('payCfg', { transfer: $('#tr', el).checked, welfare: $('#wf', el).checked, credit: $('#cr', el).checked, promptpay: $('#pp', el).value.replace(/\D/g, ''), qrImage: qrImg, qrText: isThaiQR($('#qt', el).value.trim()) ? $('#qt', el).value.trim() : '', qrPoi: ($('[name=qpoi]:checked', el) || {}).value || 'keep', quick: $('#qk', el).value.split(/[,\s]+/).map(Number).filter(Boolean) });
       await saveSetting('pointsCfg', { enabled: $('#pe', el).checked, bahtPerPoint: num($('#bp', el).value) || 25, pointValue: num($('#pv', el).value) || 1 });
       busy(0); toast('บันทึกแล้ว — เครื่องขายและจอลูกค้าทุกเครื่องจะใช้ QR ใหม่ภายใน ~30 วินาที', 0, 5000);
     } catch (e) { busy(0); toast(e.message, 1, 8000); }

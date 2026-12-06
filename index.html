@@ -129,6 +129,7 @@ body.kiosk main{padding-bottom:calc(24px + var(--safe-b))}
 .cpk.on{border-color:var(--red);background:var(--red-l,#fde8ea)}.cpk.on .cpq::after{content:' ✓';color:var(--red);font-weight:800;font-size:16px}
 .btn.on{box-shadow:inset 0 0 0 2px var(--red)}
 @media (max-width:520px){.cpkg{grid-template-columns:repeat(2,1fr)}.cpk{gap:8px;padding:5px 8px 5px 5px}.cpk .cpn{font-size:15px}.cpk img,.cpk .cpc{width:36px;height:36px}}
+.qpo{display:grid;grid-template-columns:1fr 1fr;gap:10px;max-width:420px}.qpc{display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px;border-radius:12px;box-shadow:inset 0 0 0 1.5px var(--line);cursor:pointer;text-align:center}.qpc input{display:none}.qpc.on{box-shadow:inset 0 0 0 3px var(--red)}.qpc .qpi{width:100%;max-width:170px;background:#fff;border-radius:8px;overflow:hidden}
 .cmb{position:fixed;z-index:500;background:var(--card,#fff);border-radius:12px;box-shadow:0 8px 28px #0004;overflow:auto;padding:4px;display:flex;flex-direction:column;border:1px solid var(--line)}
 .cmb button{border:0;background:none;color:var(--ink,#222);text-align:left;font:inherit;font-size:16px;padding:11px 12px;border-radius:8px;cursor:pointer;min-height:44px}
 .cmb button:hover{background:rgba(127,127,127,.12)}.cmb button.on{background:rgba(200,16,46,.12);font-weight:700}
@@ -504,7 +505,7 @@ html.dark .cit .cdebt b,html.dark .cdred,html.dark .csum .cs-debt .v{color:#FF5C
    May MiniMart — แอปจัดการร้าน (ไฟล์เดียว)
    ========================================================= */
 'use strict';
-const APP_VER = '2.7.31';
+const APP_VER = '2.7.32';
 /* โลโก้ร้าน: ตั้งได้ที่ ตั้งค่า › โลโก้ร้าน (เก็บในฐานข้อมูล) · ไม่ตั้ง = ใช้ไฟล์ logo.png / logo-white.png */
 const Brand = {
   color() { return (window.S && S.settings && S.settings.brandLogo) || 'logo.png'; },      // พื้นสว่าง
@@ -4170,24 +4171,24 @@ window.addEventListener('hashchange', () => { if (Nav.ready) return; const v = l
 loadScript('https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.6/JsBarcode.all.min.js', 'JsBarcode').catch(() => { });
 </script>
 <!-- ไฟล์ js ใส่ ?v=เวอร์ชัน เพื่อให้เบราว์เซอร์โหลดของใหม่ทันทีที่อัปเดต (ต้องตรงกับ APP_VER) -->
-<script src="qr.js?v=2.7.31"></script>
-<script src="logic.js?v=2.7.31"></script>
-<script src="cache.js?v=2.7.31"></script>
-<script src="offline.js?v=2.7.31"></script>
-<script src="scanner.js?v=2.7.31"></script>
-<script src="printer.js?v=2.7.31"></script>
-<script src="pos.js?v=2.7.31"></script>
-<script src="idle.js?v=2.7.31"></script>
-<script src="display.js?v=2.7.31"></script>
-<script src="reports.js?v=2.7.31"></script>
-<script src="inventory.js?v=2.7.31"></script>
-<script src="people.js?v=2.7.31"></script>
-<script src="quality.js?v=2.7.31"></script>
-<script src="services.js?v=2.7.31"></script>
-<script src="owner.js?v=2.7.31"></script>
-<script src="books.js?v=2.7.31"></script>
-<script src="restock.js?v=2.7.31"></script>
-<script src="asks.js?v=2.7.31"></script>
+<script src="qr.js?v=2.7.32"></script>
+<script src="logic.js?v=2.7.32"></script>
+<script src="cache.js?v=2.7.32"></script>
+<script src="offline.js?v=2.7.32"></script>
+<script src="scanner.js?v=2.7.32"></script>
+<script src="printer.js?v=2.7.32"></script>
+<script src="pos.js?v=2.7.32"></script>
+<script src="idle.js?v=2.7.32"></script>
+<script src="display.js?v=2.7.32"></script>
+<script src="reports.js?v=2.7.32"></script>
+<script src="inventory.js?v=2.7.32"></script>
+<script src="people.js?v=2.7.32"></script>
+<script src="quality.js?v=2.7.32"></script>
+<script src="services.js?v=2.7.32"></script>
+<script src="owner.js?v=2.7.32"></script>
+<script src="books.js?v=2.7.32"></script>
+<script src="restock.js?v=2.7.32"></script>
+<script src="asks.js?v=2.7.32"></script>
 <script>
 boot();
 if ('serviceWorker' in navigator && location.protocol === 'https:') {
