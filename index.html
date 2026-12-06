@@ -505,7 +505,7 @@ html.dark .cit .cdebt b,html.dark .cdred,html.dark .csum .cs-debt .v{color:#FF5C
    May MiniMart — แอปจัดการร้าน (ไฟล์เดียว)
    ========================================================= */
 'use strict';
-const APP_VER = '2.7.32';
+const APP_VER = '2.7.33';
 /* โลโก้ร้าน: ตั้งได้ที่ ตั้งค่า › โลโก้ร้าน (เก็บในฐานข้อมูล) · ไม่ตั้ง = ใช้ไฟล์ logo.png / logo-white.png */
 const Brand = {
   color() { return (window.S && S.settings && S.settings.brandLogo) || 'logo.png'; },      // พื้นสว่าง
@@ -742,7 +742,7 @@ const Drawer = {
     const isG = b.classList.contains('dg') && !b.classList.contains('one'), id = isG ? 'g:' + b.dataset.g : b.dataset.k;
     const names = LS.get('drwName_' + key, {}), cur = $('.dt', b).textContent;
     const ed = document.createElement('div'); ed.className = 'drn';
-    ed.innerHTML = `<input class="in" maxlength="40" value="${esc(cur)}" data-nokp><button type="button" class="ok" title="บันทึก">✔️</button><button type="button" class="no" title="ยกเลิก">❌</button>${names[id] ? '<button type="button" class="rs" title="ใช้ชื่อเดิม">↺</button>' : ''}`;
+    ed.innerHTML = `<input autocomplete="off" class="in" maxlength="40" value="${esc(cur)}" data-nokp><button type="button" class="ok" title="บันทึก">✔️</button><button type="button" class="no" title="ยกเลิก">❌</button>${names[id] ? '<button type="button" class="rs" title="ใช้ชื่อเดิม">↺</button>' : ''}`;
     b.style.display = 'none'; b.after(ed); const inp = $('input', ed); setTimeout(() => { inp.focus(); inp.select(); }, 30);
     const done = () => { ed.remove(); b.style.display = ''; };
     const save = v => { v = String(v || '').trim(); if (v) names[id] = v; else delete names[id]; LS.set('drwName_' + key, names); this.build(d, d._o, d._inline); toast(v ? 'เปลี่ยนชื่อแล้ว' : 'ใช้ชื่อเดิมแล้ว'); };
@@ -1017,6 +1017,8 @@ document.addEventListener('click', e => {
   const ov = $$('.ov').pop(); if (!ov) return;
   const iv = setInterval(() => { if (!ov.isConnected) { clearInterval(iv); dispatchEvent(new Event('mm:pclose')); } }, 400);
 }, true);
+// v2.7.33: ไม่ให้ Chrome โชว์แถบ "เคยพิมพ์" (บาร์โค้ดเก่า ๆ) ทับเมนูล่าง — ช่องพิมพ์ทุกช่องปิดประวัติการกรอก
+document.addEventListener('focusin', e => { const t = e.target; if (t && t.tagName === 'INPUT' && !t.hasAttribute('autocomplete')) t.setAttribute('autocomplete', 'off'); }, true);
 // แท็บเล็ต/มือถือ: แตะช่องตัวเลข → แป้นตัวเลขลอยขึ้นมา (ไม่เด้งคีย์บอร์ดของเครื่อง)
 // เปิดเมื่อ "แตะแล้วยกนิ้ว" เท่านั้น — นิ้วเลื่อนจอผ่านช่อง / แตะเพื่อหยุดจอที่กำลังเลื่อน = ไม่เปิด
 const numInput = el => {
@@ -1862,7 +1864,7 @@ async function openScanner(onCode, opts = {}) {
   const el = document.createElement('div'); el.className = 'scan';
   el.innerHTML = `<div class="cam"><video playsinline muted></video><div class="frame"></div>
    <div class="bar"><button class="iconbtn" data-x>${I(IC.x, 26)}</button><div class="grow disp" style="font-size:17px">${esc(opts.title || 'สแกนบาร์โค้ด')}</div><button class="iconbtn" data-torch title="ไฟฉาย">${I(IC.bolt, 24)}</button></div>
-   <div class="bot"><div class="last hidden"></div><div class="row"><input class="in grow" inputmode="numeric" placeholder="หรือพิมพ์/ยิงบาร์โค้ด แล้วกด Enter" style="background:rgba(255,255,255,.95)"><button class="btn" data-ok>ตกลง</button></div><div class="tiny center" style="margin-top:8px;opacity:.85" data-st>กำลังเปิดกล้อง...</div></div></div>`;
+   <div class="bot"><div class="last hidden"></div><div class="row"><input autocomplete="off" class="in grow" inputmode="numeric" placeholder="หรือพิมพ์/ยิงบาร์โค้ด แล้วกด Enter" style="background:rgba(255,255,255,.95)"><button class="btn" data-ok>ตกลง</button></div><div class="tiny center" style="margin-top:8px;opacity:.85" data-st>กำลังเปิดกล้อง...</div></div></div>`;
   // แบ่งจอ: กล้องครึ่งบน · ล่างเป็นแผงของผู้เรียก (เช่น รายการขาย + ปุ่มชำระเงิน)
   if (opts.panel) { el.classList.add('split'); const pane = document.createElement('div'); pane.className = 'spane'; el.appendChild(pane); setTimeout(() => opts.panel(pane, { close: () => close() }), 0); }
   // ฝังกล้องในหน้า (เช่น บนช่องค้นหาหน้าสินค้า) แทนการเปิดเต็มจอ
@@ -2563,7 +2565,7 @@ function renderLogin(mode) {
 function connectDlg() {
   const ov = sheet('เชื่อมต่อฐานข้อมูล Google', `
     <p class="small muted" style="margin-top:0">วาง URL ของ Web App ที่ได้จากการ Deploy Google Apps Script (ลงท้ายด้วย <b>/exec</b>) — ดูขั้นตอนในคู่มือติดตั้ง<br>เว้นว่างไว้ = ใช้โหมดทดลองเก็บข้อมูลในเครื่อง</p>
-    <label class="f"><span>Apps Script Web App URL</span><input class="in" id="au" placeholder="https://script.google.com/macros/s/.../exec" value="${esc(S.apiUrl)}"></label>
+    <label class="f"><span>Apps Script Web App URL</span><input autocomplete="off" class="in" id="au" placeholder="https://script.google.com/macros/s/.../exec" value="${esc(S.apiUrl)}"></label>
     <div id="tr" class="small"></div>`,
     `<button class="btn ghost grow" id="tt">ทดสอบ</button><button class="btn grow" id="sv">บันทึก</button>`);
   const test = async () => { const u = $('#au', ov).value.trim(); if (!u) return true; $('#tr', ov).textContent = 'กำลังทดสอบ...'; try { const r = await fetch(u, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ action: 'ping' }) }); const j = await r.json(); if (!j.ok) throw 0; $('#tr', ov).innerHTML = `<span class="tag green">เชื่อมต่อสำเร็จ · เวอร์ชัน ${esc(j.version)}</span>`; return true; } catch (e) { $('#tr', ov).innerHTML = '<span class="tag red">เชื่อมต่อไม่ได้ — ตรวจ URL และตั้งค่า Who has access: Anyone</span>'; return false; } };
@@ -2571,7 +2573,7 @@ function connectDlg() {
   $('#sv', ov).onclick = async () => { if (!(await test())) return; const nu = $('#au', ov).value.trim(); if (nu !== S.apiUrl && window.Cache) await Cache.clear().catch(() => { }); S.apiUrl = nu; LS.set('apiUrl', S.apiUrl); LS.del('token'); LS.del('products'); S.products = []; S.token = ''; ov.remove(); renderLogin(); };
 }
 function changePinDlg() {
-  const ov = sheet('เปลี่ยน PIN', `<label class="f"><span>PIN เดิม</span><input class="in" id="p0" type="password" inputmode="numeric" maxlength="4" pattern="[0-9]*"></label><label class="f"><span>PIN ใหม่ (4 หลัก)</span><input class="in" id="p1" type="password" inputmode="numeric" maxlength="4" pattern="[0-9]*"></label><label class="f"><span>ยืนยัน PIN ใหม่</span><input class="in" id="p2" type="password" inputmode="numeric" maxlength="4" pattern="[0-9]*"></label>`, `<button class="btn block" id="ok">บันทึก</button>`);
+  const ov = sheet('เปลี่ยน PIN', `<label class="f"><span>PIN เดิม</span><input autocomplete="off" class="in" id="p0" type="password" inputmode="numeric" maxlength="4" pattern="[0-9]*"></label><label class="f"><span>PIN ใหม่ (4 หลัก)</span><input autocomplete="off" class="in" id="p1" type="password" inputmode="numeric" maxlength="4" pattern="[0-9]*"></label><label class="f"><span>ยืนยัน PIN ใหม่</span><input autocomplete="off" class="in" id="p2" type="password" inputmode="numeric" maxlength="4" pattern="[0-9]*"></label>`, `<button class="btn block" id="ok">บันทึก</button>`);
   $('#ok', ov).onclick = async () => {
     const a = $('#p0', ov).value, b = $('#p1', ov).value, c = $('#p2', ov).value;
     if (!/^\d{4}$/.test(b)) return toast('PIN ต้องเป็นตัวเลข 4 หลัก', 1); if (b !== c) return toast('PIN ใหม่ไม่ตรงกัน', 1);
@@ -2638,7 +2640,7 @@ let PF = { q: '', cat: '', flag: '', limit: 60 };
 VIEWS.products = async (el, flag) => {
   if (flag) PF.flag = flag;
   el.innerHTML = vhead('สินค้า', `${isOwner() ? '<button class="btn ghost sm" onclick="prodIO()">⇅ นำเข้า/ส่งออก</button>' : ''}<button class="btn ghost sm" onclick="autoImages()">🖼 เติมรูปอัตโนมัติ</button><button class="btn sm" onclick="editProduct()">${I(IC.plus, 18)} เพิ่ม</button>`) +
-    `<div class="search"><svg class="s" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg><input class="in" id="q" placeholder="ค้นหาชื่อ / รหัส / บาร์โค้ด" value="${esc(PF.q)}"><button class="scanbtn" id="sc">${I(IC.scan, 20)}</button></div>
+    `<div class="search"><svg class="s" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg><input autocomplete="off" class="in" id="q" placeholder="ค้นหาชื่อ / รหัส / บาร์โค้ด" value="${esc(PF.q)}"><button class="scanbtn" id="sc">${I(IC.scan, 20)}</button></div>
      <div class="chips" id="flags" style="margin-top:10px"></div><div class="chips" id="cats"></div>
      <div class="row small muted" style="margin:2px 4px 8px"><span id="cnt" class="grow"></span><button class="btn ghost sm" id="rf">รีเฟรช</button></div>
      <div class="list" id="pl"><div class="empty"><span class="spin dark"></span></div></div>`;
@@ -2860,23 +2862,23 @@ async function editProduct(p0) {
       <div class="grow"><div class="small" style="font-weight:600">รูปสินค้า (แสดงบนหน้าจอขาย)</div><div class="row wrap" style="margin-top:6px"><label class="btn ghost sm">${I(IC.cam, 16)} ถ่าย/เลือกรูป<input type="file" accept="image/*" id="f_img" class="hidden"></label><button class="btn ghost sm" id="webimg">🔎 ค้นรูปจากเน็ต</button><button class="btn ghost sm" id="rmimg">ลบรูป</button></div><div class="tiny muted">ย่อขนาดอัตโนมัติ ~10 KB โหลดเร็ว ใช้ได้แม้ออฟไลน์</div></div></div>
     <div class="f" style="margin-bottom:10px"><div class="row" style="margin-bottom:4px;gap:6px"><span class="grow" style="font-size:13px;color:var(--ink2);font-weight:500">ชื่อสินค้า *</span><button type="button" class="nsbtn" id="nsgo">✨ แนะนำชื่อ</button></div><input class="in" id="f_name" value="${esc(p.name)}" autocomplete="off"><div id="nsug"></div></div>
     <div class="f" style="margin-bottom:10px"><span style="display:block;font-size:13px;color:var(--ink2);margin-bottom:4px;font-weight:500">บาร์โค้ด <span class="tiny muted">· ยิงด้วยเครื่อง / แตะ 📷 ถ่ายรูป / แตะสแกนสด</span></span><div class="row">${barcodeFieldHTML('f_barcode', p.barcode)}<button class="btn sm" id="bscan" title="สแกนด้วยกล้องแบบสด">${I(IC.scan, 18)}</button><button class="btn ghost sm" id="bgen" title="สร้างบาร์โค้ดภายในร้าน">สร้าง</button></div><div class="tiny muted" id="bmsg"></div></div>
-    <div class="grid2"><label class="f"><span>ราคาขาย *</span><input class="in" id="f_price" type="number" inputmode="decimal" step="any" value="${esc(p.price)}"></label>
+    <div class="grid2"><label class="f"><span>ราคาขาย *</span><input autocomplete="off" class="in" id="f_price" type="number" inputmode="decimal" step="any" value="${esc(p.price)}"></label>
     <div class="f ${can('viewCost') ? '' : 'hidden'}"><div class="row" style="margin-bottom:4px;gap:6px"><span class="grow" style="font-size:13px;color:var(--ink2);font-weight:500">ต้นทุน</span><div class="seg" id="cmode" style="padding:2px;min-height:0"><button type="button" data-m="b" class="${num(p.costPct) > 0 ? '' : 'on'}" style="min-height:26px;padding:0 12px">฿</button><button type="button" data-m="p" class="${num(p.costPct) > 0 ? 'on' : ''}" style="min-height:26px;padding:0 12px">%</button></div></div>
-      <input class="in ${num(p.costPct) > 0 ? 'hidden' : ''}" id="f_cost" type="number" inputmode="decimal" step="any" value="${esc(p.cost)}">
-      <div class="row ${num(p.costPct) > 0 ? '' : 'hidden'}" id="cpw" style="gap:6px"><input class="in grow" id="f_costPct" type="number" inputmode="decimal" step="any" min="0" max="100" placeholder="เช่น 70" value="${num(p.costPct) > 0 ? esc(p.costPct) : ''}"><b>%</b></div>
+      <input autocomplete="off" class="in ${num(p.costPct) > 0 ? 'hidden' : ''}" id="f_cost" type="number" inputmode="decimal" step="any" value="${esc(p.cost)}">
+      <div class="row ${num(p.costPct) > 0 ? '' : 'hidden'}" id="cpw" style="gap:6px"><input autocomplete="off" class="in grow" id="f_costPct" type="number" inputmode="decimal" step="any" min="0" max="100" placeholder="เช่น 70" value="${num(p.costPct) > 0 ? esc(p.costPct) : ''}"><b>%</b></div>
       <div class="tiny muted" id="cph" style="margin-top:4px"></div></div></div>
     <div class="f"><span>หมวดหมู่</span><input type="hidden" id="f_category" value="${esc(p.category)}"><button type="button" class="in catpick" id="f_catbtn">${catPickLabel(p.category)}</button></div>
-    <div class="grid2"><label class="f"><span>รหัส SKU</span><input class="in" id="f_sku" value="${esc(p.sku)}" ${isNew ? '' : 'readonly'}></label>
-    <label class="f"><span>หน่วย</span><input class="in" id="f_unit" placeholder="ชิ้น/แพ็ค/กก." value="${esc(p.unit)}"></label></div>
+    <div class="grid2"><label class="f"><span>รหัส SKU</span><input autocomplete="off" class="in" id="f_sku" value="${esc(p.sku)}" ${isNew ? '' : 'readonly'}></label>
+    <label class="f"><span>หน่วย</span><input autocomplete="off" class="in" id="f_unit" placeholder="ชิ้น/แพ็ค/กก." value="${esc(p.unit)}"></label></div>
     <div class="card" style="padding:10px 12px">
       <label class="row" style="margin-bottom:8px"><input type="checkbox" id="f_trackStock" ${p.trackStock === 'Y' ? 'checked' : ''}> <span class="grow">นับสต็อก</span></label>
-      <div class="grid2" id="stk"><label class="f"><span>คงเหลือ</span><input class="in" id="f_stock" type="number" step="any" value="${esc(p.stock)}"></label><label class="f"><span>เตือนเมื่อเหลือ ≤</span><input class="in" id="f_lowStock" type="number" step="any" value="${esc(p.lowStock)}"></label></div>
+      <div class="grid2" id="stk"><label class="f"><span>คงเหลือ</span><input autocomplete="off" class="in" id="f_stock" type="number" step="any" value="${esc(p.stock)}"></label><label class="f"><span>เตือนเมื่อเหลือ ≤</span><input autocomplete="off" class="in" id="f_lowStock" type="number" step="any" value="${esc(p.lowStock)}"></label></div>
       <label class="row" style="margin-bottom:8px"><input type="checkbox" id="f_byWeight" ${p.byWeight === 'Y' ? 'checked' : ''}> <span class="grow">ขายตามน้ำหนัก (ของสด)</span></label>
       <label class="row" style="margin-bottom:8px"><input type="checkbox" id="f_bestseller" ${p.bestseller === 'Y' ? 'checked' : ''}> <span class="grow">สินค้าขายดี</span></label>
       <label class="row"><input type="checkbox" id="f_available" ${p.available !== 'N' ? 'checked' : ''}> <span class="grow">เปิดขาย</span></label>
     </div>
-    <label class="f"><span>อายุสินค้า (วัน) — ใช้พิมพ์วันหมดอายุบนฉลากของสด</span><input class="in" id="f_shelfLifeDays" type="number" value="${esc(p.shelfLifeDays)}"></label>
-    <label class="f"><span>หมายเหตุ</span><input class="in" id="f_note" value="${esc(p.note)}"></label>
+    <label class="f"><span>อายุสินค้า (วัน) — ใช้พิมพ์วันหมดอายุบนฉลากของสด</span><input autocomplete="off" class="in" id="f_shelfLifeDays" type="number" value="${esc(p.shelfLifeDays)}"></label>
+    <label class="f"><span>หมายเหตุ</span><input autocomplete="off" class="in" id="f_note" value="${esc(p.note)}"></label>
     ${!isNew && isOwner() ? `<button class="btn ghost sm" id="del" style="color:var(--red)">${I(IC.trash, 16)} ลบสินค้านี้</button>` : ''}`,
     `<button class="btn ghost grow" id="svp">บันทึก + พิมพ์ฉลาก</button><button class="btn grow" id="sv">บันทึก</button>`);
   const chk = () => {
@@ -2935,7 +2937,7 @@ VIEWS.scan = el => {
    <div class="card center" style="padding:22px 14px">
      <button class="btn block" id="go" style="min-height:64px;font-size:18px">${I(IC.cam, 26)} เปิดกล้องสแกน</button>
      <div class="small muted" style="margin:12px 0 6px">หรือใช้เครื่องยิงบาร์โค้ด / พิมพ์รหัส</div>
-     <input class="in" id="kb" inputmode="numeric" placeholder="ยิงได้เลย ไม่ต้องแตะช่อง · หรือแตะเพื่อพิมพ์รหัส" style="text-align:center;font-size:18px">
+     <input autocomplete="off" class="in" id="kb" inputmode="numeric" placeholder="ยิงได้เลย ไม่ต้องแตะช่อง · หรือแตะเพื่อพิมพ์รหัส" style="text-align:center;font-size:18px">
      <div class="seg" id="md" style="margin-top:12px"><button class="on" data-m="price">เช็คราคา</button><button data-m="stock">นับ/รับสต็อก</button><button data-m="label">คิวพิมพ์ฉลาก</button></div>
    </div>
    <div id="hist"></div>`;
@@ -3012,10 +3014,10 @@ VIEWS.labels = (el, items) => {
      <div class="grid3"><label class="f"><span>รุ่น</span><select class="in" id="model"><option value="B1">B1 / B21 รุ่นใหม่ (แนะนำ)</option><option value="B21">B21 รุ่นเก่า (คำสั่งแบบเดิม)</option></select></label>
      <label class="f"><span>ความเข้ม</span><select class="in" id="density">${[1, 2, 3, 4, 5].map(n => `<option>${n}</option>`).join('')}</select></label>
      <label class="f"><span>ชนิดกระดาษ</span><select class="in" id="labelType"><option value="1">มีช่องว่าง</option><option value="2">แถบดำ</option><option value="3">ต่อเนื่อง</option></select></label></div>
-     <div id="cust" class="grid2" style="margin-top:6px"><label class="f"><span>กว้าง (มม.)</span><input class="in" type="number" id="cw" min="15" max="80" value="${cfg.cw || 50}"></label><label class="f"><span>สูง (มม.)</span><input class="in" type="number" id="ch" min="10" max="120" value="${cfg.ch || 50}"></label></div>
+     <div id="cust" class="grid2" style="margin-top:6px"><label class="f"><span>กว้าง (มม.)</span><input autocomplete="off" class="in" type="number" id="cw" min="15" max="80" value="${cfg.cw || 50}"></label><label class="f"><span>สูง (มม.)</span><input autocomplete="off" class="in" type="number" id="ch" min="10" max="120" value="${cfg.ch || 50}"></label></div>
      <div id="lw" class="small" style="margin:6px 0 2px"></div>
      <label class="row small"><input type="checkbox" id="rotate"> หมุนภาพ 90° (ถ้าพิมพ์ออกมาตะแคง)</label>
-     <div id="freshOpt" class="grid3" style="margin-top:10px"><label class="f"><span>วันที่แพ็ค</span><input class="in" type="date" id="packDate" value="${todayISO()}"></label><label class="f"><span>อายุ (วัน)</span><input class="in" type="number" id="shelfDays" placeholder="ตามสินค้า"></label><label class="f"><span>น้ำหนัก กก.</span><input class="in" type="number" step="any" id="weight"></label></div>
+     <div id="freshOpt" class="grid3" style="margin-top:10px"><label class="f"><span>วันที่แพ็ค</span><input class="in" type="date" id="packDate" value="${todayISO()}"></label><label class="f"><span>อายุ (วัน)</span><input autocomplete="off" class="in" type="number" id="shelfDays" placeholder="ตามสินค้า"></label><label class="f"><span>น้ำหนัก กก.</span><input autocomplete="off" class="in" type="number" step="any" id="weight"></label></div>
      <label class="row small" id="embedRow"><input type="checkbox" id="embedPrice"> ฝังราคาในบาร์โค้ด (ขึ้นต้น 20 สำหรับ POS ที่รองรับ)</label>
    </div>
    <div class="card"><div class="row" style="margin-bottom:8px"><h3 class="grow">รายการที่จะพิมพ์</h3><button class="btn ghost sm" id="addp">${I(IC.plus, 16)} เลือกสินค้า</button><button class="btn ghost sm" id="adds">${I(IC.scan, 16)}</button></div><div id="queue"></div></div>
@@ -3070,7 +3072,7 @@ VIEWS.labels = (el, items) => {
   };
   const drawQ = () => {
     $('#queue', el).innerHTML = LQ.length ? LQ.map((it, i) => `<div class="row" style="padding:6px 0;border-bottom:1px solid var(--line)"><div class="grow"><div style="font-weight:600;line-height:1.3">${esc(it.p.name)}</div><div class="tiny muted">${esc(it.p.barcode || 'ยังไม่มีบาร์โค้ด')} · ${baht(it.p.price)}</div></div>
-      ${!it.p.barcode ? `<button class="btn soft sm" data-gen="${i}">สร้างบาร์โค้ด</button>` : ''}${LY.sz && LY.sz.on ? `<input class="in" style="width:92px;min-height:36px;text-align:center;font-size:14px" data-szq="${i}" data-nokp value="${esc(LS.get('lblSize', {})[it.p.sku] || '')}" placeholder="${esc(prodSize(it.p.name).t || 'ปริมาณ')}" title="ปริมาณบนฉลาก (ว่าง = อ่านจากชื่อ)">` : ''}<input class="in" style="width:60px;min-height:36px;text-align:center" type="number" min="1" value="${it.copies}" data-cp="${i}"><button class="iconbtn" data-rm="${i}">${I(IC.x, 18)}</button></div>`).join('') : '<div class="empty small">ยังไม่มีรายการ — เลือกสินค้าหรือสแกนเพื่อเพิ่ม<br>เหมาะกับของสดที่ไม่มีบาร์โค้ด</div>';
+      ${!it.p.barcode ? `<button class="btn soft sm" data-gen="${i}">สร้างบาร์โค้ด</button>` : ''}${LY.sz && LY.sz.on ? `<input autocomplete="off" class="in" style="width:92px;min-height:36px;text-align:center;font-size:14px" data-szq="${i}" data-nokp value="${esc(LS.get('lblSize', {})[it.p.sku] || '')}" placeholder="${esc(prodSize(it.p.name).t || 'ปริมาณ')}" title="ปริมาณบนฉลาก (ว่าง = อ่านจากชื่อ)">` : ''}<input autocomplete="off" class="in" style="width:60px;min-height:36px;text-align:center" type="number" min="1" value="${it.copies}" data-cp="${i}"><button class="iconbtn" data-rm="${i}">${I(IC.x, 18)}</button></div>`).join('') : '<div class="empty small">ยังไม่มีรายการ — เลือกสินค้าหรือสแกนเพื่อเพิ่ม<br>เหมาะกับของสดที่ไม่มีบาร์โค้ด</div>';
     $$('[data-cp]', el).forEach(i => i.onchange = () => LQ[+i.dataset.cp].copies = Math.max(1, +i.value || 1));
     $$('[data-szq]', el).forEach(i => i.onchange = () => { const m = LS.get('lblSize', {}), k = LQ[+i.dataset.szq].p.sku, v = i.value.trim(); if (v) m[k] = v; else delete m[k]; LS.set('lblSize', m); preview(); });
     $$('[data-rm]', el).forEach(b => b.onclick = () => { LQ.splice(+b.dataset.rm, 1); drawQ(); preview(); });
@@ -3193,7 +3195,7 @@ VIEWS.labels = (el, items) => {
 let renderPrinterBadge = () => { };
 function pickProducts(cb) {
   const sel = new Map(); let q = '', onlyFresh = true;
-  const ov = sheet('เลือกสินค้า', `<input class="in" id="pq" placeholder="ค้นหา..."><label class="row small" style="margin:8px 2px"><input type="checkbox" id="pf" checked> เฉพาะของสด / ไม่มีบาร์โค้ด</label><div class="list" id="pl"></div>`, `<button class="btn block" id="ok">เพิ่มที่เลือก (<span id="n">0</span>)</button>`);
+  const ov = sheet('เลือกสินค้า', `<input autocomplete="off" class="in" id="pq" placeholder="ค้นหา..."><label class="row small" style="margin:8px 2px"><input type="checkbox" id="pf" checked> เฉพาะของสด / ไม่มีบาร์โค้ด</label><div class="list" id="pl"></div>`, `<button class="btn block" id="ok">เพิ่มที่เลือก (<span id="n">0</span>)</button>`);
   const draw = () => {
     let res = searchProducts(q, {}); if (onlyFresh) res = res.filter(p => !p.barcode || /ของสด/.test(p.category || '') || p.byWeight === 'Y');
     $('#pl', ov).innerHTML = res.slice(0, 80).map(p => `<label class="item"><input type="checkbox" data-s="${esc(p.sku)}" ${sel.has(p.sku) ? 'checked' : ''}>${pthumb(p, 40)}<div class="grow"><div class="t">${esc(p.name)}</div><div class="m">${esc(p.barcode || 'ไม่มีบาร์โค้ด')}</div></div><div class="price" style="font-size:15px">${baht(p.price)}</div></label>`).join('') || '<div class="empty">ไม่พบ</div>';
@@ -3261,14 +3263,14 @@ function receiptForm(r, isNew) {
     ${r._engine ? `<div class="tiny muted" style="margin-bottom:8px">อ่านด้วย: ${esc(r._engine)} · <b>กรุณาตรวจทุกช่องก่อนยืนยัน</b></div>` : ''}
     <div class="grid2"><label class="f"><span>วันที่ในใบเสร็จ</span><input class="in" type="date" id="r_date" value="${esc(r.date)}"></label>
     <label class="f"><span>ประเภท</span><select class="in" id="r_type"><option>สินค้า</option><option>ค่าใช้จ่าย</option></select></label></div>
-    <label class="f"><span>ร้านค้าส่ง / ผู้ขาย</span><input class="in" id="r_supplier" list="supl" value="${esc(r.supplier)}"><datalist id="supl">${[...new Set(S.receipts.map(x => x.supplier).filter(Boolean))].map(s => `<option value="${esc(s)}">`).join('')}</datalist></label>
-    <div class="grid2"><label class="f"><span>เลขที่เอกสาร</span><input class="in" id="r_docNo" value="${esc(r.docNo)}"></label><label class="f"><span>เลขผู้เสียภาษีผู้ขาย</span><input class="in" id="r_supplierTaxId" inputmode="numeric" value="${esc(r.supplierTaxId)}"></label></div>
+    <label class="f"><span>ร้านค้าส่ง / ผู้ขาย</span><input autocomplete="off" class="in" id="r_supplier" list="supl" value="${esc(r.supplier)}"><datalist id="supl">${[...new Set(S.receipts.map(x => x.supplier).filter(Boolean))].map(s => `<option value="${esc(s)}">`).join('')}</datalist></label>
+    <div class="grid2"><label class="f"><span>เลขที่เอกสาร</span><input autocomplete="off" class="in" id="r_docNo" value="${esc(r.docNo)}"></label><label class="f"><span>เลขผู้เสียภาษีผู้ขาย</span><input autocomplete="off" class="in" id="r_supplierTaxId" inputmode="numeric" value="${esc(r.supplierTaxId)}"></label></div>
     <div id="bsum"></div>
     <div class="card" style="padding:10px"><div class="row" style="margin-bottom:6px"><b class="grow" id="icnt">รายการสินค้า (${items.length})</b><button class="btn ghost sm" id="addi">${I(IC.plus, 16)} เพิ่มแถว</button></div><div id="items"></div></div>
-    <div class="grid3"><label class="f"><span>ก่อน VAT</span><input class="in" id="r_subtotal" type="number" step="any" value="${esc(r.subtotal)}"></label><label class="f"><span>VAT</span><input class="in" id="r_vat" type="number" step="any" value="${esc(r.vat)}"></label><label class="f"><span>ยอดรวม *</span><input class="in" id="r_total" type="number" step="any" value="${esc(r.total)}"></label></div>
+    <div class="grid3"><label class="f"><span>ก่อน VAT</span><input autocomplete="off" class="in" id="r_subtotal" type="number" step="any" value="${esc(r.subtotal)}"></label><label class="f"><span>VAT</span><input autocomplete="off" class="in" id="r_vat" type="number" step="any" value="${esc(r.vat)}"></label><label class="f"><span>ยอดรวม *</span><input autocomplete="off" class="in" id="r_total" type="number" step="any" value="${esc(r.total)}"></label></div>
     <div class="small muted" id="chk"></div>
     <label class="f"><span>ชำระโดย</span><select class="in" id="r_payMethod"><option>เงินสด</option><option>โอน</option><option>เครดิต</option><option>บัตร</option></select></label>
-    <label class="f"><span>หมายเหตุ</span><input class="in" id="r_note" value="${esc(r.note)}"></label>
+    <label class="f"><span>หมายเหตุ</span><input autocomplete="off" class="in" id="r_note" value="${esc(r.note)}"></label>
     ${r._raw ? `<details><summary class="small muted">ข้อความที่อ่านได้ (OCR)</summary><pre style="white-space:pre-wrap;font-size:12px;background:#fff;padding:8px;border-radius:8px">${esc(r._raw)}</pre></details>` : ''}
     ${!isNew && isOwner() ? `<button class="btn ghost sm" id="del" style="color:var(--red);margin-top:10px">${I(IC.trash, 16)} ลบใบเสร็จ</button>` : ''}`,
     `<button class="btn grow green" id="sv">${applied ? 'บันทึกการแก้ไข' : 'ยืนยัน นำเข้าระบบ'}</button>`, { sticky: true });
@@ -3288,16 +3290,16 @@ function receiptForm(r, isNew) {
     $('#items', ov).innerHTML = items.length ? items.map((it, i) => {
       const p = it.sku ? IDX.bySku[it.sku] : null, pk = num(it.pack) || 1;
       return `<div class="bitem">
-        <div class="row" style="gap:6px"><span class="bno">${i + 1}</span><input class="in grow" data-k="name" data-i="${i}" value="${esc(it.name)}" placeholder="ชื่อในใบเสร็จ" style="min-height:38px"><button class="iconbtn" data-del="${i}">${I(IC.x, 18)}</button></div>
+        <div class="row" style="gap:6px"><span class="bno">${i + 1}</span><input autocomplete="off" class="in grow" data-k="name" data-i="${i}" value="${esc(it.name)}" placeholder="ชื่อในใบเสร็จ" style="min-height:38px"><button class="iconbtn" data-del="${i}">${I(IC.x, 18)}</button></div>
         ${it.code || it.barcode ? `<div class="tiny muted" style="margin:2px 0 0 34px">${it.barcode ? `บาร์โค้ด ${esc(it.barcode)}` : `รหัสร้านส่ง ${esc(it.code)}`}${it.unit ? ` · หน่วยในบิล ${esc(it.unit)}` : ''}</div>` : ''}
         <div class="row tiny" style="margin:6px 0 6px 34px;gap:6px;flex-wrap:wrap">${p ? `<span class="tag ${it.score >= .75 ? 'green' : 'amber'}">จับคู่: ${esc(p.name)}</span>${it.how ? `<span class="muted">(${esc(it.how)})</span>` : ''}` : it.createNew ? '<span class="tag blue">จะสร้างสินค้าใหม่</span>' : '<span class="tag red">ยังไม่จับคู่สินค้า</span>'}<button class="btn ghost sm" data-match="${i}" style="min-height:28px;padding:2px 8px">${p ? 'เปลี่ยน' : 'เลือกสินค้า'}</button></div>
         <div class="bgrid" style="margin-left:34px">
-          <label class="tiny muted">จำนวนในบิล<input class="in" type="number" step="any" data-k="bq" data-i="${i}" value="${num(it.bq)}"></label>
-          <label class="tiny muted">ชิ้น/แพ็ค${it.packSrc ? ` <span class="${/เดา/.test(it.packSrc) ? 'warn' : ''}">· ${esc(it.packSrc)}</span>` : ''}<input class="in" type="number" step="1" min="1" data-k="pack" data-i="${i}" value="${pk}"></label>
-          <label class="tiny muted">แถม (ชิ้น)<input class="in" type="number" step="any" data-k="free" data-i="${i}" value="${num(it.free)}"></label>
-          <label class="tiny muted">ยอดเงิน<input class="in" type="number" step="any" data-k="amount" data-i="${i}" value="${num(it.amount)}"></label>
+          <label class="tiny muted">จำนวนในบิล<input autocomplete="off" class="in" type="number" step="any" data-k="bq" data-i="${i}" value="${num(it.bq)}"></label>
+          <label class="tiny muted">ชิ้น/แพ็ค${it.packSrc ? ` <span class="${/เดา/.test(it.packSrc) ? 'warn' : ''}">· ${esc(it.packSrc)}</span>` : ''}<input autocomplete="off" class="in" type="number" step="1" min="1" data-k="pack" data-i="${i}" value="${pk}"></label>
+          <label class="tiny muted">แถม (ชิ้น)<input autocomplete="off" class="in" type="number" step="any" data-k="free" data-i="${i}" value="${num(it.free)}"></label>
+          <label class="tiny muted">ยอดเงิน<input autocomplete="off" class="in" type="number" step="any" data-k="amount" data-i="${i}" value="${num(it.amount)}"></label>
         </div>
-        <div class="row small" style="margin:6px 0 0 34px;gap:10px;flex-wrap:wrap"><span>เข้าสต็อก <b style="font-size:16px">${num(it.qty)}</b> ชิ้น</span><label class="row tiny muted" style="gap:4px">ทุน/ชิ้น<input class="in" type="number" step="any" data-k="unitCost" data-i="${i}" value="${num(it.unitCost)}" style="width:90px;min-height:32px"></label>${p && num(p.cost) ? `<span class="tiny ${Math.abs(num(it.unitCost) - num(p.cost)) / num(p.cost) > .3 && num(it.unitCost) ? 'warn' : 'muted'}">ทุนเดิม ${money(p.cost)} · ขาย ${money(p.price)}</span>` : p && num(p.price) ? `<span class="tiny muted">ราคาขาย ${money(p.price)}</span>` : ''}</div>
+        <div class="row small" style="margin:6px 0 0 34px;gap:10px;flex-wrap:wrap"><span>เข้าสต็อก <b style="font-size:16px">${num(it.qty)}</b> ชิ้น</span><label class="row tiny muted" style="gap:4px">ทุน/ชิ้น<input autocomplete="off" class="in" type="number" step="any" data-k="unitCost" data-i="${i}" value="${num(it.unitCost)}" style="width:90px;min-height:32px"></label>${p && num(p.cost) ? `<span class="tiny ${Math.abs(num(it.unitCost) - num(p.cost)) / num(p.cost) > .3 && num(it.unitCost) ? 'warn' : 'muted'}">ทุนเดิม ${money(p.cost)} · ขาย ${money(p.price)}</span>` : p && num(p.price) ? `<span class="tiny muted">ราคาขาย ${money(p.price)}</span>` : ''}</div>
         ${p || it.createNew ? `<div class="row tiny" style="margin:6px 0 0 34px;gap:12px"><label class="row"><input type="checkbox" data-c="updateCost" data-i="${i}" ${it.updateCost ? 'checked' : ''}> อัปเดตต้นทุน</label><label class="row"><input type="checkbox" data-c="addStock" data-i="${i}" ${it.addStock ? 'checked' : ''}> เพิ่มสต็อก ${num(it.qty)} ชิ้น</label></div>` : ''}
       </div>`;
     }).join('') : '<div class="empty small">ไม่มีรายการ</div>';
@@ -3338,7 +3340,7 @@ function receiptForm(r, isNew) {
 }
 function matchDlg(it, done) {
   let q = it.name || '';
-  const ov = sheet('จับคู่สินค้า', `<div class="small muted" style="margin-bottom:6px">ในใบเสร็จ: <b>${esc(it.name)}</b></div><input class="in" id="mq" value="${esc(q)}"><div class="list" id="ml" style="margin-top:8px"></div>`, `<button class="btn ghost grow" id="nw">สร้างเป็นสินค้าใหม่</button><button class="btn ghost grow" id="sk">ไม่จับคู่</button>`);
+  const ov = sheet('จับคู่สินค้า', `<div class="small muted" style="margin-bottom:6px">ในใบเสร็จ: <b>${esc(it.name)}</b></div><input autocomplete="off" class="in" id="mq" value="${esc(q)}"><div class="list" id="ml" style="margin-top:8px"></div>`, `<button class="btn ghost grow" id="nw">สร้างเป็นสินค้าใหม่</button><button class="btn ghost grow" id="sk">ไม่จับคู่</button>`);
   const draw = () => {
     let res = searchProducts(q); if (!res.length) res = S.products.map(p => [p, sim(q, p.name)]).sort((a, b) => b[1] - a[1]).slice(0, 20).map(x => x[0]);
     $('#ml', ov).innerHTML = res.slice(0, 40).map(p => `<div class="item" data-s="${esc(p.sku)}">${pthumb(p, 40)}<div class="grow"><div class="t">${esc(p.name)}</div><div class="m">${esc(p.barcode || '')} · ทุน ${money(p.cost)}</div></div><div class="price" style="font-size:15px">${baht(p.price)}</div></div>`).join('');
@@ -3505,7 +3507,7 @@ async function salesMonthlyView(el) {
     let tot = 0; full.forEach(r => tot += r.amount);
     const py = (S.allMonths || []).filter(m => m.y === y - 1), ptot = py.reduce((a, m) => a + m.amount, 0);
     const yoy = barChart(full.map(r => ({ l: TH_M[r.i].replace('.', ''), t: TH_MF[r.i] + ' ' + (y + 543), v: r.amount, ...(py.length ? { p: (py.find(m => m.i === r.i) || { amount: 0 }).amount } : {}) })), { color: '#E53935', curName: 'ปี ' + (y + 543), prevName: 'ปี ' + (y + 542), h: 200 });
-    $('#mm', el).innerHTML = `${yoy}${ptot ? `<div class="tiny muted center" style="margin:2px 0 8px">รวมปี ${y + 543} ${money(tot, 0)} เทียบปี ${y + 542} ${money(ptot, 0)} ${chgTag(tot, ptot)}</div>` : ''}<div class="scroll-x"><table class="t"><tr><th>เดือน</th><th class="right">ยอดขายสุทธิ</th><th class="right">ต้นทุน</th><th>ที่มา</th><th class="right">แก้ไข/กรอกเอง</th></tr>${full.map(r => `<tr><td>${r.name}</td><td class="right num">${r.amount ? money(r.amount, 0) : '<span class="muted">-</span>'}${r.manual != null && r.pos ? `<div class="tiny muted">POS ${money(r.pos, 0)}</div>` : ''}</td><td class="right num">${r.hasCost ? money(r.cost, 0) : '<span class="muted">-</span>'}</td><td>${r.src ? `<span class="tag ${r.src === 'POS' ? 'green' : r.src === 'กรอกเอง' ? 'gray' : 'blue'}">${esc(r.src)}</span>` : ''}</td><td class="right"><input class="in num right" style="max-width:130px;min-height:34px" type="number" step="any" data-id="${r.id}" value="${r.manual != null ? r.manual : ''}" placeholder="${r.pos ? money(r.pos, 0) : ''}"></td></tr>`).join('')}</table></div>
+    $('#mm', el).innerHTML = `${yoy}${ptot ? `<div class="tiny muted center" style="margin:2px 0 8px">รวมปี ${y + 543} ${money(tot, 0)} เทียบปี ${y + 542} ${money(ptot, 0)} ${chgTag(tot, ptot)}</div>` : ''}<div class="scroll-x"><table class="t"><tr><th>เดือน</th><th class="right">ยอดขายสุทธิ</th><th class="right">ต้นทุน</th><th>ที่มา</th><th class="right">แก้ไข/กรอกเอง</th></tr>${full.map(r => `<tr><td>${r.name}</td><td class="right num">${r.amount ? money(r.amount, 0) : '<span class="muted">-</span>'}${r.manual != null && r.pos ? `<div class="tiny muted">POS ${money(r.pos, 0)}</div>` : ''}</td><td class="right num">${r.hasCost ? money(r.cost, 0) : '<span class="muted">-</span>'}</td><td>${r.src ? `<span class="tag ${r.src === 'POS' ? 'green' : r.src === 'กรอกเอง' ? 'gray' : 'blue'}">${esc(r.src)}</span>` : ''}</td><td class="right"><input autocomplete="off" class="in num right" style="max-width:130px;min-height:34px" type="number" step="any" data-id="${r.id}" value="${r.manual != null ? r.manual : ''}" placeholder="${r.pos ? money(r.pos, 0) : ''}"></td></tr>`).join('')}</table></div>
       <div class="kv" style="font-weight:700;margin-top:8px"><span>รวมปี ${y + 543}</span><span>${baht(tot)}</span></div>
       <div class="tiny muted">ช่องว่าง = ใช้ยอดจาก POS · ลบตัวเลขออกแล้วบันทึก = กลับไปใช้ยอด POS</div><button class="btn block green" id="msv" style="margin-top:10px">บันทึกการแก้ไข</button>`;
     $('#msv', el).onclick = async () => {
@@ -3616,9 +3618,9 @@ VIEWS.tax = async el => {
      <div class="card"><h3>ครึ่งปีแรก ม.ค.–มิ.ย. (ภ.ง.ด.94)</h3>
       <div class="kv"><span>ยอดขายครึ่งปี</span><b>${baht(GH)}</b></div><div class="kv"><span>ค่าใช้จ่ายมีหลักฐาน</span><b>${baht(EH)}</b></div>
       <div class="kv"><span>ภาษีหักเหมา 60%</span><b>${money(H.flat.tax)}</b></div><div class="kv"><span>ภาษีหักตามจริง</span><b>${money(H.actual.tax)}</b></div>
-      <label class="f" style="margin-top:8px"><span>ภาษีที่ชำระไปแล้วตาม ภ.ง.ด.94 ปีนี้</span><input class="in" type="number" step="any" id="p94" value="${esc(tcfg.paid94[y] || '')}"></label></div>
+      <label class="f" style="margin-top:8px"><span>ภาษีที่ชำระไปแล้วตาม ภ.ง.ด.94 ปีนี้</span><input autocomplete="off" class="in" type="number" step="any" id="p94" value="${esc(tcfg.paid94[y] || '')}"></label></div>
      <div class="card"><h3>คำแนะนำจากระบบ</h3>${rec.map(([c, t]) => `<div class="alert ${c}">${I(c === 'green' ? IC.check : IC.alert, 18)}<div>${t}</div></div>`).join('') || '<div class="muted small">ไม่มี</div>'}</div>
-     <div class="card"><label class="f"><span>ค่าลดหย่อนอื่นนอกจากส่วนตัว 60,000 (คู่สมรส บุตร บิดามารดา ประกัน ประกันสังคม กองทุน ฯลฯ รวม)</span><input class="in" type="number" step="any" id="xa" value="${esc(tcfg.extraAllow || '')}"></label>
+     <div class="card"><label class="f"><span>ค่าลดหย่อนอื่นนอกจากส่วนตัว 60,000 (คู่สมรส บุตร บิดามารดา ประกัน ประกันสังคม กองทุน ฯลฯ รวม)</span><input autocomplete="off" class="in" type="number" step="any" id="xa" value="${esc(tcfg.extraAllow || '')}"></label>
       <div class="row"><button class="btn ghost grow" id="pr">${I(IC.print, 18)} พิมพ์รายงาน + รายการใบเสร็จ</button><button class="btn ghost grow" id="cs">ส่งออก CSV</button></div></div>
      <div class="tiny muted" style="padding:0 6px 10px">ตัวเลขเป็นการประมาณเพื่อวางแผน คำนวณจากยอดขายที่บันทึกและใบเสร็จในระบบ (ใช้ยอดซื้อสินค้าแทนต้นทุนขาย ยังไม่ปรับสินค้าคงเหลือต้น/ปลายปี) ไม่ใช่คำปรึกษาทางภาษี — ก่อนยื่นจริงควรตรวจกับสรรพากรพื้นที่หรือนักบัญชี</div>`;
     $('#xa', el).onchange = e => { tcfg.extraAllow = num(e.target.value); LS.set('taxCfg', tcfg); render(y); };
@@ -3658,12 +3660,12 @@ function licenseForm(l, done) {
   const ro = !isOwner();
   const ov = sheet(isNew ? 'เพิ่มใบอนุญาต' : 'ใบอนุญาต', `
    <label class="f"><span>ประเภท</span><select class="in" id="l_type" ${ro ? 'disabled' : ''}><option>ใบอนุญาตขายสุรา</option><option>ใบอนุญาตขายยาสูบ</option><option>ใบอนุญาตขายไพ่</option><option>ใบทะเบียนพาณิชย์</option><option>ใบอนุญาตประกอบกิจการ (ท้องถิ่น)</option><option>อื่นๆ</option></select></label>
-   <div class="grid2"><label class="f"><span>ประเภทย่อย</span><input class="in" id="l_subtype" placeholder="เช่น ประเภท 2" value="${esc(l.subtype)}" ${ro ? 'readonly' : ''}></label><label class="f"><span>เลขที่ใบอนุญาต</span><input class="in" id="l_number" value="${esc(l.number)}" ${ro ? 'readonly' : ''}></label></div>
-   <label class="f"><span>ชื่อผู้รับอนุญาต</span><input class="in" id="l_holder" value="${esc(l.holder)}" ${ro ? 'readonly' : ''}></label>
+   <div class="grid2"><label class="f"><span>ประเภทย่อย</span><input autocomplete="off" class="in" id="l_subtype" placeholder="เช่น ประเภท 2" value="${esc(l.subtype)}" ${ro ? 'readonly' : ''}></label><label class="f"><span>เลขที่ใบอนุญาต</span><input autocomplete="off" class="in" id="l_number" value="${esc(l.number)}" ${ro ? 'readonly' : ''}></label></div>
+   <label class="f"><span>ชื่อผู้รับอนุญาต</span><input autocomplete="off" class="in" id="l_holder" value="${esc(l.holder)}" ${ro ? 'readonly' : ''}></label>
    <div class="grid2"><label class="f"><span>วันที่ออก</span><input class="in" type="date" id="l_issueDate" value="${esc(l.issueDate)}" ${ro ? 'readonly' : ''}></label><label class="f"><span>วันหมดอายุ *</span><input class="in" type="date" id="l_expiryDate" value="${esc(l.expiryDate)}" ${ro ? 'readonly' : ''}></label></div>
    ${l.fileUrl ? `<a class="btn ghost sm" href="${esc(l.fileUrl)}" target="_blank" rel="noopener">${I(IC.file, 16)} เปิดไฟล์ใบอนุญาต</a>` : ''}
    ${ro ? '' : `<label class="btn ghost block" style="margin-top:10px">${I(IC.cam, 18)} ${l.fileUrl ? 'อัปเดตไฟล์ใหม่' : 'แนบรูป/ไฟล์ใบอนุญาต'}<input type="file" accept="image/*,application/pdf" id="lf" class="hidden"></label><div class="tiny muted" id="lfn"></div>`}
-   <label class="f" style="margin-top:10px"><span>หมายเหตุ</span><input class="in" id="l_note" value="${esc(l.note)}" ${ro ? 'readonly' : ''}></label>
+   <label class="f" style="margin-top:10px"><span>หมายเหตุ</span><input autocomplete="off" class="in" id="l_note" value="${esc(l.note)}" ${ro ? 'readonly' : ''}></label>
    ${!isNew && !ro ? `<button class="btn ghost sm" id="del" style="color:var(--red)">${I(IC.trash, 16)} ลบ</button>` : ''}`,
     ro ? '' : `<button class="btn block" id="sv">บันทึก</button>`);
   $('#l_type', ov).value = l.type;
@@ -3699,7 +3701,7 @@ function webImagePicker(p, onPick) {
       <div class="small muted" style="margin:4px 0 8px">1. กดปุ่มด้านล่าง → 2. กดค้างที่รูปที่ต้องการ เลือก <b>"คัดลอกรูปภาพ"</b> → 3. กลับมาที่แอปแล้วกด <b>"วางรูปที่คัดลอก"</b><br>(ถ้าวางไม่ได้ ให้เลือก "คัดลอกที่อยู่รูปภาพ" แล้ววางลิงก์ในช่องด้านล่าง)</div>
       <button class="btn ghost block" id="gs" style="margin-bottom:8px">🔎 เปิด Google รูปภาพ: “${esc(q.slice(0, 40))}”</button>
       <button class="btn block" id="pc" style="margin-bottom:8px">📋 วางรูปที่คัดลอก</button>
-      <div class="row" style="gap:6px"><input class="in grow" id="lu" placeholder="หรือวางลิงก์รูป https://..." inputmode="url"><button class="btn ghost" id="lg">ใช้</button></div></div>`);
+      <div class="row" style="gap:6px"><input autocomplete="off" class="in grow" id="lu" placeholder="หรือวางลิงก์รูป https://..." inputmode="url"><button class="btn ghost" id="lg">ใช้</button></div></div>`);
   const use = async (getBlob, label) => {
     try { busy(1, 'กำลังโหลดรูป...'); const blob = await getBlob(); const d = await Img.shrink(blob, 240, 'contain'); busy(0); ov.remove(); onPick(d); toast((label || 'ได้รูปแล้ว') + ` (${Math.round(d.length * .75 / 1024)} KB) — กดบันทึกเพื่อเก็บ`); }
     catch (e) { busy(0); toast(e.message || 'ใช้รูปนี้ไม่ได้', 1, 5000); }
@@ -4012,10 +4014,10 @@ VIEWS.users = async el => {
 };
 function userForm(u, done) {
   const isNew = !u; u = u || { role: 'staff', active: 'Y' };
-  const ov = sheet(isNew ? 'เพิ่มพนักงาน/ผู้ใช้' : 'แก้ไขผู้ใช้', `<label class="f"><span>ชื่อที่แสดง (เช่น ชื่อเล่น) *</span><input class="in" id="u_name" value="${esc(u.name)}"></label>
+  const ov = sheet(isNew ? 'เพิ่มพนักงาน/ผู้ใช้' : 'แก้ไขผู้ใช้', `<label class="f"><span>ชื่อที่แสดง (เช่น ชื่อเล่น) *</span><input autocomplete="off" class="in" id="u_name" value="${esc(u.name)}"></label>
    <div class="grid2"><label class="f"><span>สิทธิ์</span><select class="in" id="u_role"><option value="staff">พนักงาน</option><option value="owner">เจ้าของกิจการ</option></select></label><label class="f"><span>สถานะ</span><select class="in" id="u_active"><option value="Y">ใช้งาน</option><option value="N">ปิดใช้งาน</option></select></label></div>
    <label class="f"><span id="pl"></span><div class="row"><input class="in grow num" id="u_pin" inputmode="numeric" autocomplete="off" style="font-size:22px;letter-spacing:6px;font-family:var(--fh)"><button class="btn ghost sm" id="rnd">สุ่มรหัส</button></div><div class="tiny muted" id="ph"></div></label>
-   <details id="adv"><summary class="small muted">ชื่อผู้ใช้สำหรับเข้าระบบแบบพิมพ์ชื่อ (เจ้าของ)</summary><label class="f" style="margin-top:8px"><span>ชื่อผู้ใช้ (a-z 0-9) เว้นว่าง = สร้างให้อัตโนมัติ</span><input class="in" id="u_username" autocapitalize="none" value="${esc(u.username)}"></label></details>`,
+   <details id="adv"><summary class="small muted">ชื่อผู้ใช้สำหรับเข้าระบบแบบพิมพ์ชื่อ (เจ้าของ)</summary><label class="f" style="margin-top:8px"><span>ชื่อผู้ใช้ (a-z 0-9) เว้นว่าง = สร้างให้อัตโนมัติ</span><input autocomplete="off" class="in" id="u_username" autocapitalize="none" value="${esc(u.username)}"></label></details>`,
     `<button class="btn block" id="sv">บันทึก</button>`);
   $('#u_role', ov).value = u.role; $('#u_active', ov).value = u.active || 'Y';
   // รหัสปัจจุบัน (เจ้าของกิจการดูได้ — ยืนยันรหัสเจ้าของก่อน)
@@ -4044,10 +4046,10 @@ VIEWS.settings = el => {
   const own = isOwner(); const st = S.settings;
   el.innerHTML = vhead('ตั้งค่า', '', 'more') + `
    ${own ? `<div class="card"><h3>ข้อมูลร้าน</h3>
-    <label class="f"><span>ชื่อร้าน (แสดงบนฉลาก)</span><input class="in" id="s_shopName" value="${esc(st.shopName || 'ร้านเมย์ มินิมาร์ท')}"></label>
-    <label class="f"><span>ชื่อสาขาใน Loyverse (ใช้ในหัวคอลัมน์ไฟล์ส่งออก)</span><input class="in" id="s_storeLabel" value="${esc(st.storeLabel || 'ร้านเมย์มินิมาร์ท')}"></label>
-    <label class="f"><span>ที่อยู่</span><input class="in" id="s_address" value="${esc(st.address || '')}"></label>
-    <div class="grid2"><label class="f"><span>โทร</span><input class="in" id="s_phone" value="${esc(st.phone || '')}"></label><label class="f"><span>อีเมลรับแจ้งเตือน</span><input class="in" id="s_alertEmail" type="email" value="${esc(st.alertEmail || '')}"></label></div>
+    <label class="f"><span>ชื่อร้าน (แสดงบนฉลาก)</span><input autocomplete="off" class="in" id="s_shopName" value="${esc(st.shopName || 'ร้านเมย์ มินิมาร์ท')}"></label>
+    <label class="f"><span>ชื่อสาขาใน Loyverse (ใช้ในหัวคอลัมน์ไฟล์ส่งออก)</span><input autocomplete="off" class="in" id="s_storeLabel" value="${esc(st.storeLabel || 'ร้านเมย์มินิมาร์ท')}"></label>
+    <label class="f"><span>ที่อยู่</span><input autocomplete="off" class="in" id="s_address" value="${esc(st.address || '')}"></label>
+    <div class="grid2"><label class="f"><span>โทร</span><input autocomplete="off" class="in" id="s_phone" value="${esc(st.phone || '')}"></label><label class="f"><span>อีเมลรับแจ้งเตือน</span><input autocomplete="off" class="in" id="s_alertEmail" type="email" value="${esc(st.alertEmail || '')}"></label></div>
     <div class="row"><button class="btn grow" id="ss">บันทึก</button>${S.apiUrl ? '<button class="btn ghost grow" id="ta">ทดสอบส่งอีเมลแจ้งเตือน</button>' : ''}</div></div>` : ''}
    ${own ? `<div class="card"><h3>ออกจากระบบอัตโนมัติ</h3>
     <label class="row" style="gap:10px;margin-bottom:8px"><input type="checkbox" id="alon" style="width:22px;height:22px"><span class="grow">เปิดใช้: ออกจากระบบเองเมื่อไม่ได้ใช้งานนาน</span></label>
@@ -4171,24 +4173,24 @@ window.addEventListener('hashchange', () => { if (Nav.ready) return; const v = l
 loadScript('https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.6/JsBarcode.all.min.js', 'JsBarcode').catch(() => { });
 </script>
 <!-- ไฟล์ js ใส่ ?v=เวอร์ชัน เพื่อให้เบราว์เซอร์โหลดของใหม่ทันทีที่อัปเดต (ต้องตรงกับ APP_VER) -->
-<script src="qr.js?v=2.7.32"></script>
-<script src="logic.js?v=2.7.32"></script>
-<script src="cache.js?v=2.7.32"></script>
-<script src="offline.js?v=2.7.32"></script>
-<script src="scanner.js?v=2.7.32"></script>
-<script src="printer.js?v=2.7.32"></script>
-<script src="pos.js?v=2.7.32"></script>
-<script src="idle.js?v=2.7.32"></script>
-<script src="display.js?v=2.7.32"></script>
-<script src="reports.js?v=2.7.32"></script>
-<script src="inventory.js?v=2.7.32"></script>
-<script src="people.js?v=2.7.32"></script>
-<script src="quality.js?v=2.7.32"></script>
-<script src="services.js?v=2.7.32"></script>
-<script src="owner.js?v=2.7.32"></script>
-<script src="books.js?v=2.7.32"></script>
-<script src="restock.js?v=2.7.32"></script>
-<script src="asks.js?v=2.7.32"></script>
+<script src="qr.js?v=2.7.33"></script>
+<script src="logic.js?v=2.7.33"></script>
+<script src="cache.js?v=2.7.33"></script>
+<script src="offline.js?v=2.7.33"></script>
+<script src="scanner.js?v=2.7.33"></script>
+<script src="printer.js?v=2.7.33"></script>
+<script src="pos.js?v=2.7.33"></script>
+<script src="idle.js?v=2.7.33"></script>
+<script src="display.js?v=2.7.33"></script>
+<script src="reports.js?v=2.7.33"></script>
+<script src="inventory.js?v=2.7.33"></script>
+<script src="people.js?v=2.7.33"></script>
+<script src="quality.js?v=2.7.33"></script>
+<script src="services.js?v=2.7.33"></script>
+<script src="owner.js?v=2.7.33"></script>
+<script src="books.js?v=2.7.33"></script>
+<script src="restock.js?v=2.7.33"></script>
+<script src="asks.js?v=2.7.33"></script>
 <script>
 boot();
 if ('serviceWorker' in navigator && location.protocol === 'https:') {

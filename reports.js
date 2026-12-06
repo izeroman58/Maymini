@@ -328,7 +328,7 @@ VIEWS.salesreceipts = el => {
   if (limited) { RR.r = 'today'; RR.from = RR.to = todayISO(); } else rangeFresh(RR);
   el.innerHTML = vhead(limited ? 'บิลของฉันวันนี้' : 'ใบเสร็จรับเงิน', isOwner() ? `<button class="btn ghost sm" id="rx">${I(IC.io, 18)} ส่งออก / นำเข้า</button>` : '', 'more') + `<div id="rp"></div>
     <div class="grid3" id="sm" style="margin-bottom:10px"></div>
-    <div class="search" style="margin-bottom:10px"><svg class="s" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg><input class="in" id="q" placeholder="ค้นหาเลขที่ / ลูกค้า / พนักงาน" value="${esc(RR.q)}"><button class="scanbtn" id="sc">${I(IC.scan, 20)}</button></div>
+    <div class="search" style="margin-bottom:10px"><svg class="s" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg><input autocomplete="off" class="in" id="q" placeholder="ค้นหาเลขที่ / ลูกค้า / พนักงาน" value="${esc(RR.q)}"><button class="scanbtn" id="sc">${I(IC.scan, 20)}</button></div>
     <div class="list" id="ls"><div class="empty"><span class="spin dark"></span></div></div>`;
   let rows = [];
   const draw = () => {
@@ -429,7 +429,7 @@ function orderDetail(o, onChange, onPatch) {
   $('#pr', ov).onclick = () => RP.printOrder({ ...o, reprint: true }).catch(e => toast(e.message, 1));
   const lk = $('#lk', ov); if (lk) lk.onclick = () => orderLinkMember(o, () => { ov.remove(); onPatch && onPatch(); orderDetail(o, onChange, onPatch); });
   const rf = $('#rf', ov); if (rf) rf.onclick = () => {
-    const o2 = sheet('คืนเงินทั้งใบ', `<p class="small">คืนเงิน <b>${baht(o.total)}</b> ให้ใบเสร็จ ${esc(o.id)} — ระบบจะคืนสต็อก${o.customerId ? ' ปรับยอด/แต้ม/เงินเชื่อของลูกค้า' : ''} และออกใบคืนเงิน</p><label class="f"><span>เหตุผล</span><input class="in" id="rs" placeholder="เช่น สินค้าชำรุด"></label>`, `<button class="btn block" id="ok">ยืนยันคืนเงิน</button>`);
+    const o2 = sheet('คืนเงินทั้งใบ', `<p class="small">คืนเงิน <b>${baht(o.total)}</b> ให้ใบเสร็จ ${esc(o.id)} — ระบบจะคืนสต็อก${o.customerId ? ' ปรับยอด/แต้ม/เงินเชื่อของลูกค้า' : ''} และออกใบคืนเงิน</p><label class="f"><span>เหตุผล</span><input autocomplete="off" class="in" id="rs" placeholder="เช่น สินค้าชำรุด"></label>`, `<button class="btn block" id="ok">ยืนยันคืนเงิน</button>`);
     $('#ok', o2).onclick = async () => {
       try { busy(1, 'กำลังคืนเงิน...'); const r = await api('refund', { id: o.id, reason: $('#rs', o2).value }); window.OStore && OStore.sync(true); await loadProducts(true); busy(0); o2.remove(); ov.remove(); toast('คืนเงินแล้ว'); const rr = { ...r.refund }; if (pconn().autoPrint) RP.printOrder(rr).catch(() => { }); onChange && onChange(); }
       catch (e) { busy(0); toast(e.message, 1); }

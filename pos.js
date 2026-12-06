@@ -67,15 +67,15 @@ const ptsCfg = () => cfg('pointsCfg', PTSCFG_DEF);
 .payb{margin:0 14px calc(14px + var(--safe-b));min-height:72px;font-size:21px;border-radius:8px;background:#7CB342}
 .who2{display:flex;align-items:center;gap:6px;background:transparent;color:#fff;padding:5px 8px;margin:0 4px;white-space:nowrap;font-family:var(--fh);font-size:16px;font-weight:700}
 .who2 .ic{display:inline-flex;align-items:center;justify-content:center;color:#fff}
-.who2 b{max-width:180px;overflow:hidden;text-overflow:ellipsis}
+.who2 b{max-width:none;overflow:hidden;text-overflow:ellipsis}
 .pbar{display:grid!important;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr)}.pside{min-width:0;display:flex;align-items:center;gap:4px;overflow:hidden}.pside.r{justify-content:flex-end}.pside .iconbtn{flex:none}.who2{min-width:0;flex-shrink:1}.who2 b{min-width:0}
 .pclock{flex:none;margin:0 6px;padding:2px 14px;border-radius:12px;background:#0003;color:#fff;font-family:var(--fh);font-size:30px;font-weight:800;line-height:1.15;font-variant-numeric:tabular-nums;letter-spacing:.5px;white-space:nowrap}
 .pclock small{font-size:15px;font-weight:600;opacity:.85;margin-left:4px}
-@media (max-width:700px){.who2{font-size:14px;padding:4px 10px 4px 5px;gap:6px}.who2 b{max-width:90px}.who2 .ic{width:22px;height:22px}.pclock{font-size:24px;padding:2px 10px}}
+@media (max-width:700px){.who2{font-size:14px;padding:4px 10px 4px 5px;gap:6px}.who2 b{max-width:none}.who2 .ic{width:22px;height:22px}.pclock{font-size:24px;padding:2px 10px}}
 @media (max-width:520px),(max-height:480px){.pclock{display:none!important}}
 @media (max-width:520px){.pbar .who2{display:none}.pbar{grid-template-columns:auto 1fr auto!important}.pbar #psvc,.pbar .fsb,.pbar [data-fs]{display:none}.pbar .iconbtn{width:40px;min-width:40px}.pbar #pcam{background:#ffffff26;border-radius:10px}.pside.l .ttl{display:none}.who2 .ic{display:none}.who2{padding:4px 9px;margin:0 2px}.who2 b{max-width:70px}.pclock{font-size:20px;padding:1px 7px;margin:0 2px}.pclock small{display:none}}
 /* มือถือ: ปุ่มบนแถบเยอะ → ซ่อนปุ่มโทนสี (อยู่ใน ☰ แล้ว) และปุ่มลิ้นชักถ้าไม่ได้ต่อลิ้นชัก */
-@media (max-width:780px){.pbar .thm,.pbar .fsb,.pbar #pdrw.nodrw,.pbar .who2{display:none!important}}
+@media (max-width:780px){.pbar .thm,.pbar .fsb,.pbar #pdrw.nodrw{display:none!important}}
 @media (max-width:700px){.pside.l .ttl{display:none}}
 @media (max-width:380px){.pbar .iconbtn{width:36px!important;min-width:36px!important}.pbar .plang{min-width:36px!important;padding:0 1px}.plang span{padding:5px 5px;font-size:12px}.pside.l{gap:0}}
 .pop{position:fixed;z-index:60;background:#fff;border-radius:12px;box-shadow:0 10px 30px rgba(0,0,0,.25);min-width:240px;max-width:min(320px,92vw);overflow:hidden;animation:fi .12s}
@@ -374,7 +374,7 @@ async function loadCustomers(force) {
 }
 function pickCustomer(cb) {
   let q = '';
-  const ov = sheet('เลือกลูกค้า', `<div class="search"><svg class="s" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg><input class="in" id="cq" placeholder="ค้นหาชื่อ หรือ เบอร์โทร" inputmode="search"></div>
+  const ov = sheet('เลือกลูกค้า', `<div class="search"><svg class="s" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg><input autocomplete="off" class="in" id="cq" placeholder="ค้นหาชื่อ หรือ เบอร์โทร" inputmode="search"></div>
     <div class="list" id="cl" style="margin-top:10px"><div class="empty"><span class="spin dark"></span></div></div>`,
     `<button class="btn green block" id="cn">${I(IC.userplus, 18)} เพิ่มลูกค้าใหม่</button>`);
   const draw = () => {
@@ -393,10 +393,10 @@ function pickCustomer(cb) {
 }
 function customerForm(c0, done) {
   const isNew = !c0 || !c0.id; const c = { ...(c0 || {}) };
-  const ov = sheet(isNew ? 'ลูกค้าใหม่' : 'แก้ไขลูกค้า', `<label class="f"><span>ชื่อลูกค้า *</span><input class="in" id="c_name" value="${esc(c.name)}"></label>
-    <label class="f"><span>เบอร์โทร</span><input class="in" id="c_phone" type="tel" inputmode="tel" value="${esc(c.phone)}"></label>
-    <label class="f"><span>วงเงินเชื่อสูงสุด (เว้นว่าง = ไม่จำกัด)</span><input class="in" id="c_creditLimit" type="number" value="${esc(c.creditLimit)}"></label>
-    <label class="f"><span>หมายเหตุ</span><input class="in" id="c_note" value="${esc(c.note)}"></label>`, `<button class="btn block" id="sv">บันทึก</button>`, { sticky: true });
+  const ov = sheet(isNew ? 'ลูกค้าใหม่' : 'แก้ไขลูกค้า', `<label class="f"><span>ชื่อลูกค้า *</span><input autocomplete="off" class="in" id="c_name" value="${esc(c.name)}"></label>
+    <label class="f"><span>เบอร์โทร</span><input autocomplete="off" class="in" id="c_phone" type="tel" inputmode="tel" value="${esc(c.phone)}"></label>
+    <label class="f"><span>วงเงินเชื่อสูงสุด (เว้นว่าง = ไม่จำกัด)</span><input autocomplete="off" class="in" id="c_creditLimit" type="number" value="${esc(c.creditLimit)}"></label>
+    <label class="f"><span>หมายเหตุ</span><input autocomplete="off" class="in" id="c_note" value="${esc(c.note)}"></label>`, `<button class="btn block" id="sv">บันทึก</button>`, { sticky: true });
   $('#sv', ov).onclick = async () => {
     const o = { id: c.id || Logic.uid('C'), createdAt: c.createdAt }; ['name', 'phone', 'creditLimit', 'note'].forEach(k => o[k] = $('#c_' + k, ov).value.trim());
     o.phone = o.phone.replace(/[^\d+]/g, '');
@@ -657,7 +657,8 @@ document.addEventListener('mm:kblang', () => KbLang.paint());
 @media (max-width:1440px){.pos .pside.r{gap:0!important}.pos .who2{margin:0;padding-left:4px;padding-right:4px}}
 /* แถบบนหน้าขาย: ปรับตามความกว้างจริงของฝั่งซ้าย (แท็บเล็ตที่มีตั๋วด้านขวา ฝั่งซ้ายแคบกว่าจอ) — ปุ่มไม่ถูกบัง */
 .pos-l{container:posl/inline-size}
-@container posl (max-width:830px){.pbar .thm,.pbar .fsb,.pbar #pdrw.nodrw,.pbar .who2{display:none!important}}
+@container posl (max-width:830px){.pbar .who2{font-size:15px;padding:4px 6px}}
+@container posl (max-width:1100px){.pbar .thm,.pbar .fsb,.pbar #pdrw.nodrw{display:none!important}.pbar{grid-template-columns:minmax(0,.55fr) auto minmax(0,1.45fr)!important}}
 @container posl (max-width:700px){.pbar .pside.l .ttl{display:none}}
 @container posl (max-width:620px){.pbar .pclock{display:none!important}.pbar{grid-template-columns:auto 1fr auto!important}}
 @container posl (max-width:440px){.pbar #psvc{display:none!important}}
@@ -775,7 +776,6 @@ const POS = {
         <div class="pclock" id="pclk" title="เวลา กรุงเทพฯ"></div>
         <div class="pside r"><div class="who2" title="แคชเชียร์"><span class="ic">${I(IC.user, 20)}</span><b>${esc(S.user.name)}</b></div>
         <button class="iconbtn" id="psvc" title="Services"${typeof svcList === 'function' && !svcList().length ? ' style="display:none"' : ''}>${I('<path d="M12 1v22M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/>', 22)}</button>
-        <button class="iconbtn plang" id="plang" title="ภาษาแป้นพิมพ์/เครื่องยิง"></button>
         <button class="iconbtn pask" id="pask" title="จดของที่ลูกค้าถามหา"${window.Asks && Asks.on() ? '' : ' style="display:none"'}>${I('<path d="M14.5 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8.5"/><path d="M8 9h4M8 13h6M8 17h3"/><path d="M18.4 2.6a2 2 0 0 1 2.9 2.9L15 11.8l-3.6.8.8-3.6z"/>', 22)}</button>
         <button class="iconbtn ppv${PayVoice.on() ? '' : ' off'}" id="ppv" title="พูดยอดเงินให้ลูกค้า: ${PayVoice.on() ? 'เปิด' : 'ปิด'}">${PayVoice.icon(PayVoice.on())}</button><button class="iconbtn" id="pcalc" title="เครื่องคิดเลข">${I('<rect x="4.5" y="2.5" width="15" height="19" rx="2"/><rect x="7.5" y="5.5" width="9" height="4" rx="1"/><path d="M8 13h.01M12 13h.01M16 13h.01M8 17h.01M12 17h.01M16 17h.01"/>', 22)}</button><button class="iconbtn" id="ps" title="Search">${I(IC.search, 22)}</button><button class="iconbtn" id="pcam" title="Camera scan">${I(IC.scan, 22)}</button>${Theme.btn('iconbtn')}${FS.btn()}<button class="iconbtn pdrw${pconn().drawer ? '' : ' nodrw'}" id="pdrw" title="เปิดลิ้นชักเก็บเงิน">${I('<rect x="2.5" y="10" width="19" height="10" rx="1.5"/><path d="M4.5 10l2-5.5h11l2 5.5"/><path d="M9.5 15h5"/>', 22)}</button><button class="iconbtn tb" onclick="switchUser()" title="ออกจากระบบ">${I(IC.logout, 22)}</button></div></div>
         <div id="pmain" style="flex:1;display:flex;flex-direction:column;min-height:0"></div>
@@ -786,7 +786,7 @@ const POS = {
     $('#pcalc', el).onclick = () => Calc.open();
     $('#ppv', el).onclick = () => { PayVoice.toggle(); const b = $('#ppv', el); if (b) b.innerHTML = PayVoice.icon(PayVoice.on()); };
     $('#pask', el).onclick = () => window.Asks && Asks.sheet();
-    KbLang.paint(); $('#plang', el).onclick = () => KbLang.sheet();
+    // v2.7.33: เอาป้ายภาษา A/ก ออก (เว็บสลับภาษาเครื่องเองไม่ได้ · เครื่องยิงแปลงตัวอักษรไทยกลับเป็นรหัสให้เองอยู่แล้ว)
     $('#pdrw', el).onclick = () => { if (!pconn().drawer) return toast('ยังไม่ได้เปิดใช้ลิ้นชัก — ตั้งที่ ☰ › เครื่องพิมพ์ใบเสร็จ › ติ๊ก "เปิดลิ้นชักเก็บเงิน"', 1); RP.kick().then(() => toast('เปิดลิ้นชักแล้ว'), e => toast(e.message, 1)); };
     const tick = () => { const c = $('#pclk', el); if (c) c.innerHTML = new Date().toLocaleTimeString('th-TH', { timeZone: 'Asia/Bangkok', hour: '2-digit', minute: '2-digit', hour12: false }) + '<small>น.</small>'; };
     tick(); clearInterval(this.clk); this.clk = setInterval(tick, 10000);
@@ -856,7 +856,7 @@ const POS = {
       html = `<button class="stile noimg lt" data-back style="background:#fff;color:#555"><span class="snm" style="color:#555;display:flex;flex-direction:column;align-items:center;gap:4px">${I(IC.back, 30)}กลับ</span></button>` + S.products.filter(p => (p.category || '') === this.cat && p.available !== 'N').sort((a, b) => a.name.localeCompare(b.name, 'th')).map(p => this.stileHTML(p)).join('');
     }
     if (isAll) {
-      $('#pmain', this.el).innerHTML = `<div class="row" style="padding:8px;gap:8px"><input class="in grow" id="aq" placeholder="ค้นหาชื่อ / บาร์โค้ด" value="${esc(this.aq || '')}">${this.vtogHTML()}</div><div id="asn" class="small" style="display:none;margin:0 8px 6px;padding:8px 10px;border-radius:10px;background:rgba(46,125,50,.15)"></div><div data-scroll style="overflow:auto;flex:1;min-height:0;padding:0 8px 8px"><div id="al"></div></div>` + this.tabsHTML(tabs);
+      $('#pmain', this.el).innerHTML = `<div class="row" style="padding:8px;gap:8px"><input autocomplete="off" class="in grow" id="aq" placeholder="ค้นหาชื่อ / บาร์โค้ด" value="${esc(this.aq || '')}">${this.vtogHTML()}</div><div id="asn" class="small" style="display:none;margin:0 8px 6px;padding:8px 10px;border-radius:10px;background:rgba(46,125,50,.15)"></div><div data-scroll style="overflow:auto;flex:1;min-height:0;padding:0 8px 8px"><div id="al"></div></div>` + this.tabsHTML(tabs);
       const drawAll = () => {
         const q = (this.aq || '').trim();
         let res = (q ? searchProducts(q) : S.products.slice().sort((a, b) => String(a.name).localeCompare(String(b.name), 'th'))).filter(p => p.available !== 'N');
@@ -911,7 +911,7 @@ const POS = {
         $('#pge', this.el).onclick = () => { this.edit = false; this.mv = null; this.render(); };
         const cgr = $('#cgr', this.el); if (cgr) cgr.onclick = async () => { if (!(await confirmDlg('เรียงหมวดหมู่ใหม่ตามลำดับเดิมของระบบ (ล้างตำแหน่งที่จัดไว้)?', 'เรียงใหม่'))) return; L.catTiles = []; save(); };
         if (catGrid) { $('#pgs', this.el).onclick = () => this.gridSizeDlg(L, save); }
-        if (isPage) $('#pgn', this.el).onclick = () => { const ov = sheet('ชื่อหน้า', `<input class="in" id="nm" value="${esc(L.pages[this.tab].name)}">`, '<button class="btn block" id="ok">บันทึก</button>'); $('#ok', ov).onclick = () => { L.pages[this.tab].name = $('#nm', ov).value.trim() || 'หน้า'; ov.remove(); save(); }; };
+        if (isPage) $('#pgn', this.el).onclick = () => { const ov = sheet('ชื่อหน้า', `<input autocomplete="off" class="in" id="nm" value="${esc(L.pages[this.tab].name)}">`, '<button class="btn block" id="ok">บันทึก</button>'); $('#ok', ov).onclick = () => { L.pages[this.tab].name = $('#nm', ov).value.trim() || 'หน้า'; ov.remove(); save(); }; };
         const pgv = $('#pgv', this.el); if (pgv) pgv.onclick = () => { const pg = L.pages[this.tab], n = L.cols * L.rows, have = new Set(pg.tiles.filter(x => x && x.t === 's').map(x => x.ref)); let added = 0; Object.keys(SVC).forEach(k => { if (have.has(k)) return; for (let i = 0; i < n; i++) if (!pg.tiles[i]) { pg.tiles[i] = { t: 's', ref: k, shape: 'square' }; added++; return; } }); if (!added) return toast(have.size >= 4 ? 'มีปุ่มบริการครบแล้ว' : 'หน้านี้ไม่มีช่องว่าง — เพิ่มหน้าใหม่หรือล้างบางช่องก่อน', 1); save(); toast('เพิ่มปุ่มบริการ ' + added + ' ปุ่มแล้ว'); };
         if (isPage) $('#pga', this.el).onclick = () => { L.pages.push({ name: 'หน้า ' + (L.pages.length + 1), tiles: [] }); this.tab = L.pages.length - 1; save(); };
         const d = $('#pgd', this.el); if (d) d.onclick = async () => { if (await confirmDlg('ลบหน้านี้?', 'ลบ', true)) { L.pages.splice(this.tab, 1); this.tab = 0; save(); } };
@@ -982,7 +982,7 @@ const POS = {
     $$('[data-n]', ov).forEach(b => b.onclick = async () => { const nm = b.dataset.n, j = slots.indexOf(nm); if (j >= 0) slots[j] = null; slots[i] = nm; L.catTiles = slots; ov.remove(); this.saveLayout(L); });
   },
   gridSizeDlg(L, save) {
-    const ov = sheet('ขนาดตาราง', `<div class="grid2"><label class="f"><span>คอลัมน์</span><input class="in" type="number" id="c" min="2" max="8" value="${L.cols}"></label><label class="f"><span>แถว</span><input class="in" type="number" id="r" min="2" max="8" value="${L.rows}"></label></div><div class="small muted">ใช้กับทั้งหน้าขายบ่อยและแท็บหมวดหมู่</div>`, '<button class="btn block" id="ok">บันทึก</button>');
+    const ov = sheet('ขนาดตาราง', `<div class="grid2"><label class="f"><span>คอลัมน์</span><input autocomplete="off" class="in" type="number" id="c" min="2" max="8" value="${L.cols}"></label><label class="f"><span>แถว</span><input autocomplete="off" class="in" type="number" id="r" min="2" max="8" value="${L.rows}"></label></div><div class="small muted">ใช้กับทั้งหน้าขายบ่อยและแท็บหมวดหมู่</div>`, '<button class="btn block" id="ok">บันทึก</button>');
     $('#ok', ov).onclick = () => { L.cols = Math.max(2, Math.min(8, +$('#c', ov).value)); L.rows = Math.max(2, Math.min(8, +$('#r', ov).value)); ov.remove(); save(); };
   },
   tabsHTML(tabs) { return `<div class="ptabs">${tabs.map((t, i) => `<button data-tab="${i}" class="${i === this.tab ? 'on' : ''}">${t === '☰' ? I(IC.grid, 22) : esc(t)}</button>`).join('')}</div>`; },
@@ -1043,7 +1043,7 @@ const POS = {
     const L = this.layout(), pg = L.pages[this.tab], t = { t: 'p', shape: 'square', ...(pg.tiles[i] || {}) };
     const ov = sheet('แก้ไขปุ่มลัด', `<div class="seg" id="tt"><button data-t="p">สินค้า</button><button data-t="c">หมวดหมู่</button><button data-t="s">บริการ</button></div>
       <div id="refw" style="margin-top:10px"></div>
-      <label class="f" style="margin-top:10px"><span>ชื่อบนปุ่ม (เว้นว่าง = ใช้ชื่อสินค้า)</span><input class="in" id="lb" value="${esc(t.label || '')}"></label>
+      <label class="f" style="margin-top:10px"><span>ชื่อบนปุ่ม (เว้นว่าง = ใช้ชื่อสินค้า)</span><input autocomplete="off" class="in" id="lb" value="${esc(t.label || '')}"></label>
       <div class="small muted" style="margin-bottom:6px">สี (กรณีไม่มีรูป)</div><div class="row wrap" id="sw">${TILE_COLORS.map(c => `<span class="swatch ${t.color === c ? 'on' : ''}" data-c="${c}" style="background:${c}"></span>`).join('')}<span class="swatch ${!t.color ? 'on' : ''}" data-c="" title="ตามหมวด" style="background:conic-gradient(#43A047,#1E88E5,#E53935,#43A047)"></span></div>
       <div class="seg" id="sh" style="margin-top:12px"><button data-s="square">สี่เหลี่ยม</button><button data-s="circle">วงกลม</button></div>
       <label class="row small" style="margin-top:10px" id="nir"><input type="checkbox" id="ni" ${t.noImg ? 'checked' : ''}> ไม่แสดงรูปสินค้า</label>`,
@@ -1055,7 +1055,7 @@ const POS = {
       $('#nir', ov).style.display = '';
       const p = IDX.bySku[t.ref];
       $('#refw', ov).innerHTML = `<div class="row"><div class="grow small">${p ? `<b>${esc(p.name)}</b> · ${baht(p.price)}` : '<span class="muted">ยังไม่เลือกสินค้า</span>'}</div><button class="btn sm" id="pk">เลือกสินค้า</button></div>`;
-      $('#pk', ov).onclick = () => { let q = ''; const o2 = sheet('เลือกสินค้า', `<input class="in" id="q" placeholder="ค้นหา..."><div class="list" id="l" style="margin-top:8px;max-height:58vh;overflow-y:auto"></div>`); const dr = () => { const R = searchProducts(q); $('#l', o2).innerHTML = R.length ? R.slice(0, 80).map(p => `<div class="item" data-s="${esc(p.sku)}">${pthumb(p, 44)}<div class="grow"><div class="t">${esc(p.name)}</div><div class="m">${esc(p.category || '')}${p.barcode ? ' · ' + esc(p.barcode) : ''}</div></div><div class="price" style="font-size:16px;white-space:nowrap">${baht(p.price)}</div></div>`).join('') + (R.length > 80 ? `<div class="item small muted center">พิมพ์ค้นหาเพื่อดูเพิ่ม (พบ ${R.length.toLocaleString()} รายการ)</div>` : '') : `<div class="empty small">${S.products.length ? 'ไม่พบสินค้าที่ค้นหา' : 'เครื่องนี้ยังไม่มีรายการสินค้า' + (S.apiUrl ? ' — กำลังโหลด…' : ' (โหมดทดลอง ยังไม่ได้เชื่อมฐานข้อมูลร้าน)')}</div>`; $$('[data-s]', o2).forEach(x => x.onclick = () => { t.ref = x.dataset.s; o2.remove(); refw(); }); }; $('#q', o2).oninput = e => { q = e.target.value; dr(); }; dr(); if (!touchUI()) setTimeout(() => $('#q', o2).focus(), 100); };
+      $('#pk', ov).onclick = () => { let q = ''; const o2 = sheet('เลือกสินค้า', `<input autocomplete="off" class="in" id="q" placeholder="ค้นหา..."><div class="list" id="l" style="margin-top:8px;max-height:58vh;overflow-y:auto"></div>`); const dr = () => { const R = searchProducts(q); $('#l', o2).innerHTML = R.length ? R.slice(0, 80).map(p => `<div class="item" data-s="${esc(p.sku)}">${pthumb(p, 44)}<div class="grow"><div class="t">${esc(p.name)}</div><div class="m">${esc(p.category || '')}${p.barcode ? ' · ' + esc(p.barcode) : ''}</div></div><div class="price" style="font-size:16px;white-space:nowrap">${baht(p.price)}</div></div>`).join('') + (R.length > 80 ? `<div class="item small muted center">พิมพ์ค้นหาเพื่อดูเพิ่ม (พบ ${R.length.toLocaleString()} รายการ)</div>` : '') : `<div class="empty small">${S.products.length ? 'ไม่พบสินค้าที่ค้นหา' : 'เครื่องนี้ยังไม่มีรายการสินค้า' + (S.apiUrl ? ' — กำลังโหลด…' : ' (โหมดทดลอง ยังไม่ได้เชื่อมฐานข้อมูลร้าน)')}</div>`; $$('[data-s]', o2).forEach(x => x.onclick = () => { t.ref = x.dataset.s; o2.remove(); refw(); }); }; $('#q', o2).oninput = e => { q = e.target.value; dr(); }; dr(); if (!touchUI()) setTimeout(() => $('#q', o2).focus(), 100); };
     };
     seg('tt', 't', 't'); seg('sh', 'shape', 's'); refw();
     $$('#sw .swatch', ov).forEach(s => s.onclick = () => { t.color = s.dataset.c; $$('#sw .swatch', ov).forEach(x => x.classList.toggle('on', x === s)); });
@@ -1138,8 +1138,8 @@ const POS = {
       return popMenu($$('.titem', this.el)[i], [[`ลบ “${esc(it.name)}”`, async () => { if (!(await gate('clearTicket'))) return; const k = it.svc; this.t.items = this.t.items.filter(x => !(x.svc === k && (x === it || x.sku === 'SVC-FEE' && x.svc === k))); if (k === 'in') this.t.cashOut = 0; this.save(); }]], 'right');
     }
     const it = this.t.items[i]; const pe = canStrict('priceEdit') || Elev.covers('priceEdit'), pePin = !pe && S.perms.priceEdit === 'pin';
-    const ov = sheet(esc(it.name), `<div class="row" style="justify-content:center;gap:14px;margin:6px 0 14px"><button class="btn ghost" id="m" style="width:60px;font-size:24px">−</button><input class="in center" id="q" type="number" inputmode="decimal" step="any" value="${it.qty}" style="width:120px;font-size:24px;font-family:var(--fh)"><button class="btn ghost" id="p" style="width:60px;font-size:24px">+</button></div>
-      <label class="f"><span>ราคาต่อหน่วย ${pe ? '' : pePin ? '' : '(ไม่มีสิทธิ์แก้ราคา)'}</span><div class="row"><input class="in grow" id="pr" type="number" inputmode="decimal" step="any" value="${it.price}" ${pe ? '' : 'readonly'}>${pePin ? `<button class="btn ghost sm" id="unl">🔒 แก้ราคา</button>` : ''}</div></label>`,
+    const ov = sheet(esc(it.name), `<div class="row" style="justify-content:center;gap:14px;margin:6px 0 14px"><button class="btn ghost" id="m" style="width:60px;font-size:24px">−</button><input autocomplete="off" class="in center" id="q" type="number" inputmode="decimal" step="any" value="${it.qty}" style="width:120px;font-size:24px;font-family:var(--fh)"><button class="btn ghost" id="p" style="width:60px;font-size:24px">+</button></div>
+      <label class="f"><span>ราคาต่อหน่วย ${pe ? '' : pePin ? '' : '(ไม่มีสิทธิ์แก้ราคา)'}</span><div class="row"><input autocomplete="off" class="in grow" id="pr" type="number" inputmode="decimal" step="any" value="${it.price}" ${pe ? '' : 'readonly'}>${pePin ? `<button class="btn ghost sm" id="unl">🔒 แก้ราคา</button>` : ''}</div></label>`,
       `${can('clearTicket') ? `<button class="btn ghost grow" id="rm" style="color:var(--red)">${I(IC.trash, 18)} ลบ</button>` : ''}<button class="btn grow green" id="ok">ตกลง</button>`);
     ov.setAttribute('data-scan-close', '');   // ยิงชิ้นถัดไประหว่างเปิดหน้าต่างนี้ = ปิดหน้าต่าง (ไม่บันทึก) แล้วเพิ่มสินค้าใหม่
     const q = $('#q', ov), step = it.byWeight === 'Y' ? .1 : 1; let canPr = pe;
@@ -1162,7 +1162,7 @@ const POS = {
   },
   discountDlg() {
     const d = this.t.discount || { type: 'amt', value: '' };
-    const ov = sheet('ส่วนลดท้ายบิล', `<div class="seg" id="dt"><button data-t="amt">บาท</button><button data-t="pct">%</button></div><input class="in" id="dv" type="number" inputmode="decimal" step="any" value="${esc(d.value)}" style="margin-top:10px;font-size:22px">`, `<button class="btn ghost grow" id="dx">ไม่มีส่วนลด</button><button class="btn grow green" id="ok">ตกลง</button>`);
+    const ov = sheet('ส่วนลดท้ายบิล', `<div class="seg" id="dt"><button data-t="amt">บาท</button><button data-t="pct">%</button></div><input autocomplete="off" class="in" id="dv" type="number" inputmode="decimal" step="any" value="${esc(d.value)}" style="margin-top:10px;font-size:22px">`, `<button class="btn ghost grow" id="dx">ไม่มีส่วนลด</button><button class="btn grow green" id="ok">ตกลง</button>`);
     let type = d.type; const f = () => $$('#dt button', ov).forEach(b => b.classList.toggle('on', b.dataset.t === type)); $$('#dt button', ov).forEach(b => b.onclick = () => { type = b.dataset.t; f(); }); f();
     $('#ok', ov).onclick = () => { const v = num($('#dv', ov).value); this.t.discount = v > 0 ? { type, value: v } : null; ov.remove(); this.save(); };
     $('#dx', ov).onclick = () => { this.t.discount = null; ov.remove(); this.save(); };
@@ -1414,7 +1414,7 @@ VIEWS.payset = el => {
      <label class="row" style="margin-bottom:6px"><input type="checkbox" id="wf" ${pc.welfare ? 'checked' : ''}> บัตรสวัสดิการแห่งรัฐ</label>
      <label class="row"><input type="checkbox" id="cr" ${pc.credit ? 'checked' : ''}> เงินเชื่อ (ผูกกับฐานลูกค้า)</label></div>
    <div class="card"><h3>QR รับเงิน</h3>
-     <label class="f"><span>หมายเลขพร้อมเพย์ (เบอร์มือถือ หรือ เลขบัตรประชาชน/เลขผู้เสียภาษี) — สร้าง QR พร้อมยอดเงินอัตโนมัติ</span><input class="in" id="pp" inputmode="numeric" value="${esc(pc.promptpay)}"></label>
+     <label class="f"><span>หมายเลขพร้อมเพย์ (เบอร์มือถือ หรือ เลขบัตรประชาชน/เลขผู้เสียภาษี) — สร้าง QR พร้อมยอดเงินอัตโนมัติ</span><input autocomplete="off" class="in" id="pp" inputmode="numeric" value="${esc(pc.promptpay)}"></label>
      <div class="row" style="gap:12px"><div id="qrp" style="width:120px;height:120px;background:#fff;border-radius:10px;box-shadow:inset 0 0 0 1.5px var(--line);display:flex;align-items:center;justify-content:center;overflow:hidden"></div>
        <div class="small"><div class="muted">หรืออัปโหลดรูป QR ของร้าน (เช่น QR แม่มณี/ร้านค้าธนาคาร) ใช้เมื่อไม่ได้ใส่พร้อมเพย์ — ลูกค้าต้องพิมพ์ยอดเอง</div><div class="row" style="margin-top:6px"><label class="btn ghost sm">อัปโหลดรูป QR<input type="file" accept="image/*" id="qf" class="hidden"></label><button class="btn ghost sm" id="qx">ลบรูป</button></div></div></div></div>
    <div class="card"><h3>QR รวมยอดอัตโนมัติจาก QR ร้าน</h3>
@@ -1424,9 +1424,9 @@ VIEWS.payset = el => {
      <div id="qpw" class="hidden" style="margin-top:12px"><div class="small" style="font-weight:700;margin-bottom:4px">รูปแบบ QR ใส่ยอด — ลองสแกนจ่ายจริง 1 บาท ด้วยแอปธนาคารอื่น (ไม่ใช่ธนาคารเจ้าของ QR) แล้วเลือกแบบที่จ่ายผ่าน</div>
        <div class="qpo">${[['keep', 'แบบ 1 (แนะนำ)', 'QR ถาวร + ใส่ยอด'], ['dyn', 'แบบ 2 (แบบเดิม)', 'QR ใช้ครั้งเดียว']].map(([k, a, b]) => `<label class="qpc${(pc.qrPoi || 'keep') === k ? ' on' : ''}"><input type="radio" name="qpoi" value="${k}" ${(pc.qrPoi || 'keep') === k ? 'checked' : ''}><div class="qpi" data-k="${k}"></div><b>${a}</b><span class="tiny muted">${b} · ยอด 1.00</span></label>`).join('')}</div>
        <div class="tiny muted" style="margin-top:6px">ถ้าแบบไหนสแกนแล้ว "ทำรายการไม่สำเร็จ" กับบางธนาคาร ให้เลือกอีกแบบแล้วกดบันทึก · ใช้กับทุกเครื่อง</div></div></div>
-   <div class="card"><h3>ปุ่มรับเงินลัด (บาท)</h3><input class="in" id="qk" value="${esc((pc.quick || []).join(', '))}"><div class="tiny muted" style="margin-top:4px">ระบบจะเพิ่มยอดปัดขึ้นอัตโนมัติ (เช่น ยอด 65 → 70, 80, 100, 500)</div></div>
+   <div class="card"><h3>ปุ่มรับเงินลัด (บาท)</h3><input autocomplete="off" class="in" id="qk" value="${esc((pc.quick || []).join(', '))}"><div class="tiny muted" style="margin-top:4px">ระบบจะเพิ่มยอดปัดขึ้นอัตโนมัติ (เช่น ยอด 65 → 70, 80, 100, 500)</div></div>
    <div class="card"><h3>แต้มสะสม</h3><label class="row" style="margin-bottom:10px"><input type="checkbox" id="pe" ${pt.enabled ? 'checked' : ''}> เปิดใช้แต้มสะสม</label>
-     <div class="grid2"><label class="f"><span>ซื้อทุก ๆ (บาท) ได้ 1 แต้ม</span><input class="in" type="number" id="bp" value="${pt.bahtPerPoint}"></label><label class="f"><span>1 แต้ม แลกเป็นส่วนลด (บาท)</span><input class="in" type="number" step="any" id="pv" value="${pt.pointValue}"></label></div></div>
+     <div class="grid2"><label class="f"><span>ซื้อทุก ๆ (บาท) ได้ 1 แต้ม</span><input autocomplete="off" class="in" type="number" id="bp" value="${pt.bahtPerPoint}"></label><label class="f"><span>1 แต้ม แลกเป็นส่วนลด (บาท)</span><input autocomplete="off" class="in" type="number" step="any" id="pv" value="${pt.pointValue}"></label></div></div>
    <button class="btn block green" id="sv">บันทึก</button>`;
   const prevAuto = async () => {
     const t = $('#qt', el).value.trim(), a = $('#qra', el), st = $('#qrs', el);

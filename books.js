@@ -539,16 +539,16 @@ function expCatsDlg(done) {
   let L = ExpCats.list().map(c => ({ ...c, o: c.n })), pick = -1, newE = '🏷️';
   const ov = sheet('หมวดรายจ่าย', `<div class="tiny muted" style="margin:-4px 2px 10px">📌 = แสดงเป็นตัวเลือกด่วนเสมอ · หมวดอื่นแสดงตามที่ใช้บ่อย ที่เหลือซ่อนใต้ “อื่น ๆ” (กดขยายได้) · ลบหมวดแล้ว รายการที่บันทึกไว้ยังอยู่ครบ</div>
     <div class="card" style="padding:10px 12px"><b class="small">เพิ่มหมวดใหม่</b>
-      <div class="row" style="gap:8px;margin-top:8px"><button class="ecemo" id="ne" type="button">${newE}</button><input class="in grow" id="nn" placeholder="เช่น ค่าน้ำแข็ง" maxlength="40"><button class="btn sm green" id="na" type="button">${I(IC.plus, 16)} เพิ่ม</button></div>
+      <div class="row" style="gap:8px;margin-top:8px"><button class="ecemo" id="ne" type="button">${newE}</button><input autocomplete="off" class="in grow" id="nn" placeholder="เช่น ค่าน้ำแข็ง" maxlength="40"><button class="btn sm green" id="na" type="button">${I(IC.plus, 16)} เพิ่ม</button></div>
       <div id="ng"></div>
       <div class="tiny muted" style="margin:10px 0 4px">แนะนำ (แตะเพื่อเพิ่ม)</div><div class="row wrap" id="sg" style="gap:6px"></div></div>
     <div class="list" id="ec"></div>`,
     `<button class="btn ghost" id="rs" type="button">ค่าเริ่มต้น</button><button class="btn grow green" id="sv" type="button">${I(IC.check, 18)} บันทึก</button>`, { sticky: true });
-  const grid = (cur, on) => `<div class="ecgrid">${EXP_EMO.map(e => `<button type="button" data-e="${e}" class="${e === cur ? 'on' : ''}">${e}</button>`).join('')}<input class="in" data-own placeholder="พิมพ์เอง" maxlength="4"></div>`;
+  const grid = (cur, on) => `<div class="ecgrid">${EXP_EMO.map(e => `<button type="button" data-e="${e}" class="${e === cur ? 'on' : ''}">${e}</button>`).join('')}<input autocomplete="off" class="in" data-own placeholder="พิมพ์เอง" maxlength="4"></div>`;
   const draw = () => {
     $('#ec', ov).innerHTML = L.map((c, i) => `<div class="ecr"><div class="row" style="gap:8px;padding:8px 10px">
         <button class="ecemo" type="button" data-pe="${i}">${c.e}</button>
-        ${c.n === ExpCats.BUY ? `<div class="grow small" style="font-weight:600">${esc(c.n)}<div class="tiny muted" style="font-weight:400">ใช้ลงสต๊อก · ลบไม่ได้</div></div>` : `<input class="in grow" data-nm="${i}" value="${esc(c.n)}" maxlength="40" style="min-height:38px;padding:6px 10px">`}
+        ${c.n === ExpCats.BUY ? `<div class="grow small" style="font-weight:600">${esc(c.n)}<div class="tiny muted" style="font-weight:400">ใช้ลงสต๊อก · ลบไม่ได้</div></div>` : `<input autocomplete="off" class="in grow" data-nm="${i}" value="${esc(c.n)}" maxlength="40" style="min-height:38px;padding:6px 10px">`}
         <button class="ecpin ${c.pin ? 'on' : ''}" type="button" data-pin="${i}" title="แสดงเป็นตัวเลือกด่วนเสมอ">📌</button>
         <button class="iconbtn" type="button" data-up="${i}" ${i ? '' : 'disabled'} style="padding:4px">▲</button><button class="iconbtn" type="button" data-dn="${i}" ${i < L.length - 1 ? '' : 'disabled'} style="padding:4px">▼</button>
         ${c.n === ExpCats.BUY ? '<span style="width:30px"></span>' : `<button class="iconbtn" type="button" data-del="${i}" style="color:var(--red);padding:4px">${I(IC.trash, 18)}</button>`}</div>
@@ -628,11 +628,13 @@ async function ledgerData(y) {
 .lg-ph img{display:block;width:100%;max-height:300px;object-fit:contain;background:#F4F1EF}
 .lg-ph .pb{display:grid;grid-template-columns:1.4fr 1fr;gap:8px;padding:10px}
 .lg-cats{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}.lg-cats .chip{padding:6px 11px}
-.lg-tax .kv b{font-variant-numeric:tabular-nums}`; document.head.appendChild(st); })();
+.lg-tax .kv b{font-variant-numeric:tabular-nums}
+@keyframes lgfl{0%,40%{background:#FFF3B0}100%{background:transparent}}.lg-row.lgflash{animation:lgfl 2.4s ease-out}`; document.head.appendChild(st); })();
 
 VIEWS.ledger = async el => {
   if (ownerOnly(el)) return;
   const t = todayISO(), L = S.lgState || (S.lgState = { y: +t.slice(0, 4), m: +t.slice(5, 7), tab: 'list' });
+  if (L.at !== t) { if (L.at) { L.y = +t.slice(0, 4); if (L.m) L.m = +t.slice(5, 7); } L.at = t; }   // แอปเปิดค้างข้ามวัน/เดือน → กลับมาเดือนปัจจุบัน
   const tx = cfg('taxInfo', { name: '', taxId: '', shop: S.settings.shopName || '', addr: S.settings.address || '' });
   el.innerHTML = vhead('บัญชีรายรับ-รายจ่าย', '', 'tax') + `
    <div class="card" style="padding:12px">
@@ -646,10 +648,12 @@ VIEWS.ledger = async el => {
    <div id="pane"><div class="card center"><span class="spin dark"></span></div></div>
    <div class="card"><h3>ส่งออกรายงานเงินสดรับ-จ่าย</h3><div class="small muted" style="margin:-4px 0 8px">ตามแบบประกาศอธิบดีกรมสรรพากรฯ (ฉบับที่ 161) · ฟอนต์ TH Sarabun</div>
      <div class="row wrap" style="gap:8px"><button class="btn grow" id="pr">${I(IC.print, 18)} พิมพ์ / PDF</button><button class="btn ghost grow" id="xl">${I(IC.file, 18)} Excel (.xlsx)</button></div>
-     <details style="margin-top:10px"><summary class="small"><b>ข้อมูลผู้ประกอบการ (หัวรายงาน)</b></summary><div class="grid2" style="margin-top:8px"><label class="f"><span>ชื่อผู้ประกอบการ</span><input class="in" id="tn" value="${esc(tx.name)}"></label><label class="f"><span>เลขประจำตัวผู้เสียภาษีอากร</span><input class="in" id="ti" inputmode="numeric" value="${esc(tx.taxId)}"></label></div><label class="f"><span>ชื่อสถานประกอบการ</span><input class="in" id="ts" value="${esc(tx.shop)}"></label><label class="f"><span>ที่ตั้ง</span><input class="in" id="ta" value="${esc(tx.addr)}"></label><button class="btn ghost sm" id="tsv">บันทึกหัวรายงาน</button></details></div>`;
+     <details style="margin-top:10px"><summary class="small"><b>ข้อมูลผู้ประกอบการ (หัวรายงาน)</b></summary><div class="grid2" style="margin-top:8px"><label class="f"><span>ชื่อผู้ประกอบการ</span><input autocomplete="off" class="in" id="tn" value="${esc(tx.name)}"></label><label class="f"><span>เลขประจำตัวผู้เสียภาษีอากร</span><input autocomplete="off" class="in" id="ti" inputmode="numeric" value="${esc(tx.taxId)}"></label></div><label class="f"><span>ชื่อสถานประกอบการ</span><input autocomplete="off" class="in" id="ts" value="${esc(tx.shop)}"></label><label class="f"><span>ที่ตั้ง</span><input autocomplete="off" class="in" id="ta" value="${esc(tx.addr)}"></label><button class="btn ghost sm" id="tsv">บันทึกหัวรายงาน</button></details></div>`;
   $('#yy', el).value = L.y; $('#mm', el).value = L.m;
   $('#tsv', el).onclick = async () => { try { busy(1); await saveSetting('taxInfo', { name: $('#tn', el).value.trim(), taxId: $('#ti', el).value.trim(), shop: $('#ts', el).value.trim(), addr: $('#ta', el).value.trim() }); busy(0); toast('บันทึกหัวรายงานแล้ว'); } catch (e) { busy(0); toast(e.message, 1); } };
-  $('#add', el).onclick = () => expenseForm(null, () => go('ledger'));
+  // บันทึกแล้วรายการอยู่นอกปี/เดือนที่เลือก → เปลี่ยนไปปี/เดือนของรายการนั้นให้เห็นทันที
+  const after = rc => { if (rc && rc.date) { const y = +String(rc.date).slice(0, 4), m = +String(rc.date).slice(5, 7); if (y !== L.y || (L.m && m !== L.m)) { L.y = y; if (L.m) L.m = m; } L.tab = 'list'; } go('ledger'); };
+  $('#add', el).onclick = () => expenseForm(null, after);
   if (window.DailyExp) DailyExp.mount($('#dexp', el));
   let D = await ledgerData(L.y);
   const inR = (d) => !L.m || +d.slice(5, 7) === L.m;
@@ -664,7 +668,8 @@ VIEWS.ledger = async el => {
         + g.i.map(x => `<div class="lg-row"><div class="lg-ic" style="background:var(--green-l);color:var(--green)">${I(IC.sale, 20)}</div><div class="grow"><div style="font-weight:600">${esc(x.item)}</div>${x.note ? `<div class="tiny muted">${esc(x.note)}</div>` : ''}</div><div class="lg-amt lgp">+${money(x.amt)}</div></div>`).join('')
         + g.e.map(x => { const im = /^data:image/.test(x.r.fileUrl || '') ? x.r.fileUrl : ''; const cm = ExpCats.meta(x.cat); return `<div class="lg-row x" data-id="${esc(x.r.id)}"><div class="lg-ic" style="background:${x.r.fileUrl || x.r.fileId ? '#EEF3FB' : 'var(--amber-l)'};color:${x.r.fileUrl || x.r.fileId ? 'var(--blue)' : 'var(--amber)'}">${im ? `<img src="${im}" alt="">` : I(x.r.fileUrl || x.r.fileId ? IC.file : IC.alert, 20)}</div><div class="grow" style="min-width:0"><div style="font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(x.r.supplier || x.cat)}</div><div class="tiny muted"><span class="tag" style="background:${cm.c}1a;color:${cm.c}">${cm.e} ${esc(x.cat)}</span>${x.r.type === 'สินค้า' ? (x.r.stockApplied === 'Y' ? ' <span class="tag green">ลงสต๊อกแล้ว</span>' : ' <span class="tag amber">ยังไม่ลงสต๊อก</span>') : ''}${x.r.fileUrl || x.r.fileId ? '' : ' <span class="tag amber">ไม่มีบิล</span>'}</div></div><div class="lg-amt lgn">−${money(x.amt)}</div></div>`; }).join('');
       }).join('')}${ks.length > lim ? `<div class="item center" id="more" style="justify-content:center;color:var(--red);font-weight:600">แสดงเพิ่ม (${ks.length - lim} วัน)</div>` : ''}</div>` : `<div class="card empty">ยังไม่มีรายการ${L.m ? 'ในเดือนนี้' : 'ในปีนี้'}</div>`;
-      $$('[data-id]', pane).forEach(x => x.onclick = () => expenseForm(S.receipts.find(r => r.id === x.dataset.id), () => go('ledger')));
+      $$('[data-id]', pane).forEach(x => x.onclick = () => expenseForm(S.receipts.find(r => r.id === x.dataset.id), after));
+      if (S.lgFlash) { const f = $(`[data-id="${CSS.escape(S.lgFlash)}"]`, pane); S.lgFlash = ''; if (f) { f.classList.add('lgflash'); setTimeout(() => { try { f.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e) { } }, 60); } }
       const mo = $('#more', pane); if (mo) mo.onclick = () => { L.lim = lim + 60; draw(); };
     } else if (tab === 'month') {
       const rows = TH_MF.map((n, i) => { const f = x => +x.d.slice(5, 7) === i + 1, a = D.inc.filter(f).reduce((s, x) => s + x.amt, 0), b = D.exp.filter(f).reduce((s, x) => s + x.amt, 0); return [i + 1, n, a, b]; });
@@ -759,10 +764,10 @@ function expenseForm(r0, done) {
   const ov = sheet(isNew ? 'บันทึกรายจ่าย' : 'รายจ่าย', `
     <div class="lg-ph" id="ph"></div>
     <div class="small muted" style="margin:0 2px 6px">หมวดรายจ่าย</div><div class="lg-cats" id="cs"></div>
-    <div class="grid2"><label class="f"><span>วันที่จ่าย</span><input class="in" type="date" id="e_date" value="${esc(String(r.date || '').slice(0, 10))}"></label><label class="f"><span>จำนวนเงิน (บาท) *</span><input class="in" id="e_total" type="number" inputmode="decimal" step="any" value="${esc(r.total || '')}" style="font-weight:700;font-size:18px"></label></div>
-    <label class="f"><span>จ่ายให้ / ร้านค้า</span><input class="in" id="e_supplier" list="lgsup" value="${esc(r.supplier || '')}" placeholder="เช่น แม็คโคร, การไฟฟ้าส่วนภูมิภาค"><datalist id="lgsup">${sups.map(s => `<option value="${esc(s)}">`).join('')}</datalist></label>
-    <div class="grid2"><label class="f"><span>เลขที่เอกสาร</span><input class="in" id="e_docNo" value="${esc(r.docNo || '')}"></label><label class="f"><span>ชำระโดย</span><select class="in" id="e_payMethod">${['เงินสด', 'โอน', 'เครดิต', 'บัตร'].map(x => `<option>${x}</option>`).join('')}</select></label></div>
-    <label class="f"><span>หมายเหตุ</span><input class="in" id="e_note" value="${esc(r.note || '')}"></label>
+    <div class="grid2"><label class="f"><span>วันที่จ่าย</span><input class="in" type="date" id="e_date" value="${esc(String(r.date || '').slice(0, 10))}"></label><label class="f"><span>จำนวนเงิน (บาท) *</span><input autocomplete="off" class="in" id="e_total" type="number" inputmode="decimal" step="any" value="${esc(r.total || '')}" style="font-weight:700;font-size:18px"></label></div>
+    <label class="f"><span>จ่ายให้ / ร้านค้า</span><input autocomplete="off" class="in" id="e_supplier" list="lgsup" value="${esc(r.supplier || '')}" placeholder="เช่น แม็คโคร, การไฟฟ้าส่วนภูมิภาค"><datalist id="lgsup">${sups.map(s => `<option value="${esc(s)}">`).join('')}</datalist></label>
+    <div class="grid2"><label class="f"><span>เลขที่เอกสาร</span><input autocomplete="off" class="in" id="e_docNo" value="${esc(r.docNo || '')}"></label><label class="f"><span>ชำระโดย</span><select class="in" id="e_payMethod">${['เงินสด', 'โอน', 'เครดิต', 'บัตร'].map(x => `<option>${x}</option>`).join('')}</select></label></div>
+    <label class="f"><span>หมายเหตุ</span><input autocomplete="off" class="in" id="e_note" value="${esc(r.note || '')}"></label>
     <div id="stk"></div>
     ${!isNew ? `<button class="btn ghost sm" id="del" style="color:var(--red);margin-top:6px">${I(IC.trash, 16)} ลบรายการนี้</button>` : ''}`,
     `<button class="btn grow green" id="sv">${I(IC.check, 18)} บันทึก</button>`, { sticky: true });
@@ -800,7 +805,13 @@ function expenseForm(r0, done) {
       const d = await Bill.ocr(pages); busy(0);
       const set = (id, v) => { if (v && !$('#' + id, ov).value) $('#' + id, ov).value = v; };
       if (num(d.total)) $('#e_total', ov).value = num(d.total);
-      if (d.date && /^\d{4}-\d\d-\d\d$/.test(d.date)) $('#e_date', ov).value = d.date;
+      // v2.7.33: วันที่จากบิล — แปลง พ.ศ. → ค.ศ. · ใช้เฉพาะวันที่ที่เป็นไปได้ (ไม่เกินวันนี้ ไม่เก่ากว่า 1 ปี) — เดิมอ่านปี/เดือนผิด
+      //          รายการไปอยู่ปี/เดือนอื่น หน้ารายการเลยไม่เห็น
+      let bd = d.date && /^\d{4}-\d\d-\d\d$/.test(d.date) ? d.date : '';
+      if (bd && +bd.slice(0, 4) > 2400) bd = (+bd.slice(0, 4) - 543) + bd.slice(4);
+      const okD = bd && bd <= todayISO() && bd >= addDays(todayISO(), -366);
+      if (okD) $('#e_date', ov).value = bd;
+      else if (bd) toast(`วันที่ในบิลอ่านได้ ${thLong(bd)} — ไม่น่าใช่ ใช้วันนี้แทน (แก้ได้ที่ช่องวันที่จ่าย)`, 1);
       set('e_supplier', d.supplier); set('e_docNo', d.docNo);
       r._ocr = d; toast(num(d.total) ? `อ่านยอดได้ ${baht(d.total)}${pages.length > 1 ? ` (${pages.length} หน้า)` : ''} — ตรวจสอบก่อนบันทึก` : 'อ่านยอดไม่ได้ — กรอกเอง');
     } catch (e) { busy(0); toast('อ่านอัตโนมัติไม่สำเร็จ: ' + e.message + ' — กรอกเองได้', 1); }
@@ -824,9 +835,9 @@ function expenseForm(r0, done) {
       await api('upsert', { table: 'Receipts', rows: [rc] });
       LS.set('lastExpCat', cat);
       const i = (S.receipts || []).findIndex(x => x.id === rc.id); if (i >= 0) S.receipts[i] = { ...rc, _new: Date.now() }; else (S.receipts = S.receipts || []).push({ ...rc, _new: Date.now() }); rcLocalSave();
-      busy(0); ov.remove(); toast(`บันทึกรายจ่าย ${baht(rc.total)} แล้ว`);
+      busy(0); ov.remove(); toast(`บันทึกรายจ่าย ${baht(rc.total)} แล้ว · วันที่ ${thLong(rc.date)}`); S.lgFlash = rc.id;
       if (isNew && rc.type === 'สินค้า' && (rc.fileUrl || rc.fileId) && await confirmDlg(`เพิ่มสต๊อก/อัปเดตต้นทุนจากรายการในบิลนี้เลยไหม?${pages.length > 1 ? ` (อ่านทั้ง ${pages.length} หน้า)` : ''}`, 'เพิ่มสต๊อกเลย')) return stockFromBill({ ...rc, _pages: pages.length ? pages : null, _ocr: ocrd }, done);
-      done && done();
+      done && done(rc);
     } catch (e) { busy(0); toast(e.message, 1); }
   };
   const del = $('#del', ov); if (del) del.onclick = async () => { if (!(await confirmDlg('ลบรายจ่ายนี้?' + (r.stockApplied === 'Y' ? ' (สต๊อก/ต้นทุนที่อัปเดตไปแล้วจะไม่ย้อนกลับ)' : ''), 'ลบ', true))) return; try { busy(1); await api('remove', { table: 'Receipts', ids: [r.id] }); S.receipts = (S.receipts || []).filter(x => x.id !== r.id); rcLocalSave(); busy(0); ov.remove(); done && done(); } catch (e) { busy(0); toast(e.message, 1); } };
@@ -893,7 +904,7 @@ const DailyExp = {
     const ov = sheet(`${p.e} ${esc(p.n)} ${baht(v)}`, `
       <div class="small muted" style="margin-bottom:6px">ซื้อจากแผงไหน (ไม่ใส่ก็ได้)</div>
       <div class="chips" id="vd" style="margin-bottom:6px">${vend.map(n => `<button class="chip${n === who ? ' on' : ''}" data-v="${esc(n)}">${esc(n)}</button>`).join('')}</div>
-      <input class="in" id="vn" placeholder="ชื่อแผง / แม่ค้า" maxlength="40" value="${esc(vend.includes(who) ? '' : who)}">
+      <input autocomplete="off" class="in" id="vn" placeholder="ชื่อแผง / แม่ค้า" maxlength="40" value="${esc(vend.includes(who) ? '' : who)}">
       <div class="small muted" style="margin:14px 0 6px">จ่ายด้วย</div>
       <div class="dx-pay"><button class="btn" id="pc" style="background:#2E7D32">💵 เงินสด</button><button class="btn" id="pt" style="background:#1565C0">📱 โอน / สแกน<small>ถ่ายสลิปแนบ</small></button></div>`, '', { cls: 'dxp' });
     $$('[data-v]', ov).forEach(b => b.onclick = () => { who = b.dataset.v; $('#vn', ov).value = ''; $$('[data-v]', ov).forEach(x => x.classList.toggle('on', x === b)); });
@@ -906,7 +917,7 @@ const DailyExp = {
     const names = [...new Set(users.map(u => u.name || u.username).filter(Boolean))];
     const ov = sheet('👷 ค่าจ้างพนักงานวันนี้', `<div class="small muted" style="margin-bottom:10px">เลือกคนที่จ่าย แล้วใส่ยอด</div>
       <div class="dx-who">${names.map(n => `<button class="btn ghost" data-w="${esc(n)}">${esc(n)}</button>`).join('')}<button class="btn ghost" data-w="">ไม่ระบุชื่อ</button></div>
-      <div class="row" style="gap:8px;margin-top:10px"><input class="in grow" id="wn" placeholder="หรือพิมพ์ชื่ออื่น" maxlength="40"><button class="btn" id="wok">ถัดไป</button></div>`);
+      <div class="row" style="gap:8px;margin-top:10px"><input autocomplete="off" class="in grow" id="wn" placeholder="หรือพิมพ์ชื่ออื่น" maxlength="40"><button class="btn" id="wok">ถัดไป</button></div>`);
     const go = who => { ov.remove(); this.add(this.P[2], { who: String(who || '').trim() }); };
     $$('[data-w]', ov).forEach(b => b.onclick = () => go(b.dataset.w));
     $('#wok', ov).onclick = () => go($('#wn', ov).value);

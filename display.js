@@ -817,7 +817,7 @@ function idleSettings(box, tabOf = () => 'look') {
   if (c.theme === 'clean' || c.theme === 'country') c.theme = 'normal';
   c.vids = idleVids(c); c.yt = '';
   let pvMode = 'idle', posDirty = false;
-  const F = (k, label, ph, ta) => `<label class="f"><span>${label}</span>${ta ? `<textarea class="in" data-k="${k}" rows="3" placeholder="${esc(ph || '')}">${esc(c[k] || '')}</textarea>` : `<input class="in" data-k="${k}" value="${esc(c[k] || '')}" placeholder="${esc(ph || '')}">`}</label>`;
+  const F = (k, label, ph, ta) => `<label class="f"><span>${label}</span>${ta ? `<textarea class="in" data-k="${k}" rows="3" placeholder="${esc(ph || '')}">${esc(c[k] || '')}</textarea>` : `<input autocomplete="off" class="in" data-k="${k}" value="${esc(c[k] || '')}" placeholder="${esc(ph || '')}">`}</label>`;
   const H = (n, t, sub) => `<div style="margin:14px 0 6px"><div style="font-weight:800;font-size:16px">${n ? `<span style="display:inline-flex;width:22px;height:22px;border-radius:50%;background:var(--red);color:#fff;font-size:13px;align-items:center;justify-content:center;margin-right:6px">${n}</span>` : ''}${t}</div>${sub ? `<div class="small muted">${sub}</div>` : ''}</div>`;
   const G = c.greets || {};
   box.innerHTML = `<div id="ipvw" data-tab="look video pos fx">
@@ -831,14 +831,14 @@ function idleSettings(box, tabOf = () => 'look') {
         <div id="ithauto" class="small" style="margin-top:8px;background:var(--bg);border-radius:10px;padding:8px 10px"></div>
         <details hidden><summary>ข้อความเทศกาล</summary>
           <label class="row small" style="margin:8px 0"><input type="checkbox" id="igron" ${c.greetOn !== false ? 'checked' : ''}> แสดงข้อความเทศกาล</label>
-          ${[['xmas', '🎄 คริสต์มาส'], ['newyear', '🎆 ปีใหม่'], ['songkran', '💦 สงกรานต์']].map(([k, t]) => `<label class="f"><span>${t}</span><input class="in" data-g="${k}" value="${esc(G[k] || '')}" placeholder="${esc(IDLE_GREET[k]())}"></label>`).join('')}
+          ${[['xmas', '🎄 คริสต์มาส'], ['newyear', '🎆 ปีใหม่'], ['songkran', '💦 สงกรานต์']].map(([k, t]) => `<label class="f"><span>${t}</span><input autocomplete="off" class="in" data-g="${k}" value="${esc(G[k] || '')}" placeholder="${esc(IDLE_GREET[k]())}"></label>`).join('')}
           <div class="tiny muted">เว้นว่าง = ใช้ข้อความในช่องสีเทา (ปีใหม่เปลี่ยนเลข พ.ศ. ให้เอง)</div></details></div>
       <div id="isl"></div>
       <div id="ifs" hidden>${H(3, 'ข้อความบนจอ')}<div class="small muted" id="ifsh" style="margin:-4px 0 8px"></div>
-        <label class="f"><span>ข้อความต้อนรับ (ใต้โลโก้)</span><input class="in" id="wc" value="${esc(dc0.welcome || '')}"></label>
+        <label class="f"><span>ข้อความต้อนรับ (ใต้โลโก้)</span><input autocomplete="off" class="in" id="wc" value="${esc(dc0.welcome || '')}"></label>
         ${F('info', 'ข้อความใต้ข้อความต้อนรับ (บรรทัดละ 1 ข้อ เช่น ที่อยู่ เวลาเปิด-ปิด)', 'บ้านกะเลา ต.หมื่นศรี อ.สำโรงทาบ จ.สุรินทร์\nเปิดทุกวัน 06.00 - 20.00 น.', true)}
         <div class="grid2">${F('sub', 'ข้อความตัวหนา', 'เช่น สั่งสินค้าตั้งแต่ 300 บาทขึ้นไป')}${F('note', 'หมายเหตุตัวเล็ก', 'เช่น ในระยะทางไม่เกิน 5 กิโลเมตร')}</div>
-        <label class="f"><span>ป้ายโปรโมชัน (พื้นเขียว)</span><input class="in" id="pm" value="${esc(dc0.promo || '')}" placeholder="เช่น ส่งฟรี! สั่งครบ 300 บาท"></label>
+        <label class="f"><span>ป้ายโปรโมชัน (พื้นเขียว)</span><input autocomplete="off" class="in" id="pm" value="${esc(dc0.promo || '')}" placeholder="เช่น ส่งฟรี! สั่งครบ 300 บาท"></label>
         <div class="grid2">${F('phone', 'เบอร์โทรสั่งสินค้า', 'เช่น 092-806-5163')}${F('qr', 'QR (ลิงก์ LINE / เพจ)', 'https://lin.ee/...')}</div>
         <details style="margin-bottom:10px"><summary class="small" style="cursor:pointer;font-weight:700">หัวข้อตัวใหญ่ด้านขวา (ไม่ใส่ก็ได้)</summary><div class="grid2" style="margin-top:8px">${F('top', 'บรรทัดบน', 'เช่น ยินดีต้อนรับสู่')}${F('big', 'ตัวใหญ่', 'เช่น ร้านเมย์')}</div>${F('tag', 'ป้ายเอียงข้างตัวใหญ่', 'เช่น MINI MART')}</details>
         <div id="ifn"><label class="f"><span>ฟอนต์ข้อความ (แบบไม่มีหัว)</span><select class="in" id="ifont"><option value="prompt">Prompt (ค่าเริ่มต้น)</option><option value="kanit">Kanit</option><option value="mitr">Mitr (มน)</option><option value="anuphan">Anuphan</option><option value="baij">Bai Jamjuree</option><option value="custom">ไฟล์ฟอนต์ของร้าน${c.fontName ? ' — ' + esc(c.fontName) : ''}</option></select></label>
@@ -975,7 +975,7 @@ function idleSettings(box, tabOf = () => 'look') {
         <button class="btn ghost sm" data-vr="${i}" style="color:var(--red)">${I(IC.trash, 16)}</button></div>`).join('') : '<div class="small muted" style="padding:6px 0">ยังไม่มีวิดีโอ</div>'}
       ${L.length ? `<div class="tiny muted" style="margin-top:8px">วิดีโอเต็มจอ หรือวางกรอบวิดีโอบนภาพนิ่ง ตั้งที่แท็บ 📐 จัดวาง</div>` : ''}
       ${L.length ? `<label class="row small" style="margin-top:10px;gap:8px;flex-wrap:wrap"><span>⏱️ หลังคิดเงินเสร็จ เล่นวิดีโอต่อเมื่อผ่านไป</span><select class="in" id="ivdl" style="width:auto;min-height:38px">${[0, 5, 10, 15, 20, 30, 45, 60, 90].map(v => `<option value="${v}" ${(c.vdelay != null && c.vdelay !== '' ? +c.vdelay : 15) === v ? 'selected' : ''}>${v ? v + ' วินาที' : 'ทันที'}</option>`).join('')}</select><span class="tiny muted">ระหว่างรอ แสดงภาพนิ่ง ไม่มีเสียง</span></label>` : ''}
-      <div class="row" style="gap:8px;margin-top:8px"><input class="in grow" id="iyt" placeholder="วางลิงก์ YouTube (วางหลายลิงก์พร้อมกันได้)"><button class="btn ghost" id="iyta">+ เพิ่มลิงก์</button></div>
+      <div class="row" style="gap:8px;margin-top:8px"><input autocomplete="off" class="in grow" id="iyt" placeholder="วางลิงก์ YouTube (วางหลายลิงก์พร้อมกันได้)"><button class="btn ghost" id="iyta">+ เพิ่มลิงก์</button></div>
       <label class="btn ghost block" style="margin-top:8px" ${L.length >= 20 ? 'style="opacity:.5;pointer-events:none"' : ''}>💾 อัปโหลดคลิปวิดีโอ (MP4 ไม่เกิน 10 MB) — เล่นได้แม้ไม่มีเน็ต<input type="file" id="ivf" accept="video/mp4,video/webm" hidden multiple></label>
       <div class="tiny muted" style="margin-top:6px;line-height:1.55">• <b>คลิปที่อัปโหลด</b> เก็บใน Google Drive แล้วจอลูกค้าโหลดมาเก็บในเครื่องครั้งเดียว เล่นวนได้แม้เน็ตหลุด ไม่เปลืองเน็ต<br>• <b>ลิงก์ YouTube</b> เล่นจาก YouTube ทุกรอบ ต้องมีเน็ต (ระบบดาวน์โหลดคลิปจาก YouTube ไม่ได้ — ถ้าเป็นคลิปของช่องร้านเอง ดาวน์โหลด MP4 ได้จาก YouTube Studio แล้วอัปโหลดที่ปุ่ม 💾)<br>• แนะนำคลิปแนวนอน 16:9 เช่น 1280×720 ยาวไม่เกิน 30–60 วินาที · เสียงตั้งที่การ์ด 🔊 เสียงบนจอลูกค้า</div>`;
     const sv = msg => saveNow().then(() => { drawVids(); drawVsw(); pv(); drawPos(); if (msg) toast(msg); }).catch(e => toast(e.message, 1));
@@ -1066,10 +1066,10 @@ const upSlides = async (e, done) => {
     w.innerHTML = `<div class="small muted" style="margin-bottom:6px">อัปโหลดภาพที่ออกแบบไว้ (แนวนอน 16:9 เช่น 1920×1080) — แสดงเต็มจอ เปลี่ยนภาพแบบค่อย ๆ จาง ซูมช้า ๆ และมีเอฟเฟกต์เคลื่อนไหวซ้อนด้านบน</div>
       ${L.map((x, i) => `<div class="row" style="gap:8px;padding:6px 0;border-bottom:1px solid var(--line)"><div class="slt" data-id="${esc(x.id)}" style="width:96px;height:54px;border-radius:6px;background:#eee;overflow:hidden;flex:none"></div><div class="grow small" style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(x.name || 'ภาพ ' + (i + 1))}</div><button class="btn ghost sm" data-up="${i}" ${i ? '' : 'disabled'}>▲</button><button class="btn ghost sm" data-dn="${i}" ${i < L.length - 1 ? '' : 'disabled'}>▼</button><button class="btn ghost sm" data-rm="${i}" style="color:var(--red)">ลบ</button></div>`).join('')}
       <div class="row" style="gap:8px;margin:8px 0;flex-wrap:wrap"><label class="btn sm">＋ เพิ่มภาพ<input type="file" id="isf" accept="image/*" multiple hidden></label>
-        <label class="row small" style="gap:6px">เปลี่ยนภาพทุก <input class="in" id="isec" type="number" min="3" max="60" value="${c.sec || 8}" style="width:70px;min-height:36px"> วินาที</label>
+        <label class="row small" style="gap:6px">เปลี่ยนภาพทุก <input autocomplete="off" class="in" id="isec" type="number" min="3" max="60" value="${c.sec || 8}" style="width:70px;min-height:36px"> วินาที</label>
         <select class="in" id="ifit" style="width:auto;min-height:36px"><option value="contain">แสดงทั้งภาพ</option><option value="cover">เต็มจอ (ตัดขอบ)</option></select>
         <label class="row small" style="gap:6px"><input type="checkbox" id="ifx" ${c.fx !== false ? 'checked' : ''}> เอฟเฟกต์ พลุ·กระดาษสี·ประกาย</label>
-        <input class="in" id="iphs" placeholder="เบอร์โทรมุมขวาล่าง (ไม่ใส่ก็ได้)" value="${esc(c.phone || '')}" style="max-width:240px;min-height:36px"></div>`;
+        <input autocomplete="off" class="in" id="iphs" placeholder="เบอร์โทรมุมขวาล่าง (ไม่ใส่ก็ได้)" value="${esc(c.phone || '')}" style="max-width:240px;min-height:36px"></div>`;
     $('#ifit', w).value = c.fit || 'contain';
     $$('.slt', w).forEach(t => AdFiles.url(t.dataset.id).then(u => t.innerHTML = `<img src="${u}" style="width:100%;height:100%;object-fit:cover">`).catch(() => { }));
     const mv = (i, j) => { const L2 = c.slides; [L2[i], L2[j]] = [L2[j], L2[i]]; saveNow().then(pv).catch(e => toast(e.message, 1)); };
@@ -1119,8 +1119,8 @@ function sleepSettings(box) {
     <div class="tiny muted" style="margin:0 0 10px 28px">ช่วงเทศกาลเปิดดึก: ปิดสวิตช์นี้ หรือกด “เทศกาล · ปิดเที่ยงคืน”</div>
     <div id="z_more" style="${c.on ? '' : 'opacity:.45;pointer-events:none'}">
       <div class="row" style="gap:12px;flex-wrap:wrap;margin-bottom:8px">
-        <label class="row small" style="gap:6px">ปิดจอ <input class="in" type="time" id="z_off" value="${c.off}" style="width:130px"></label>
-        <label class="row small" style="gap:6px">เปิดจอ <input class="in" type="time" id="z_open" value="${c.open}" style="width:130px"></label>
+        <label class="row small" style="gap:6px">ปิดจอ <input autocomplete="off" class="in" type="time" id="z_off" value="${c.off}" style="width:130px"></label>
+        <label class="row small" style="gap:6px">เปิดจอ <input autocomplete="off" class="in" type="time" id="z_open" value="${c.open}" style="width:130px"></label>
       </div>
       <div class="row" style="gap:6px;flex-wrap:wrap;margin-bottom:8px"><span class="small muted">ตั้งเร็ว:</span><button class="btn ghost sm" data-zp="20:00">ปกติ · ปิด 20:00</button><button class="btn ghost sm" data-zp="00:00">เทศกาล · ปิดเที่ยงคืน</button></div>
     </div>
@@ -1168,7 +1168,7 @@ function adSettings(box) {
      <div id="a_list">${A.items.length ? A.items.map((x, i) => `<div class="row" style="gap:8px;padding:6px 0;border-bottom:1px solid var(--line)">
         <div data-th="${i}" style="width:48px;height:64px;border-radius:6px;background:var(--red);overflow:hidden;flex:none;display:flex;align-items:center;justify-content:center;color:#fff;font-size:20px">${x.t === 'v' ? '▶' : ''}</div>
         <div class="grow" style="min-width:0"><div style="font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${x.t === 'v' ? '🎬 ' : '🖼 '}${esc(x.name || 'ไฟล์')}</div><div class="tiny muted">${x.kb ? x.kb.toLocaleString() + ' KB' : ''}${x.t === 'v' ? ' · เล่นจนจบแล้วต่อรายการถัดไป' : ''}</div>
-          ${x.t !== 'v' ? `<label class="tiny row" style="gap:4px;margin-top:2px">แสดง <input class="in" type="number" min="3" max="60" data-s="${i}" value="${x.s || 8}" style="width:56px;min-height:30px;padding:2px 6px"> วินาที</label>` : ''}</div>
+          ${x.t !== 'v' ? `<label class="tiny row" style="gap:4px;margin-top:2px">แสดง <input autocomplete="off" class="in" type="number" min="3" max="60" data-s="${i}" value="${x.s || 8}" style="width:56px;min-height:30px;padding:2px 6px"> วินาที</label>` : ''}</div>
         <button class="btn ghost sm" data-up="${i}" ${i ? '' : 'disabled'}>▲</button><button class="btn ghost sm" data-dn="${i}" ${i < A.items.length - 1 ? '' : 'disabled'}>▼</button>
         <button class="btn ghost sm" data-rm="${i}" style="color:var(--red)">${I(IC.trash, 16)}</button></div>`).join('') : '<div class="small muted center" style="padding:10px">ยังไม่มีรูป/วิดีโอ</div>'}</div>
      <div class="row" style="gap:8px;margin-top:10px"><label class="btn ghost grow" ${A.items.length >= 10 ? 'style="opacity:.5;pointer-events:none"' : ''}>+ เพิ่มรูปภาพ<input type="file" accept="image/*" id="a_img" hidden multiple></label><label class="btn ghost grow" ${A.items.length >= 10 ? 'style="opacity:.5;pointer-events:none"' : ''}>+ เพิ่มวิดีโอ<input type="file" accept="video/mp4,video/webm" id="a_vid" hidden></label></div>
