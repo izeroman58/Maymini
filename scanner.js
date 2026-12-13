@@ -215,23 +215,35 @@ const Scanner = {
     const isBt = p => { try { return !!p.getInfo().bluetoothServiceClassId; } catch (e) { return false; } };
     const busyPort = p => window.RP && RP.port === p;   // พอร์ตที่เครื่องพิมพ์ Bluetooth ตรงใช้อยู่ ไม่แย่ง
     let port = null;
-    if (silent) { const ps = (await navigator.serial.getPorts()).filter(p => !busyPort(p) && (bt ? isBt(p) : !isBt(p))); port = ps[0]; if (!port) return false; }
+    if (silent) { const ps = (await navigator.serial.getPorts()).filter(p => !busyPort(p) && (bt ? isBt(p) : !isBt(p))); port = ps.find(p => p === this._last) || ps[0]; this.needPick = !port; if (!port) { document.dispatchEvent(new Event('mm:scanner')); return false; } }
     else port = await navigator.serial.requestPort(bt ? { allowedBluetoothServiceClassIds: [SPPID] } : undefined);   // v2.7.36: ไม่กรองด้วย SPP (เครื่องยิงบางรุ่นไม่ประกาศบริการ → รายการว่าง) — แสดงอุปกรณ์ Bluetooth ที่จับคู่ทั้งหมดเหมือนเครื่องพิมพ์ Bluetooth ตรง
     try { await port.open({ baudRate: this.cfg.baud || 9600 }); } catch (e) { if (!/already open/i.test(e.message)) throw new Error(bt ? 'ต่อเครื่องยิงไม่ได้ — ตั้งเครื่องยิงเป็น Bluetooth SPP Mode และจับคู่ในการตั้งค่า Bluetooth ของแท็บเล็ตก่อน แล้วลองใหม่' : e.message); }
-    this.port = port; this.setCfg({ serial: true, serialBt: !!bt }); this.readLoop();
-    if (!port._mmScan) { port._mmScan = 1; port.addEventListener && port.addEventListener('disconnect', () => { if (this.port === port) { this.port = null; document.dispatchEvent(new Event('mm:scanner')); this._reT(); } }); }
+    this.port = port; this._last = port; this.needPick = false; this.setCfg({ serial: true, serialBt: !!bt }); this.readLoop();
+    if (!port._mmScan) { port._mmScan = 1; port.addEventListener && port.addEventListener('disconnect', () => this._lost(port)); }
     document.dispatchEvent(new Event('mm:scanner'));
     return true;
   },
   // หลุด (เครื่องยิงหลับ/ปิด) → ลองต่อใหม่เองเป็นระยะ และตอนเปิดจอกลับมา
-  _reT() { clearTimeout(this._rt); if (!this.cfg.serial) return; this._rt = setTimeout(async () => { if (this.port || !this.cfg.serial) return; const ok = await this.serialConnect(true).catch(() => false); if (!ok) this._reT(); }, 8000); },
+  // v2.7.37: เครื่องยิงดับ/หลับ → Android ไม่ส่งสัญญาณ "หลุด" แต่การอ่านข้อมูลล้ม → เดิมแอปยังคิดว่าต่ออยู่ จึงไม่ต่อใหม่ (ต้องกดเชื่อมเองทุกครั้ง)
+  //          ตอนนี้: อ่านล้ม = หลุด → ปิดพอร์ต แล้วลองต่อใหม่ทุก ~3 วิ ตอนแอปเปิดอยู่ (จอดับ/สลับแอป หยุดลอง ประหยัดแบต · กลับมาที่แอปลองทันที)
+  _lost(port) { if (port && this.port !== port) return; const p = this.port; this.port = null; try { p && p.close().catch(() => { }); } catch (e) { } document.dispatchEvent(new Event('mm:scanner')); this._reT(1500); },
+  _reT(ms) { clearTimeout(this._rt); if (!this.cfg.serial) return; this._rt = setTimeout(async () => { if (this.port || !this.cfg.serial) return; if (document.hidden) return; const ok = await this.serialConnect(true).catch(() => false); if (!ok && !this.needPick) this._reT(); }, ms || 3000); },
+  // v2.7.37: ป้ายเล็กบนแถบหน้าขาย เมื่อเครื่องยิง SPP ยังไม่ต่อ — รอต่อเอง (เทา) / ต้องแตะเลือกเครื่องใหม่ (ส้ม)
+  pill() {
+    const show = this.cfg.serial && this.serialOK && !this.port;
+    document.querySelectorAll('.scpill').forEach(p => {
+      const ic = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="vertical-align:-3px"><path d="M3 5v14M7 5v14M11 5v14M15 5v14M18 5v14M21 5v14"/></svg>';
+      p.innerHTML = !show ? '' : this.needPick ? `<span class="tag" style="background:#FFC24B;color:#5A3A00;margin-right:4px;cursor:pointer;white-space:nowrap">${ic} แตะเชื่อม</span>` : `<span class="tag" title="รอเครื่องยิงบาร์โค้ด — ต่อเองเมื่อเครื่องยิงเปิด" style="background:rgba(255,255,255,.18);color:#fff;margin-right:4px;cursor:pointer;white-space:nowrap;opacity:.8">${ic}…</span>`;
+      p.onclick = !show ? null : () => { if (this.needPick) this.serialConnect(false, !!this.cfg.serialBt).then(() => toast('เชื่อมเครื่องยิงแล้ว'), e => { if (e.name !== 'NotFoundError') toast(e.message, 1); }); else { toast('กำลังต่อเครื่องยิง — กดปุ่มยิง 1 ครั้งให้เครื่องตื่น'); this._reT(50); } };
+    });
+  },
   async serialDisconnect() { this.setCfg({ serial: false, serialBt: false }); clearTimeout(this._rt); try { this.reader && await this.reader.cancel(); await this.port.close(); } catch (e) { } this.port = null; document.dispatchEvent(new Event('mm:scanner')); },
   async readLoop() {
-    if (this.reading || !this.port) return; this.reading = true;
-    const dec = new TextDecoder(); let buf = '';
+    const port = this.port; if (!port) return; const gen = this._rg = (this._rg || 0) + 1; this.reading = true;
+    const dec = new TextDecoder(); let buf = '', errs = 0;
     try {
-      while (this.port && this.port.readable) {
-        this.reader = this.port.readable.getReader();
+      while (this._rg === gen && this.port === port && port.readable && errs < 20) {
+        this.reader = port.readable.getReader();
         try {
           for (;;) {
             const { value, done } = await this.reader.read(); if (done) break;
@@ -241,16 +253,20 @@ const Scanner = {
             let m; while ((m = buf.match(/[\r\n]+/))) { const line = buf.slice(0, m.index); buf = buf.slice(m.index + m[0].length); const code = this.clean(line); if (code) { this.history.unshift({ code, len: code.length, ms: 0, avg: 0, term: 'CR/LF', src: this.cfg.serialBt ? 'SPP' : 'Serial', thai: false, at: new Date() }); this.dispatch(code, null, 'Enter', null); } }
             clearTimeout(this.st); this.st = setTimeout(() => { const code = this.clean(buf); buf = ''; if (code.length >= this.cfg.minLen) this.dispatch(code, null, 'idle', null); }, 120);
           }
-        } finally { try { this.reader.releaseLock(); } catch (e) { } }
+        } catch (e) { errs++; this.lastErr = e && e.message; } finally { try { this.reader.releaseLock(); } catch (e) { } }
       }
     } catch (e) { }
+    if (this._rg !== gen) return;
     this.reading = false;
+    if (this.port === port && this.cfg.serial) this._lost(port);   // อ่านต่อไม่ได้ (เครื่องยิงดับ/หลับ) = หลุด → ต่อใหม่เอง
   },
   start() {
     if (this.started) return; this.started = true;
     window.addEventListener('keydown', e => this.onKey(e), true);
     addEventListener('storage', e => { if (e.key === 'mm_scannerCfg') this._cfg = null; if (e.key === 'mm_scanSeenEnter') this._seenEnter = null; });
-    if (this.cfg.serial && this.serialOK) { this.serialConnect(true).catch(() => { }); document.addEventListener('visibilitychange', () => { if (!document.hidden && this.cfg.serial && !this.port) this.serialConnect(true).catch(() => { }); }); }
+    if (this.cfg.serial && this.serialOK) { this.serialConnect(true).then(ok => { if (!ok && !this.needPick) this._reT(); }, () => this._reT()); }
+    document.addEventListener('visibilitychange', () => { if (!document.hidden && this.cfg.serial && this.serialOK && !this.port) this._reT(200); });
+    document.addEventListener('mm:scanner', () => this.pill());
   }
 };
 window.Scanner = Scanner;
@@ -294,14 +310,14 @@ VIEWS.scannerset = el => {
   $('#rst', el).onclick = () => { LS.set('scannerCfg', { serial: Scanner.cfg.serial }); go('scannerset'); };
   const st = () => {
     const bt = !!Scanner.cfg.serialBt;
-    $('#sst', el).innerHTML = Scanner.port ? `<span class="tag green">เชื่อมต่อ${bt ? 'เครื่องยิง Bluetooth SPP' : ' Serial'} แล้ว</span>` : Scanner.cfg.serial ? '<span class="tag amber">หลุด — กำลังลองต่อใหม่เอง (เปิดเครื่องยิง)</span>' : Scanner.serialOK ? '<span class="tag gray">ใช้โหมดคีย์บอร์ด (HID)</span>' : '<span class="tag gray">อุปกรณ์นี้ไม่รองรับ Serial (ใช้โหมดคีย์บอร์ด)</span>';
-    $('#sbt', el).textContent = Scanner.port && bt || Scanner.cfg.serial && bt ? 'เลิกเชื่อม Bluetooth SPP' : 'เชื่อมเครื่องยิง Bluetooth SPP';
+    $('#sst', el).innerHTML = Scanner.port ? `<span class="tag green">เชื่อมต่อ${bt ? 'เครื่องยิง Bluetooth SPP' : ' Serial'} แล้ว</span>` : Scanner.cfg.serial && Scanner.needPick ? '<span class="tag amber">ต้องเลือกเครื่องยิงใหม่ 1 ครั้ง — กดปุ่มเชื่อมด้านล่าง</span>' : Scanner.cfg.serial ? '<span class="tag amber">รอเครื่องยิง — ต่อใหม่เองเมื่อเปิดเครื่องยิง (กดยิง 1 ครั้งให้ตื่น)</span>' : Scanner.serialOK ? '<span class="tag gray">ใช้โหมดคีย์บอร์ด (HID)</span>' : '<span class="tag gray">อุปกรณ์นี้ไม่รองรับ Serial (ใช้โหมดคีย์บอร์ด)</span>';
+    $('#sbt', el).textContent = Scanner.port && bt || Scanner.cfg.serial && bt && !Scanner.needPick ? 'เลิกเชื่อม Bluetooth SPP' : 'เชื่อมเครื่องยิง Bluetooth SPP';
     $('#scon', el).textContent = Scanner.port && !bt ? 'ตัดการเชื่อมต่อ' : 'เชื่อมต่อแบบ Serial'; $('#scon', el).disabled = !Scanner.serialOK;
   };
   $('#scon', el).onclick = async () => { try { if (Scanner.port) await Scanner.serialDisconnect(); else await Scanner.serialConnect(false, false); } catch (e) { if (e.name !== 'NotFoundError') toast(e.message, 1); } st(); };
   $('#sbt', el).onclick = async () => {
     try {
-      if (Scanner.port || Scanner.cfg.serial) { await Scanner.serialDisconnect(); st(); return; }
+      if (Scanner.port || Scanner.cfg.serial && !Scanner.needPick) { await Scanner.serialDisconnect(); st(); return; }
       if (!Scanner.serialOK) return toast('Chrome เครื่องนี้ยังเชื่อม Bluetooth SPP ไม่ได้ — อัปเดต Chrome ใน Play Store (ต้องเวอร์ชัน 138 ขึ้นไป)', 1);
       await Scanner.serialConnect(false, true); toast('เชื่อมเครื่องยิงแล้ว — ลองยิงบาร์โค้ดได้เลย');
     } catch (e) { toast(e.name === 'NotFoundError' ? 'ไม่ได้เลือกเครื่องยิง — ถ้ารายการว่าง: จับคู่ "BarCode Scanner spp" ในการตั้งค่า Bluetooth ให้อยู่ในหัวข้อ "อุปกรณ์ที่จับคู่" ก่อน (ขึ้นว่าไม่สามารถเชื่อมต่อได้ = ปกติ)' : e.message, 1); }

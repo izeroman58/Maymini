@@ -68,7 +68,7 @@ const ptsCfg = () => cfg('pointsCfg', PTSCFG_DEF);
 .who2{display:flex;align-items:center;gap:6px;background:transparent;color:#fff;padding:5px 8px;margin:0 4px;white-space:nowrap;font-family:var(--fh);font-size:16px;font-weight:700}
 .who2 .ic{display:inline-flex;align-items:center;justify-content:center;color:#fff}
 .who2 b{max-width:none;overflow:hidden;text-overflow:ellipsis}
-.pbar{display:grid!important;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr)}.pside{min-width:0;display:flex;align-items:center;gap:4px;overflow:hidden}.pside.r{justify-content:flex-end}.pside .iconbtn{flex:none}.pside.r .iconbtn{-webkit-touch-callout:none;user-select:none;touch-action:manipulation}@media (min-width:521px){.pside.r{gap:6px}.pside.r .iconbtn{min-width:46px;min-height:46px;padding:10px;justify-content:center;align-items:center}.pside.r .iconbtn svg{width:25px;height:25px}}.pside.r.preord .iconbtn{outline:1px dashed #fff8;outline-offset:-3px}.pside.r .iconbtn.pdrag{background:#fff3!important;transform:scale(1.15);box-shadow:0 4px 14px #0006;z-index:2;position:relative}.who2{min-width:0;flex-shrink:1}.who2 b{min-width:0}
+.pbar{display:grid!important;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr)}.pside{min-width:0;display:flex;align-items:center;gap:4px;overflow:hidden}.pside.r{justify-content:flex-end}.pside .iconbtn{flex:none}.pside.r .iconbtn{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:none}@media (min-width:521px){.pside.r{gap:6px}.pside.r .iconbtn{min-width:46px;min-height:46px;padding:10px;justify-content:center;align-items:center}.pside.r .iconbtn svg{width:25px;height:25px}}.pside.r.preord .iconbtn{outline:1px dashed #fff8;outline-offset:-3px}.pside.r .iconbtn.pdrag{background:#fff3!important;transform:scale(1.15);box-shadow:0 4px 14px #0006;z-index:2;position:relative}.who2{min-width:0;flex-shrink:1}.who2 b{min-width:0}
 .pclock{flex:none;margin:0 6px;padding:2px 14px;border-radius:12px;background:#0003;color:#fff;font-family:var(--fh);font-size:30px;font-weight:800;line-height:1.15;font-variant-numeric:tabular-nums;letter-spacing:.5px;white-space:nowrap}
 .pclock small{font-size:15px;font-weight:600;opacity:.85;margin-left:4px}
 @media (max-width:700px){.who2{font-size:14px;padding:4px 10px 4px 5px;gap:6px}.who2 b{max-width:none}.who2 .ic{width:22px;height:22px}.pclock{font-size:24px;padding:2px 10px}}
@@ -382,23 +382,29 @@ const PBarOrd = {
     bs.slice().sort((a, b) => ix(a) - ix(b)).forEach(b => box.appendChild(b));
   },
   save(box) { LS.set('pbarOrd', [...box.children].filter(b => b.classList.contains('iconbtn')).map(b => this.key(b)).filter(Boolean)); },
+  // v2.7.37: แท็บเล็ตจริงลากไม่ได้ — Chrome Android ยกเลิก pointer เมื่อนิ้วขยับ (ถือว่าเลื่อนจอ) → นิ้ว (touch) ใช้ touch events + กันเลื่อนจอระหว่างลาก · เมาส์ใช้ pointer เหมือนเดิม
   bind(box) {
     this.apply(box);
     let t = 0, drag = null, x0 = 0, y0 = 0, eat = false;
+    const btns = () => [...box.children].filter(b => b.classList.contains('iconbtn') && b !== drag && b.offsetParent);
+    const begin = b => { drag = b; b.classList.add('pdrag'); box.classList.add('preord'); try { navigator.vibrate && navigator.vibrate(30); } catch (er) { } toast('ลากไปวางตำแหน่งใหม่ แล้วปล่อย'); };
+    const moveTo = x => {
+      const o = btns().find(b => { const r = b.getBoundingClientRect(); return x >= r.left && x <= r.right; }); if (!o) return; const r = o.getBoundingClientRect();
+      if (x < r.left + r.width / 2) { if (o.previousSibling !== drag) box.insertBefore(drag, o); } else if (o.nextSibling !== drag) box.insertBefore(drag, o.nextSibling);
+    };
     const end = () => { clearTimeout(t); t = 0; if (drag) { drag.classList.remove('pdrag'); box.classList.remove('preord'); this.save(box); drag = null; eat = true; setTimeout(() => eat = false, 400); } };
-    box.addEventListener('pointerdown', e => {
-      const b = e.target.closest('.iconbtn'); if (!b || b.parentNode !== box) return;
-      x0 = e.clientX; y0 = e.clientY; clearTimeout(t);
-      t = setTimeout(() => { drag = b; b.classList.add('pdrag'); box.classList.add('preord'); try { navigator.vibrate && navigator.vibrate(30); } catch (er) { } try { b.setPointerCapture(e.pointerId); } catch (er) { } toast('ลากไปวางตำแหน่งใหม่ แล้วปล่อย'); }, 500);
-    });
-    box.addEventListener('pointermove', e => {
-      if (!drag) { if (t && (Math.abs(e.clientX - x0) > 10 || Math.abs(e.clientY - y0) > 10)) { clearTimeout(t); t = 0; } return; }
-      e.preventDefault();
-      const o = [...box.children].filter(b => b.classList.contains('iconbtn') && b !== drag && b.offsetParent).find(b => { const r = b.getBoundingClientRect(); return e.clientX >= r.left && e.clientX <= r.right; });
-      if (!o) return; const r = o.getBoundingClientRect();
-      if (e.clientX < r.left + r.width / 2) { if (o.previousSibling !== drag) box.insertBefore(drag, o); } else if (o.nextSibling !== drag) box.insertBefore(drag, o.nextSibling);
-    });
-    ['pointerup', 'pointercancel'].forEach(ev => box.addEventListener(ev, end));
+    const down = (b, x, y, after) => { x0 = x; y0 = y; clearTimeout(t); t = setTimeout(() => { t = 0; begin(b); after && after(); }, 500); };
+    const far = (x, y) => Math.abs(x - x0) > 12 || Math.abs(y - y0) > 12;
+    // นิ้ว
+    box.addEventListener('touchstart', e => { const b = e.target.closest('.iconbtn'); if (!b || b.parentNode !== box || e.touches.length > 1) return; const p = e.touches[0]; down(b, p.clientX, p.clientY); }, { passive: true });
+    box.addEventListener('touchmove', e => { const p = e.touches[0]; if (drag) { e.preventDefault(); moveTo(p.clientX); } else if (t && far(p.clientX, p.clientY)) { clearTimeout(t); t = 0; } }, { passive: false });
+    box.addEventListener('touchend', e => { if (drag) e.preventDefault(); end(); });
+    box.addEventListener('touchcancel', end);
+    // เมาส์ / ปากกา
+    box.addEventListener('pointerdown', e => { if (e.pointerType === 'touch') return; const b = e.target.closest('.iconbtn'); if (!b || b.parentNode !== box) return; down(b, e.clientX, e.clientY, () => { try { b.setPointerCapture(e.pointerId); } catch (er) { } }); });
+    box.addEventListener('pointermove', e => { if (e.pointerType === 'touch') return; if (drag) { e.preventDefault(); moveTo(e.clientX); } else if (t && far(e.clientX, e.clientY)) { clearTimeout(t); t = 0; } });
+    box.addEventListener('pointerup', e => { if (e.pointerType !== 'touch') end(); });
+    box.addEventListener('pointercancel', e => { if (e.pointerType !== 'touch') end(); });
     box.addEventListener('click', e => { if (eat) { e.stopPropagation(); e.preventDefault(); eat = false; } }, true);
     box.addEventListener('contextmenu', e => { if (e.target.closest('.iconbtn')) e.preventDefault(); });
   }
@@ -804,7 +810,7 @@ const POS = {
   mount(el) {
     this.el = el; this.sm = false; this._searchScan = null;
     el.innerHTML = `<div class="pos${Theme.dark() ? ' dk' : ''}" id="pos">
-      <div class="pos-l"><div class="pbar"><div class="pside l"><button class="iconbtn" id="pm">${I(IC.menu, 24)}</button>${isKiosk() ? '' : `<button class="iconbtn" onclick="go('home')" title="Back to management">${I(IC.home, 22)}</button>`}<div class="ttl" id="pt"></div><span class="netpill"></span></div>
+      <div class="pos-l"><div class="pbar"><div class="pside l"><button class="iconbtn" id="pm">${I(IC.menu, 24)}</button>${isKiosk() ? '' : `<button class="iconbtn" onclick="go('home')" title="Back to management">${I(IC.home, 22)}</button>`}<div class="ttl" id="pt"></div><span class="netpill"></span><span class="scpill"></span></div>
         <div class="pclock" id="pclk" title="เวลา กรุงเทพฯ"></div>
         <div class="pside r"><div class="who2" title="แคชเชียร์"><span class="ic">${I(IC.user, 20)}</span><b>${esc(S.user.name)}</b></div>
         <button class="iconbtn" id="psvc" title="Services"${typeof svcList === 'function' && !svcList().length ? ' style="display:none"' : ''}>${I('<path d="M12 1v22M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/>', 22)}</button>
@@ -815,6 +821,7 @@ const POS = {
       <div class="pos-r" id="pr"></div></div>`;
     $('#pm', el).onclick = () => this.menu();
     PBarOrd.bind($('.pside.r', el));
+    window.Scanner && Scanner.pill && Scanner.pill();
     $('#psvc', el).onclick = () => svcMenu();
     $('#pcalc', el).onclick = () => Calc.open();
     $('#ppv', el).onclick = () => { PayVoice.toggle(); const b = $('#ppv', el); if (b) b.innerHTML = PayVoice.icon(PayVoice.on()); };
