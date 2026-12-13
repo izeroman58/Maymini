@@ -1,37 +1,31 @@
-May MiniMart - update v2.7.13
+May MiniMart - update v2.7.34
 =============================
 
+Web files (copy to the GitHub Pages repo root, replace existing):
+  display.js, index.html, logic.js, people.js, pos.js, printer.js, services.js, sw.js
+
+Apps Script: YES - replace BOTH files
+  apps-script/Logic.gs -> paste over Logic.gs
+  apps-script/Code.gs  -> paste over Code.gs
+  Then Deploy > Manage deployments > (edit) > New version > Deploy (URL stays the same).
+
 What's new
-1) Shelf-tag label style ("แบบป้ายห้าง") - Print labels page
-   - New yellow button "จัดแบบป้ายห้าง": name on top, big price on the
-     right with small ".00" stacked right above "บาท", product size at the
-     bottom-left (e.g. 60ML.), barcode at the bottom.
-   - Size is read automatically from the product name (60ml -> 60ML.,
-     700 มล. -> 700ML., 5กก -> 5KG., 85g -> 85G., 13ชิ้น -> 13 ชิ้น).
-     Override per item in the print queue (remembered per product on this
-     device). Option "ตัดปริมาณออกจากชื่อ" removes the size from the name.
-   - Checkbox "แสดง .00" turns the decimals on/off (prices with satang,
-     e.g. 32.50, always show the decimals to avoid wrong prices).
-   - Size can be dragged/resized like name/price/barcode; layouts are
-     remembered per paper size. Works for 1 or 2 labels per sticker.
-2) Customer display idle screen
-   - The POS tablet now re-reads shop settings by itself every ~2 minutes
-     (and when the screen wakes up). Changes made from the owner's phone
-     (idle screen style, logo, ads) reach the customer display without
-     logging in again on the POS.
-   - Tapping an idle style (Festive / Clean / Slideshow / Classic) saves
-     immediately.
-   - The delivery motorcycle now rides forward (left to right) and the
-     exhaust drifts behind it (it used to ride backwards).
-   - Fixed: changing customer-display ads sometimes did not reach the display.
-3) Login PIN pad: digits were white (invisible) in light mode - now dark.
+----------
+1. Merge two customer records (same person, two names) - owner only:
+   customer detail > "รวม" > pick the other name > confirm. Points, credit, total spent,
+   visits, old bills, history and installments move to the kept record; the other is
+   deleted. Runs once on Google (reads only the customer column of the receipts sheet);
+   normal selling is not slowed.
+2. Mobile top-up (AIS/True/dtac/NT) can notify the owner (pending jobs + push/email):
+   Services settings > Owner notification > tick "แจ้งเจ้าของเมื่อเติมเงินมือถือ".
+3. Customer display YouTube: title bar / logo pushed out of view, taps no longer pause
+   or show YouTube controls, playback continues.
+4. Customer picker on tablets: when the on-screen keyboard is open the window moves up
+   and the matching names are shown above the search box.
+5. POS top bar: long-press an icon (~0.5 s) and drag left/right to reorder (saved per
+   device; reset in menu > POS > "เรียงไอคอนแถบบนแบบเดิม"). Icons slightly bigger with
+   more spacing on tablets/computers.
+6. USB receipt printer: reconnects automatically after the tablet sleeps / USB drops
+   (retry on print or drawer, on reconnect event and when the screen turns back on).
 
-Files to upload (replace in the GitHub repo root)
-- display.js
-- idle.js
-- index.html
-- sw.js
-
-Apps Script: NO change needed.
-
-After uploading, reopen the app - version shows 2.7.13.
+After uploading: open the POS once; customer displays reload themselves.

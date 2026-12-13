@@ -6,7 +6,7 @@
 const SVC_DEF = {
   transferOut: [[1, 999, 20], [1000, 2999, 30], [3000, 4999, 40], [5000, 10000, 60]],
   transferIn: [[1, 1000, 10], [1001, 3000, 20], [3001, 4999, 40], [5000, 10000, 50]],
-  topupFee: 5, topupMode: 'flat', topupStep: 100,
+  topupFee: 5, topupMode: 'flat', topupStep: 100, topupNotify: false,
   billFee: 10, billTypes: ['ค่าไฟฟ้า', 'ค่าน้ำประปา', 'ค่าอินเทอร์เน็ต', 'ค่าโทรศัพท์', 'บัตรเครดิต/สินเชื่อ', 'อื่นๆ'],
   networks: ['AIS', 'True', 'dtac', 'NT', 'อื่นๆ'],
   // ถ่ายเอกสาร / พิมพ์เอกสาร: ราคาต่อหน้า + ต้นทุนต่อหน้า (กระดาษ+หมึก ไว้คิดกำไร)
@@ -115,7 +115,8 @@ function svcDialogIn(kind) {
    - เติมเงินมือถือ (AIS/True/dtac/NT) → พนักงานเติมได้เลย ไม่ต้องแจ้งเจ้าของ */
 const svcLogo = code => (window.Img && Img.get('LOGO-' + code)) || '';
 const withLogos = list => list.map(x => ({ ...x, logo: svcLogo(x.code) }));
-const JOB_NEEDS_OWNER = (kind, f) => kind === 'out' || kind === 'bill' || (kind === 'topup' && f.carrier === 'TMN');
+// v2.7.34: เจ้าของเลือกได้ว่าเติมเงินมือถือ (AIS/True/dtac/NT) ให้แจ้งเจ้าของด้วยไหม (ค่าเริ่มต้น: ไม่แจ้ง พนักงานเติมเอง)
+const JOB_NEEDS_OWNER = (kind, f) => kind === 'out' || kind === 'bill' || (kind === 'topup' && (f.carrier === 'TMN' || !!svcCfg().topupNotify));
 function svcDialog2(kind) {
   const s = SVC[kind], c = svcCfg();
   const f = { bank: '', acc: '', accName: '', carrier: '', phone: '', billType: c.billTypes[0] || '', billRef: '', contact: '', amt: '', fileUrl: '', photo: '' };
@@ -203,7 +204,7 @@ function svcDialog2(kind) {
     // รูปบิล: เก็บไว้ในเครื่องก่อน ไม่ต้องรอเน็ต → ส่งขึ้น Google Drive เบื้องหลังตอนส่งบิล (Sync.flush)
     let photoKey = ''; if (f.photo) { photoKey = 'BP' + Date.now().toString(36); const bp = LS.get('billPhotos', {}); bp[photoKey] = { b64: f.photo, name: `bill_${f.billRef}_${todayISO()}.jpg` }; if (!LS.set('billPhotos', bp)) photoKey = ''; }
     const job = kind === 'out' ? { type: 'transfer', bank: f.bank, bankName: bank ? bank.name : '', acc: f.acc, accName: f.accName.trim(), amount: principal }
-      : kind === 'topup' ? { type: f.carrier === 'TMN' ? 'wallet' : 'topup', carrier: f.carrier, carrierName: car ? car.name : '', phone: f.phone, amount: principal }
+      : kind === 'topup' ? { type: f.carrier === 'TMN' ? 'wallet' : 'topup', carrier: f.carrier, carrierName: car ? car.name : '', phone: f.phone, amount: principal, billType: 'เติมเงิน ' + (car ? car.name : f.carrier), ref: f.phone }
       : { type: 'bill', billType: f.billType, ref: f.billRef, contact: f.contact.trim(), amount: principal, fileUrl: '', ...(photoKey ? { photoKey } : {}) };
     job.notify = JOB_NEEDS_OWNER(kind, f) ? 1 : 0; job.fee = k.fee || 0;
     const label = kind === 'out' ? `โอนออก ${bank ? bank.name : ''} ${fmtNum(f.acc, 'account')}` : kind === 'topup' ? `เติมเงิน ${car ? car.name : ''} ${fmtNum(f.phone, 'phone')}` : `ชำระ${f.billType} ${f.billRef}`;
@@ -234,6 +235,7 @@ VIEWS.svcset = el => {
    <div class="card" style="margin-top:12px"><h3>🔔 แจ้งเตือนเจ้าของร้าน</h3><div class="small muted" style="margin:-4px 0 8px">เมื่อพนักงานรับเงินโอนออก / เติม TrueMoney / ชำระบิล ระบบส่งรายละเอียด (ธนาคาร เลขบัญชี ยอด) ให้เจ้าของร้านทันที และขึ้นในเมนู “งานรอดำเนินการ”</div>
     <label class="f"><span>อีเมลรับแจ้งเตือน (เว้นว่าง = อีเมล Google ที่ติดตั้ง Apps Script)</span><input autocomplete="off" class="in" id="ne" type="email" placeholder="เช่น may.minimart@gmail.com"></label>
     <label class="row small" style="margin-bottom:8px"><input type="checkbox" id="noff"> ปิดการส่งอีเมล (ดูในแอปอย่างเดียว)</label>
+    <label class="row" style="margin:4px 0 10px;gap:8px;align-items:flex-start"><input type="checkbox" id="tpn" ${svcCfg().topupNotify ? 'checked' : ''} style="margin-top:3px"><span><b>แจ้งเจ้าของเมื่อเติมเงินมือถือ (AIS / True / dtac / NT)</b><br><span class="small muted">ติ๊ก = ขึ้นในงานรอดำเนินการ + แจ้งเตือน เหมือนโอนออก (เจ้าของเป็นคนเติม) · ไม่ติ๊ก = พนักงานเติมเอง ไม่แจ้ง · TrueMoney Wallet แจ้งเสมอ · ใช้ทุกเครื่อง บันทึกทันที</span></span></label>
     <details><summary class="small" style="cursor:pointer">ส่งเข้า Telegram ด้วย (ไม่บังคับ)</summary><div class="grid2" style="margin-top:6px"><label class="f"><span>Bot token</span><input autocomplete="off" class="in" id="ntk"></label><label class="f"><span>Chat ID</span><input autocomplete="off" class="in" id="nch"></label></div></details>
     <div class="row" style="gap:8px;margin-top:8px"><button class="btn green grow" id="nsv">บันทึกการแจ้งเตือน</button><button class="btn ghost" id="nts">ส่งทดสอบ</button></div>
     <div id="pushc" style="margin-top:14px;padding-top:12px;border-top:1px solid var(--line)"></div></div>
@@ -269,6 +271,7 @@ VIEWS.svcset = el => {
   drawPush();
   const N = cfg('secretNotify', {}); $('#ne', el).value = N.email && N.email !== 'off' ? N.email : ''; $('#noff', el).checked = N.email === 'off'; $('#ntk', el).value = N.tgToken || ''; $('#nch', el).value = N.tgChat || '';
   const nsave = () => saveSetting('secretNotify', { email: $('#noff', el).checked ? 'off' : $('#ne', el).value.trim(), tgToken: $('#ntk', el).value.trim(), tgChat: $('#nch', el).value.trim() });
+  $('#tpn', el).onchange = async e => { const on = e.target.checked; try { await saveSetting('svcCfg', { ...svcCfg(), topupNotify: on }); toast(on ? 'เติมเงินมือถือจะแจ้งเจ้าของร้านแล้ว' : 'เติมเงินมือถือ: พนักงานเติมเอง ไม่แจ้งเจ้าของ'); } catch (er) { e.target.checked = !on; toast(er.message, 1); } };
   $('#nsv', el).onclick = async () => { try { busy(1); await nsave(); busy(0); toast('บันทึกการแจ้งเตือนแล้ว'); } catch (e) { busy(0); toast(e.message, 1); } };
   $('#nts', el).onclick = async () => { try { busy(1, 'กำลังส่งทดสอบ...'); await nsave(); const r = await api('notifyTest', {}); busy(0); toast(r.sent && r.sent.length ? 'ส่งแล้ว: ' + r.sent.join(', ') : 'ยังไม่ได้ส่ง — ตรวจการตั้งค่า', !(r.sent && r.sent.length)); } catch (e) { busy(0); toast(e.message, 1, 6000); } };
   const bind = () => { $$('[data-rm]', el).forEach(b => b.onclick = () => b.closest('tr').remove()); };
@@ -279,13 +282,13 @@ VIEWS.svcset = el => {
     const iss = tierIssues(read('to'), 'โอนออก').concat(tierIssues(read('ti'), 'โอนเข้า'));
     if (iss.length && !(await confirmDlg('ตรวจพบ:<br>• ' + iss.join('<br>• ') + '<br><br>บันทึกต่อหรือไม่? (ยอดที่ไม่มีค่าบริการ พนักงานต้องกำหนดเองตอนขาย)', 'บันทึกต่อ'))) return;
     const o = { transferOut: read('to'), transferIn: read('ti'), topupFee: num($('#tf', el).value), topupMode: $('#tm', el).value, topupStep: num($('#ts', el).value) || 100, billFee: num($('#bf', el).value), networks: $('#nw', el).value.split(',').map(x => x.trim()).filter(Boolean), billTypes: $('#bt', el).value.split(',').map(x => x.trim()).filter(Boolean),
-      copy: Object.fromEntries($$('[data-cp]', el).map(i => [i.dataset.cp, num(i.value)])), inst: { rate: num($('#ir', el).value), rateMode: $('#im', el).value, period: $('#ip', el).value, count: Math.max(1, Math.round(num($('#ic', el).value)) || 6), downPct: num($('#id', el).value) } };
+      topupNotify: !!svcCfg().topupNotify, copy: Object.fromEntries($$('[data-cp]', el).map(i => [i.dataset.cp, num(i.value)])), inst: { rate: num($('#ir', el).value), rateMode: $('#im', el).value, period: $('#ip', el).value, count: Math.max(1, Math.round(num($('#ic', el).value)) || 6), downPct: num($('#id', el).value) } };
     try { busy(1); await saveSetting('svcCfg', o); busy(0); toast('บันทึกค่าบริการแล้ว'); } catch (e) { busy(0); toast(e.message, 1); }
   };
 };
 
 /* ---------- งานรอดำเนินการ (เจ้าของทำ: โอนเงิน / เติม TrueMoney / ชำระบิล) ---------- */
-const JOB_T = { transfer: ['💸', 'โอนเงินให้ลูกค้า'], wallet: ['📱', 'เติมเงิน TrueMoney'], bill: ['🧾', 'ชำระบิลแทนลูกค้า'] };
+const JOB_T = { transfer: ['💸', 'โอนเงินให้ลูกค้า'], wallet: ['📱', 'เติมเงิน TrueMoney'], topup: ['📶', 'เติมเงินมือถือ'], bill: ['🧾', 'ชำระบิลแทนลูกค้า'] };
 const JOB_ST = { pending: ['รอดำเนินการ', 'amber'], done: ['ทำแล้ว', 'green'], cancelled: ['ยกเลิก', 'gray'], local: ['บิลยังไม่ส่ง', 'red'] };
 // v2.7.24: หน้าหลักวาดใหม่บ่อย (ข้อมูลอัปเดตเบื้องหลัง) → เดิมการ์ดหายแล้วรอโหลดใหม่ทุกครั้ง (กระพริบ หาย-มา)
 //          ตอนนี้: แสดงจากข้อมูลล่าสุดในเครื่องทันที · อัปเดตเฉพาะเมื่อเนื้อหาเปลี่ยนจริง · ดึงไม่สำเร็จ = คงการ์ดเดิมไว้
@@ -299,7 +302,7 @@ function jobsCardHTML(rows) {
   { const r = { rows }, n = rows.length;
     if (!n) return '';
     const ago = d => { const m = Math.max(0, Math.round((Date.now() - new Date(d).getTime()) / 60000)); return !d || isNaN(m) ? '' : m < 1 ? 'เมื่อกี้' : m < 60 ? m + ' นาทีที่แล้ว' : Math.floor(m / 60) + ' ชม. ' + (m % 60) + ' นาที'; };
-    const det = j => j.type === 'transfer' ? `${esc(j.bank || '')} ${esc(j.acc || '')}${j.accName ? ' · ' + esc(j.accName) : ''}` : j.type === 'wallet' ? esc(j.phone || '') : `${esc(j.billType || '')} ${esc(j.ref || '')}`;
+    const det = j => j.type === 'transfer' ? `${esc(j.bank || '')} ${esc(j.acc || '')}${j.accName ? ' · ' + esc(j.accName) : ''}` : j.type === 'wallet' ? esc(j.phone || '') : j.type === 'topup' ? `${esc(j.carrierName || j.carrier || '')} ${esc(j.phone || '')}` : `${esc(j.billType || '')} ${esc(j.ref || '')}`;
     return `<div class="jbig" onclick="go('jobs')">
       <div class="jtop"><span class="jbell">🔔</span><div class="grow"><div class="jtt">งานด่วน รอดำเนินการ</div><div class="jts">ลูกค้าจ่ายเงินแล้ว รอร้านโอน · เติม · จ่ายบิลให้</div></div><span class="jnum">${n}</span></div>
       ${r.rows.slice(0, 3).map(j => { const t = JOB_T[j.type] || ['•', j.type]; return `<div class="jrow"><span class="jem">${t[0]}</span><div class="grow" style="min-width:0"><div class="jrt">${t[1]}</div><div class="jrd">${det(j)}${j.cashierName ? ' · ' + esc(j.cashierName) : ''}</div></div><div class="right"><div class="jamt">${baht(j.amount)}</div><div class="jago">${ago(j.date)}</div></div></div>`; }).join('')}
@@ -332,6 +335,7 @@ VIEWS.jobs = async el => {
       <div class="row" style="gap:8px;margin-bottom:6px"><b style="font-size:17px" class="grow">${T[0]} ${T[1]}</b><span class="tag ${st[1]}">${st[0]}</span></div>
       ${j.type === 'transfer' ? `<div class="row" style="gap:10px;margin-bottom:4px">${tile(j.bank)}<div class="grow"><div style="font-weight:700">${esc(j.bankName || j.bank)}</div>${j.accName ? `<div class="small">${esc(j.accName)}</div>` : ''}</div></div>${big('เลขบัญชี / พร้อมเพย์', fmtNum(j.acc, 'account'), j.acc)}` : ''}
       ${j.type === 'wallet' ? big('เบอร์ TrueMoney', fmtNum(j.phone, 'phone'), j.phone) : ''}
+      ${j.type === 'topup' ? `<div class="kv"><span class="muted">เครือข่าย</span><b>${esc(j.carrierName || j.carrier || '')}</b></div>${big('เบอร์มือถือ', fmtNum(j.phone, 'phone'), j.phone)}` : ''}
       ${j.type === 'bill' ? `<div class="kv"><span class="muted">ประเภทบิล</span><b>${esc(j.billType)}</b></div>${big('เลขที่ผู้ใช้/เลขบิล', j.ref, j.ref)}${j.contact ? `<div class="kv"><span class="muted">ติดต่อลูกค้า</span><span>${esc(j.contact)}</span></div>` : ''}${j.fileUrl ? `<div class="kv"><span class="muted">รูปบิล</span><a href="${esc(j.fileUrl)}" target="_blank">เปิดรูป</a></div>` : ''}` : ''}
       ${big(j.type === 'transfer' ? 'ยอดที่ต้องโอน' : 'ยอด', money(j.amount), String(num(j.amount)))}
       <div class="tiny muted" style="margin-top:4px">บิล ${esc(j.orderId)} · ${esc(String(j.date).replace('T', ' ').slice(0, 16))} · ${esc(j.cashierName || j.cashier || '')} · ค่าบริการ ${money(j.fee, 0)}</div>

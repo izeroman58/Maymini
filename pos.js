@@ -68,7 +68,7 @@ const ptsCfg = () => cfg('pointsCfg', PTSCFG_DEF);
 .who2{display:flex;align-items:center;gap:6px;background:transparent;color:#fff;padding:5px 8px;margin:0 4px;white-space:nowrap;font-family:var(--fh);font-size:16px;font-weight:700}
 .who2 .ic{display:inline-flex;align-items:center;justify-content:center;color:#fff}
 .who2 b{max-width:none;overflow:hidden;text-overflow:ellipsis}
-.pbar{display:grid!important;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr)}.pside{min-width:0;display:flex;align-items:center;gap:4px;overflow:hidden}.pside.r{justify-content:flex-end}.pside .iconbtn{flex:none}.who2{min-width:0;flex-shrink:1}.who2 b{min-width:0}
+.pbar{display:grid!important;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr)}.pside{min-width:0;display:flex;align-items:center;gap:4px;overflow:hidden}.pside.r{justify-content:flex-end}.pside .iconbtn{flex:none}.pside.r .iconbtn{-webkit-touch-callout:none;user-select:none;touch-action:manipulation}@media (min-width:521px){.pside.r{gap:6px}.pside.r .iconbtn{min-width:46px;min-height:46px;padding:10px;justify-content:center;align-items:center}.pside.r .iconbtn svg{width:25px;height:25px}}.pside.r.preord .iconbtn{outline:1px dashed #fff8;outline-offset:-3px}.pside.r .iconbtn.pdrag{background:#fff3!important;transform:scale(1.15);box-shadow:0 4px 14px #0006;z-index:2;position:relative}.who2{min-width:0;flex-shrink:1}.who2 b{min-width:0}
 .pclock{flex:none;margin:0 6px;padding:2px 14px;border-radius:12px;background:#0003;color:#fff;font-family:var(--fh);font-size:30px;font-weight:800;line-height:1.15;font-variant-numeric:tabular-nums;letter-spacing:.5px;white-space:nowrap}
 .pclock small{font-size:15px;font-weight:600;opacity:.85;margin-left:4px}
 @media (max-width:700px){.who2{font-size:14px;padding:4px 10px 4px 5px;gap:6px}.who2 b{max-width:none}.who2 .ic{width:22px;height:22px}.pclock{font-size:24px;padding:2px 10px}}
@@ -372,10 +372,41 @@ async function loadCustomers(force) {
   if (S.customers) { if (Date.now() - (S.customersAt || 0) > 60e3) refreshCustomers(); return S.customers; }
   return refreshCustomers();
 }
+// v2.7.34: กดค้างไอคอนบนแถบแดงหน้าขาย ~0.5 วิ (เครื่องสั่น) แล้วลากไปซ้าย/ขวา = ย้ายตำแหน่ง · จำไว้ในเครื่อง · ☰ › หน้าขาย › เรียงไอคอนแถบบนแบบเดิม
+const PBarOrd = {
+  key: b => b.id || (b.classList.contains('fsb') ? 'fs' : b.classList.contains('thm') ? 'thm' : b.classList.contains('tb') ? 'out' : ''),
+  apply(box) {
+    const ord = LS.get('pbarOrd', null); if (!Array.isArray(ord) || !ord.length) return;
+    const bs = [...box.children].filter(b => b.classList.contains('iconbtn'));
+    const ix = b => { const i = ord.indexOf(this.key(b)); return i < 0 ? 900 + bs.indexOf(b) : i; };
+    bs.slice().sort((a, b) => ix(a) - ix(b)).forEach(b => box.appendChild(b));
+  },
+  save(box) { LS.set('pbarOrd', [...box.children].filter(b => b.classList.contains('iconbtn')).map(b => this.key(b)).filter(Boolean)); },
+  bind(box) {
+    this.apply(box);
+    let t = 0, drag = null, x0 = 0, y0 = 0, eat = false;
+    const end = () => { clearTimeout(t); t = 0; if (drag) { drag.classList.remove('pdrag'); box.classList.remove('preord'); this.save(box); drag = null; eat = true; setTimeout(() => eat = false, 400); } };
+    box.addEventListener('pointerdown', e => {
+      const b = e.target.closest('.iconbtn'); if (!b || b.parentNode !== box) return;
+      x0 = e.clientX; y0 = e.clientY; clearTimeout(t);
+      t = setTimeout(() => { drag = b; b.classList.add('pdrag'); box.classList.add('preord'); try { navigator.vibrate && navigator.vibrate(30); } catch (er) { } try { b.setPointerCapture(e.pointerId); } catch (er) { } toast('ลากไปวางตำแหน่งใหม่ แล้วปล่อย'); }, 500);
+    });
+    box.addEventListener('pointermove', e => {
+      if (!drag) { if (t && (Math.abs(e.clientX - x0) > 10 || Math.abs(e.clientY - y0) > 10)) { clearTimeout(t); t = 0; } return; }
+      e.preventDefault();
+      const o = [...box.children].filter(b => b.classList.contains('iconbtn') && b !== drag && b.offsetParent).find(b => { const r = b.getBoundingClientRect(); return e.clientX >= r.left && e.clientX <= r.right; });
+      if (!o) return; const r = o.getBoundingClientRect();
+      if (e.clientX < r.left + r.width / 2) { if (o.previousSibling !== drag) box.insertBefore(drag, o); } else if (o.nextSibling !== drag) box.insertBefore(drag, o.nextSibling);
+    });
+    ['pointerup', 'pointercancel'].forEach(ev => box.addEventListener(ev, end));
+    box.addEventListener('click', e => { if (eat) { e.stopPropagation(); e.preventDefault(); eat = false; } }, true);
+    box.addEventListener('contextmenu', e => { if (e.target.closest('.iconbtn')) e.preventDefault(); });
+  }
+};
 function pickCustomer(cb) {
   let q = '';
   const ov = sheet('เลือกลูกค้า', `<div class="search"><svg class="s" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg><input autocomplete="off" class="in" id="cq" placeholder="ค้นหาชื่อ หรือ เบอร์โทร" inputmode="search"></div>
-    <div class="list" id="cl" style="margin-top:10px"><div class="empty"><span class="spin dark"></span></div></div>`,
+    <div class="list kbl" id="cl" style="margin-top:10px"><div class="empty"><span class="spin dark"></span></div></div>`,
     `<button class="btn green block" id="cn">${I(IC.userplus, 18)} เพิ่มลูกค้าใหม่</button>`);
   const draw = () => {
     const t = norm(q), all = S.customers || [];
@@ -390,6 +421,7 @@ function pickCustomer(cb) {
   loadCustomers().then(() => { if (ov.isConnected) draw(); });
   const h = () => { if (!ov.isConnected) return document.removeEventListener('mm:customers', h); draw(); }; document.addEventListener('mm:customers', h);
   if (!touchUI()) setTimeout(() => $('#cq', ov).focus(), 150);
+  kbFit(ov);   // v2.7.34: แท็บเล็ต/มือถือ พิมพ์ค้นหาแล้วแป้นพิมพ์ไม่บังรายชื่อ (รายชื่อขึ้นเหนือช่องค้นหา)
 }
 function customerForm(c0, done) {
   const isNew = !c0 || !c0.id; const c = { ...(c0 || {}) };
@@ -782,6 +814,7 @@ const POS = {
         <div class="cartbar" id="cbar"></div></div>
       <div class="pos-r" id="pr"></div></div>`;
     $('#pm', el).onclick = () => this.menu();
+    PBarOrd.bind($('.pside.r', el));
     $('#psvc', el).onclick = () => svcMenu();
     $('#pcalc', el).onclick = () => Calc.open();
     $('#ppv', el).onclick = () => { PayVoice.toggle(); const b = $('#ppv', el); if (b) b.innerHTML = PayVoice.icon(PayVoice.on()); };
@@ -1246,6 +1279,7 @@ const POS = {
         ['จอลูกค้า', IC.monitor, () => go('displayset')]] },
       { t: 'หน้าขาย', ic: IC.grid, items: [
         [this.edit ? 'ปิดโหมดแก้ไขปุ่ม' : 'แก้ไขปุ่มลัด', IC.edit, () => this.toggleEdit(), '', false, 'editlayout'],
+        LS.get('pbarOrd', null) && ['เรียงไอคอนแถบบนแบบเดิม', IC.grid, () => { LS.del ? LS.del('pbarOrd') : LS.set('pbarOrd', null); go('pos'); toast('เรียงไอคอนแถบบนแบบเดิมแล้ว'); }],
         [dk ? 'โทนสว่าง' : 'โทนมืด', dk ? '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>' : '<path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/>', () => Theme.toggle(), '', false, 'tone'],
         [sy ? 'ปิดซิงค์ตั๋ว (ชื่อเดียวกัน)' : 'เปิดซิงค์ตั๋ว (ชื่อเดียวกัน)', IC.wifi, () => { LS.set('tkSync', !sy); toast(!sy ? 'เปิดซิงค์ตั๋วแล้ว — เครื่องที่ล็อกอินชื่อเดียวกันเห็นตั๋วเดียวกัน' : 'ปิดซิงค์ตั๋วแล้ว — เครื่องนี้ใช้ตั๋วแยก'); if (!sy) TSync.out(); TSync.badge(); }, '', false, 'tksync']] },
       Elev.ok && ['ล็อกสิทธิ์เจ้าของ', IC.shield, () => { Elev.clear(); toast('ล็อกแล้ว'); }]

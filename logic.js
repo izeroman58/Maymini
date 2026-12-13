@@ -647,6 +647,34 @@ var Logic = (function () {
     db.log(u, 'adjustCredit', c.name + ' ' + c.credit + '→' + nv);
     return { credit: String(nv) };
   }
+  // v2.7.34 รวมลูกค้า 2 รายชื่อ (คนเดียวกันแต่มี 2 ชื่อ) — เจ้าของเท่านั้น · ทำครั้งเดียวตอนกดรวม ไม่มีงานเพิ่มตอนขาย
+  //   แต้ม · ยอดค้างเชื่อ · ยอดซื้อสะสม · จำนวนครั้ง รวมเข้ารายชื่อที่เก็บไว้ · บิลเก่า ประวัติ สัญญาผ่อน ย้ายมาเป็นของคนที่เก็บ · ลบรายชื่อที่รวมเข้ามา
+  //   ส่งซ้ำ (เน็ตหลุดตอนรอผล) = ไม่รวมซ้ำ (รายชื่อที่รวมเข้ามาถูกลบไปแล้ว)
+  function customerMerge(db, u, keepId, fromId) {
+    if (u.role !== 'owner' && !pinOk(db, 'customers')) err('รวมลูกค้าได้เฉพาะเจ้าของร้าน');
+    if (!keepId || !fromId || keepId === fromId) err('เลือกลูกค้า 2 รายชื่อที่ต่างกัน');
+    var cs = db.read('Customers', {}), k = cs.filter(function (x) { return x.id === keepId; })[0], f = cs.filter(function (x) { return x.id === fromId; })[0];
+    if (!k) err('ไม่พบรายชื่อที่จะเก็บไว้');
+    if (!f) return { customer: k, removed: fromId, dup: true };
+    var orders = db.read('Orders', { match: ['customerId', fromId] }).filter(function (o) { return o.customerId === fromId; });
+    if (orders.length) db.upsert('Orders', orders.map(function (o) { return { id: o.id, customerId: k.id, customerName: k.name }; }));
+    var tx = db.read('CustomerTx', {}).filter(function (t) { return t.customerId === fromId; });
+    if (tx.length) db.upsert('CustomerTx', tx.map(function (t) { return { id: t.id, customerId: k.id }; }));
+    var ins = db.read('Installments', {}).filter(function (p) { return p.customerId === fromId; });
+    if (ins.length) db.upsert('Installments', ins.map(function (p) { return { id: p.id, customerId: k.id, customerName: k.name }; }));
+    var lv = [String(k.lastVisit || ''), String(f.lastVisit || '')].sort().pop();
+    var nk = { id: k.id, points: String(n(k.points) + n(f.points)), credit: String(r2(n(k.credit) + n(f.credit))), totalSpent: String(r2(n(k.totalSpent) + n(f.totalSpent))),
+      visits: String(n(k.visits) + n(f.visits)), lastVisit: lv, phone: k.phone || f.phone || '', creditLimit: k.creditLimit || f.creditLimit || '',
+      note: [k.note || '', f.note ? '(จาก ' + f.name + ') ' + f.note : ''].filter(Boolean).join(' · ') };
+    db.upsert('Customers', [nk]);
+    var now = db.now();
+    db.append('CustomerTx', [{ id: uid('T'), date: now, customerId: k.id, type: 'merge', amount: n(f.credit) ? String(r2(n(f.credit))) : '', points: String(n(f.points)), ref: f.id, by: u.username,
+      note: 'รวมจาก ' + f.name + (f.phone ? ' ' + f.phone : '') + ' · ยอดซื้อ ' + r2(n(f.totalSpent)) + ' บาท · ' + orders.length + ' บิล' }]);
+    db.remove('Customers', [f.id]);
+    db.log(u, 'customerMerge', f.name + ' (' + f.id + ') → ' + k.name + ' (' + k.id + ') แต้ม +' + n(f.points) + (n(f.credit) ? ' ค้าง +' + f.credit : '') + ' · ' + orders.length + ' บิล');
+    var out = {}; for (var kk in k) out[kk] = k[kk]; for (kk in nk) out[kk] = nk[kk];
+    return { customer: out, removed: f.id, orders: orders.length, tx: tx.length };
+  }
   // ลบลูกค้า (เจ้าของ): ประวัติเดิมและบิลเก่ายังอยู่ · มีสัญญาผ่อนค้างลบไม่ได้
   function customerRemove(db, u, id, force) {
     if (u.role !== 'owner' && !pinOk(db, 'customers')) err('ลบลูกค้าได้เฉพาะเจ้าของร้าน');
@@ -774,6 +802,7 @@ var Logic = (function () {
       case 'instCancel': return instCancel(db, u, p.id, p.note);
       case 'adjustPoints': return adjustPoints(db, u, p.id, p.points, p.note, p.opId);
       case 'orderSetCustomer': return orderSetCustomer(db, u, p.id, p.customerId, p.opId);
+      case 'customerMerge': return customerMerge(db, u, p.keepId, p.fromId);
       case 'clockIn': return clockIn(db, u, p.deviceId, p.at);
       case 'clockOut': return clockOut(db, u, p.at);
       case 'dailySummary': return { days: dailySummary(db, u, p.from, p.to) };

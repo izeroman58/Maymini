@@ -292,7 +292,9 @@ const IdleVid = {
       if (!navigator.onLine) return skip();
       try { await YTApi.load(); } catch (e) { return skip(); }
       if (key !== this.key || this.parked) return;
-      const d = document.createElement('div'); this.el.replaceChildren(d); if (this.cur) { AdFiles.drop0(this.cur); this.cur = ''; }
+      // v2.7.34: ไม่ให้เห็นชื่อคลิป/ปุ่มของ YouTube — ขยายกรอบเกินบน-ล่าง (ตัดแถบชื่อ/โลโก้ออกนอกจอ) + แผ่นใสกันแตะ (แตะแล้วไม่หยุด ไม่ขึ้นปุ่ม)
+      const d = document.createElement('div'), sh = document.createElement('div'); sh.className = 'ytsh';
+      this.el.classList.add('ivyt'); this.el.replaceChildren(d, sh); if (this.cur) { AdFiles.drop0(this.cur); this.cur = ''; }
       let started = 0;
       this.yt = new YT.Player(d, {
         videoId: it.v, host: 'https://www.youtube-nocookie.com', width: '100%', height: '100%',
@@ -313,7 +315,7 @@ const IdleVid = {
     const v = document.createElement('video'); v.src = u; v.muted = true; v.playsInline = true; v.autoplay = true; v.setAttribute('playsinline', '');
     if (one) v.loop = true; else v.onended = () => this.next();
     v.onerror = () => skip(); v.onplaying = () => { this.fails = 0; this.empty(false); };
-    const prev = this.cur; this.el.replaceChildren(v); this.cur = it.t === 'f' ? it.id : '';
+    const prev = this.cur; this.el.classList.remove('ivyt'); this.el.replaceChildren(v); this.cur = it.t === 'f' ? it.id : '';
     if (prev && prev !== this.cur) AdFiles.drop0(prev);
     DispSound.apply(v); if (v.paused) v.play().catch(() => { });
     this.t = setTimeout(() => this.next(), one ? 6 * 3600e3 : 10 * 60000);   // กันคลิปค้าง
@@ -385,6 +387,8 @@ VIEWS.display = (root, hash) => {
 .dsp.vfs .bd>.ivw.ivfull .ivp{position:relative;overflow:hidden}
 .dsp.vfs .bd>.ivw.ivfull video{object-fit:cover}
 .dsp.vfs .bd>.ivw.ivfull iframe{position:absolute;left:50%;top:50%;width:max(100vw,177.78vh)!important;height:max(100vh,56.25vw)!important;transform:translate(-50%,-50%)}
+.ivp.ivyt{position:relative;overflow:hidden}.ivp.ivyt iframe{position:absolute;left:0;top:-64px;width:100%!important;height:calc(100% + 128px)!important;pointer-events:none}.ivp.ivyt .ytsh{position:absolute;inset:0;z-index:2;background:transparent}
+.dsp.vfs .bd>.ivw.ivfull .ivp.ivyt iframe{left:50%;top:50%;width:max(100vw,177.78vh)!important;height:calc(max(100vh,56.25vw) + 128px)!important}
    .dsp .lst{flex:2;min-width:0;min-height:0;padding:1.5vmin 3vmin;display:flex;flex-direction:column;justify-content:flex-start}
    .dsp .rp{flex:1;min-width:0;background:var(--red);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:1.2vmin;padding:2vmin}
    .dsp .rp .rl{font-size:clamp(16px,4.6vmin,40px);font-weight:600}

@@ -146,14 +146,15 @@ const RP = {
       let dev = null;
       if (silent) { const ds = await navigator.usb.getDevices(); dev = ds.find(d => d.vendorId === c.vid && d.productId === c.pid) || null; if (!dev) return false; }
       if (!dev) dev = await navigator.usb.requestDevice({ filters: [] });
-      await dev.open(); if (!dev.configuration) await dev.selectConfiguration(1);
+      this._usbWatch();
+      if (!dev.opened) await dev.open(); if (!dev.configuration) await dev.selectConfiguration(1);
       let ifc = null, ep = null;
       for (const i of dev.configuration.interfaces) for (const alt of i.alternates) {
         const e = alt.endpoints.find(e => e.direction === 'out' && e.type === 'bulk');
         if (e && (!ifc || alt.interfaceClass === 7)) { ifc = i; ep = e; }
       }
       if (!ep) throw new Error('ไม่พบช่องส่งข้อมูล USB ของเครื่องพิมพ์');
-      await dev.claimInterface(ifc.interfaceNumber);
+      try { await dev.claimInterface(ifc.interfaceNumber); } catch (e) { if (!/already|claimed/i.test(e.message)) throw e; }
       this.usb = dev; this.ep = ep;
       LS.set('printerConn', { ...c, type, name: dev.productName || 'USB', vid: dev.vendorId, pid: dev.productId });
     } else if (type === 'serial') {
@@ -183,8 +184,21 @@ const RP = {
     document.dispatchEvent(new Event('mm:printer'));
     return true;
   },
+  async _usbDrop() { const d = this.usb; this.usb = null; this.ep = null; try { if (d && d.opened) await d.close(); } catch (e) { } document.dispatchEvent(new Event('mm:printer')); },
+  // v2.7.34: ต่อ USB ใหม่เองเมื่อเครื่องพิมพ์ถูกถอด/ต่อใหม่ (เช่น แท็บเล็ตพักจอแล้วตัด USB) และเมื่อเปิดจอกลับมา
+  _usbWatch() {
+    if (this._uw || !navigator.usb) return; this._uw = 1;
+    const mine = d => { const c = pconn(); return c.type === 'usb' && d && d.vendorId === c.vid && d.productId === c.pid; };
+    navigator.usb.addEventListener('disconnect', e => { if (this.usb && e.device === this.usb) this._usbDrop(); });
+    navigator.usb.addEventListener('connect', e => { if (mine(e.device)) setTimeout(() => { if (!(this.usb && this.usb.opened)) this.connect('usb', true).catch(() => { }); }, 600); });
+    document.addEventListener('visibilitychange', async () => {
+      if (document.hidden || pconn().type !== 'usb') return;
+      try { const ds = await navigator.usb.getDevices(); if (this.usb && !ds.includes(this.usb)) await this._usbDrop(); } catch (e) { }
+      if (!(this.usb && this.usb.opened)) this.connect('usb', true).catch(() => { });
+    });
+  },
   async _close() { try { if (this.writer) { this.writer.releaseLock(); } } catch (e) { } try { if (this.port) await this.port.close(); } catch (e) { } this.writer = null; this.port = null; },
-  async autoConnect() { const c = pconn(); if (['bt', 'usb', 'serial', 'btc'].includes(c.type) && !this.ok) { try { await this.connect(c.type, true); } catch (e) { } } },
+  async autoConnect() { const c = pconn(); if (c.type === 'usb') this._usbWatch(); if (['bt', 'usb', 'serial', 'btc'].includes(c.type) && !this.ok) { try { await this.connect(c.type, true); } catch (e) { } } },
   // ส่งทีละงาน (ลิ้นชัก + ใบเสร็จ ไม่ชนกัน)
   send(bytes) { const p = (this._q || Promise.resolve()).then(() => this._send(bytes)); this._q = p.catch(() => { }); return p; },
   // เปิดลิ้นชัก: ส่งคำสั่งสั้น ๆ ทันที (ไม่ต้องรอวาดใบเสร็จ ไม่ใช้เน็ต)
@@ -204,7 +218,18 @@ const RP = {
         await sleep(c.delay || 15);
       }
     } else if (c.type === 'usb') {
-      for (let i = 0; i < bytes.length; i += 4096) await this.usb.transferOut(this.ep.endpointNumber, bytes.slice(i, i + 4096));
+      // v2.7.34: แท็บเล็ตพักจอแล้ว USB หลุด/ต่อใหม่ (ตัวเดิมใช้ส่งไม่ได้แล้ว) → ต่อใหม่เงียบ ๆ 1 ครั้งแล้วส่งซ้ำ ไม่ต้องกดเชื่อมต่อเอง
+      for (let t = 0; t < 2; t++) {
+        try {
+          if (!(this.usb && this.usb.opened) && !(await this.connect('usb', true))) throw new Error('เครื่องพิมพ์ USB ยังไม่ได้เชื่อมต่อ — เสียบสาย/เปิดเครื่องพิมพ์ แล้วกด เพิ่มเติม › เครื่องพิมพ์ใบเสร็จ › เชื่อมต่อ');
+          for (let i = 0; i < bytes.length; i += 4096) await this.usb.transferOut(this.ep.endpointNumber, bytes.slice(i, i + 4096));
+          break;
+        } catch (e) {
+          await this._usbDrop();
+          if (t) throw e;
+          await sleep(400);
+        }
+      }
     } else if (c.type === 'serial') {
       for (let i = 0; i < bytes.length; i += 1024) await this.writer.write(bytes.slice(i, i + 1024));
     } else if (c.type === 'btc') {

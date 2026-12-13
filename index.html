@@ -130,6 +130,9 @@ body.kiosk main{padding-bottom:calc(24px + var(--safe-b))}
 .btn.on{box-shadow:inset 0 0 0 2px var(--red)}
 @media (max-width:520px){.cpkg{grid-template-columns:repeat(2,1fr)}.cpk{gap:8px;padding:5px 8px 5px 5px}.cpk .cpn{font-size:15px}.cpk img,.cpk .cpc{width:36px;height:36px}}
 .qpo{display:grid;grid-template-columns:1fr 1fr;gap:10px;max-width:420px}.qpc{display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px;border-radius:12px;box-shadow:inset 0 0 0 1.5px var(--line);cursor:pointer;text-align:center}.qpc input{display:none}.qpc.on{box-shadow:inset 0 0 0 3px var(--red)}.qpc .qpi{width:100%;max-width:170px;background:#fff;border-radius:8px;overflow:hidden}
+.ov.kbup{align-items:flex-start!important}.ov.kbup>.sheet{position:fixed;top:var(--vvt,0);left:50%;transform:translateX(-50%);margin:0;width:min(640px,100vw);height:calc(var(--vvh) - 6px);max-height:none;display:flex;flex-direction:column;border-radius:0 0 18px 18px;animation:none}
+.ov.kbup>.sheet>.sh{padding-top:6px;padding-bottom:6px}.ov.kbup>.sheet>.sb{flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden;padding-bottom:8px}.ov.kbup>.sheet>.sf{display:none}
+.ov.kbup .kbl{order:-1;flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column-reverse;justify-content:flex-start;margin:0 0 8px!important}
 .cmb{position:fixed;z-index:500;background:var(--card,#fff);border-radius:12px;box-shadow:0 8px 28px #0004;overflow:auto;padding:4px;display:flex;flex-direction:column;border:1px solid var(--line)}
 .cmb button{border:0;background:none;color:var(--ink,#222);text-align:left;font:inherit;font-size:16px;padding:11px 12px;border-radius:8px;cursor:pointer;min-height:44px}
 .cmb button:hover{background:rgba(127,127,127,.12)}.cmb button.on{background:rgba(200,16,46,.12);font-weight:700}
@@ -505,7 +508,7 @@ html.dark .cit .cdebt b,html.dark .cdred,html.dark .csum .cs-debt .v{color:#FF5C
    May MiniMart — แอปจัดการร้าน (ไฟล์เดียว)
    ========================================================= */
 'use strict';
-const APP_VER = '2.7.33';
+const APP_VER = '2.7.34';
 /* โลโก้ร้าน: ตั้งได้ที่ ตั้งค่า › โลโก้ร้าน (เก็บในฐานข้อมูล) · ไม่ตั้ง = ใช้ไฟล์ logo.png / logo-white.png */
 const Brand = {
   color() { return (window.S && S.settings && S.settings.brandLogo) || 'logo.png'; },      // พื้นสว่าง
@@ -860,6 +863,18 @@ function popMenu(anchor, items, side = 'right', orderKey) {
   if (h <= below || below >= above) { m.style.top = (r.bottom + 4) + 'px'; m.style.maxHeight = below + 'px'; } else { m.style.bottom = (innerHeight - r.top + 4) + 'px'; m.style.maxHeight = above + 'px'; }
   m.style.overflowY = 'auto'; m.style.userSelect = 'none'; m.style.webkitUserSelect = 'none';
   return close;
+}
+// v2.7.34: แป้นพิมพ์บนจอเปิดอยู่ → ย้ายหน้าต่างขึ้นไปอยู่ในส่วนที่ยังเห็น · รายการ (.kbl) อยู่เหนือช่องพิมพ์ ตัวที่ตรงที่สุดชิดช่องพิมพ์
+function kbFit(ov) {
+  const vv = window.visualViewport; if (!vv) return;
+  const off = () => { vv.removeEventListener('resize', f); vv.removeEventListener('scroll', f); };
+  const f = () => {
+    if (!ov.isConnected) return off();
+    const kb = window.innerHeight - vv.height > 120;
+    if (kb) { ov.style.setProperty('--vvh', Math.round(vv.height) + 'px'); ov.style.setProperty('--vvt', Math.round(vv.offsetTop) + 'px'); }
+    ov.classList.toggle('kbup', kb);
+  };
+  vv.addEventListener('resize', f); vv.addEventListener('scroll', f); f();
 }
 function sheet(title, body, foot, opts = {}) {
   const ov = document.createElement('div'); ov.className = 'ov';
@@ -1256,6 +1271,7 @@ const LocalDB = {
     let r = this.all(t).map(o => ({ ...o })); const sc = Logic.SCHEMA[t];
     if (opt.ids) { const set = new Set(opt.ids.map(String)); r = r.filter(o => set.has(String(o[sc.key]))); }
     else if ((opt.from || opt.to) && sc.dateCol) r = r.filter(o => String(o[sc.dateCol]) >= (opt.from || '') && String(o[sc.dateCol]) <= (opt.to || '￿'));
+    else if (opt.match) r = r.filter(o => String(o[opt.match[0]]) === String(opt.match[1]));
     return r;
   },
   upsert(t, rows) { const k = this.key(t), all = this.all(t), ix = {}; all.forEach((r, i) => ix[r[k]] = i); rows.forEach(r => { if (ix[r[k]] != null) Object.assign(all[ix[r[k]]], r); else { ix[r[k]] = all.length; all.push({ ...r }); } }); this.save(t, all); },
@@ -4173,24 +4189,24 @@ window.addEventListener('hashchange', () => { if (Nav.ready) return; const v = l
 loadScript('https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.6/JsBarcode.all.min.js', 'JsBarcode').catch(() => { });
 </script>
 <!-- ไฟล์ js ใส่ ?v=เวอร์ชัน เพื่อให้เบราว์เซอร์โหลดของใหม่ทันทีที่อัปเดต (ต้องตรงกับ APP_VER) -->
-<script src="qr.js?v=2.7.33"></script>
-<script src="logic.js?v=2.7.33"></script>
-<script src="cache.js?v=2.7.33"></script>
-<script src="offline.js?v=2.7.33"></script>
-<script src="scanner.js?v=2.7.33"></script>
-<script src="printer.js?v=2.7.33"></script>
-<script src="pos.js?v=2.7.33"></script>
-<script src="idle.js?v=2.7.33"></script>
-<script src="display.js?v=2.7.33"></script>
-<script src="reports.js?v=2.7.33"></script>
-<script src="inventory.js?v=2.7.33"></script>
-<script src="people.js?v=2.7.33"></script>
-<script src="quality.js?v=2.7.33"></script>
-<script src="services.js?v=2.7.33"></script>
-<script src="owner.js?v=2.7.33"></script>
-<script src="books.js?v=2.7.33"></script>
-<script src="restock.js?v=2.7.33"></script>
-<script src="asks.js?v=2.7.33"></script>
+<script src="qr.js?v=2.7.34"></script>
+<script src="logic.js?v=2.7.34"></script>
+<script src="cache.js?v=2.7.34"></script>
+<script src="offline.js?v=2.7.34"></script>
+<script src="scanner.js?v=2.7.34"></script>
+<script src="printer.js?v=2.7.34"></script>
+<script src="pos.js?v=2.7.34"></script>
+<script src="idle.js?v=2.7.34"></script>
+<script src="display.js?v=2.7.34"></script>
+<script src="reports.js?v=2.7.34"></script>
+<script src="inventory.js?v=2.7.34"></script>
+<script src="people.js?v=2.7.34"></script>
+<script src="quality.js?v=2.7.34"></script>
+<script src="services.js?v=2.7.34"></script>
+<script src="owner.js?v=2.7.34"></script>
+<script src="books.js?v=2.7.34"></script>
+<script src="restock.js?v=2.7.34"></script>
+<script src="asks.js?v=2.7.34"></script>
 <script>
 boot();
 if ('serviceWorker' in navigator && location.protocol === 'https:') {

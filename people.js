@@ -58,12 +58,52 @@ VIEWS.customers = async el => {
   const h = () => { if (!el.isConnected) return document.removeEventListener('mm:customers', h); draw(); }; document.addEventListener('mm:customers', h);
   loadCustomers(!S.customers).then(() => { if (el.isConnected) draw(); });
 };
-const CTX_T = { order_link: 'ซื้อ · เพิ่มสมาชิกย้อนหลัง', credit_sale: 'ซื้อเงินเชื่อ', credit_pay: 'ชำระหนี้', credit_pay_void: 'ยกเลิกการชำระหนี้ (คืนเงินบิล)', credit_refund: 'คืนเงิน (เชื่อ)', credit_adjust: 'ปรับยอดค้างชำระ', points_adjust: 'ปรับแต้ม' };
+const CTX_T = { order_link: 'ซื้อ · เพิ่มสมาชิกย้อนหลัง', merge: 'รวมรายชื่อ', credit_sale: 'ซื้อเงินเชื่อ', credit_pay: 'ชำระหนี้', credit_pay_void: 'ยกเลิกการชำระหนี้ (คืนเงินบิล)', credit_refund: 'คืนเงิน (เชื่อ)', credit_adjust: 'ปรับยอดค้างชำระ', points_adjust: 'ปรับแต้ม' };
+// v2.7.34 รวมลูกค้า 2 รายชื่อ (คนเดียวกัน) — เจ้าของ · ทำที่ Google ครั้งเดียว (ต้องมีเน็ต) · ไม่มีงานเพิ่มตอนขาย
+function customerMerge(a, done) {
+  pickCustomer(b => {
+    if (!b) return; if (b.id === a.id) return toast('เลือกรายชื่ออื่นที่จะรวมเข้ามา', 1);
+    let keep = a, from = b;
+    const card = (c, tag, cls) => `<div class="card mgc ${cls}" style="margin:0"><div class="tiny" style="font-weight:700;color:${cls === 'k' ? 'var(--green)' : 'var(--red)'}">${tag}</div><b style="font-size:17px">${esc(c.name)}</b><div class="small muted">${esc(c.phone || 'ไม่มีเบอร์')}</div>
+      <div class="kv small"><span>แต้ม</span><b>${num(c.points)}</b></div><div class="kv small"><span>ยอดค้าง</span><b>${money(num(c.credit))}</b></div><div class="kv small"><span>ซื้อสะสม</span><b>${money(num(c.totalSpent))}</b></div><div class="kv small"><span>มาซื้อ</span><b>${num(c.visits)} ครั้ง</b></div></div>`;
+    const ov = sheet('🔗 รวมรายชื่อลูกค้า', '<div id="mgb"></div>', `<button class="btn ghost grow" id="no">ยกเลิก</button><button class="btn green grow" id="ok">✔ รวมรายชื่อ</button>`);
+    const draw = () => {
+      $('#mgb', ov).innerHTML = `<p class="small muted" style="margin-top:0">คนเดียวกันแต่มี 2 รายชื่อ → รวมแต้ม ยอดค้างเชื่อ ยอดซื้อสะสม จำนวนครั้ง บิลเก่า ประวัติ และสัญญาผ่อน เข้ารายชื่อที่เก็บไว้ แล้วลบอีกรายชื่อ</p>
+        <div style="display:grid;grid-template-columns:1fr auto 1fr;gap:8px;align-items:center">${card(keep, '✓ เก็บรายชื่อนี้', 'k')}<button class="btn ghost" id="sw" title="สลับ">⇄</button>${card(from, '✕ รวมเข้ามาแล้วลบ', 'f')}</div>
+        <div class="alert green small" style="margin-top:10px">หลังรวม: <b>${esc(keep.name)}</b> · แต้ม <b>${num(keep.points) + num(from.points)}</b> · ยอดค้าง <b>${money(num(keep.credit) + num(from.credit))}</b> · ซื้อสะสม <b>${money(num(keep.totalSpent) + num(from.totalSpent))}</b></div>
+        <div class="tiny muted">ย้อนกลับไม่ได้ · ใช้เน็ต ทำครั้งเดียวที่ Google (บิลเยอะอาจใช้เวลาครู่หนึ่ง) · การขายตามปกติไม่ช้าลง</div>`;
+      $('#sw', ov).onclick = () => { [keep, from] = [from, keep]; draw(); };
+    };
+    draw();
+    $('#no', ov).onclick = () => ov.remove();
+    $('#ok', ov).onclick = async () => {
+      if (POS.t.customer && POS.t.customer.id === from.id) return toast(`${from.name} อยู่ในบิลที่กำลังขาย — ชำระหรือล้างบิลก่อน`, 1);
+      const pendBill = ((window.Sync && Sync.box) || []).some(o => o.customerId === from.id || o.customerId === keep.id);
+      if (pendBill) return toast('มีบิลของลูกค้านี้ยังรอส่ง — กด 📤 ส่งบิลค้างก่อน แล้วค่อยรวม', 1);
+      if (S.apiUrl && !navigator.onLine) return toast('ต้องต่อเน็ตก่อนรวมรายชื่อ', 1);
+      try {
+        busy(1, 'กำลังรวมรายชื่อ...');
+        if (CustQ.list.length) await CustQ.flush();
+        if (CustQ.list.length) throw new Error('ยังมีข้อมูลลูกค้ารอส่ง — ลองใหม่อีกครั้ง');
+        const r = await api('customerMerge', { keepId: keep.id, fromId: from.id });
+        const nk = { ...keep, ...(r.customer || {}) };
+        S.customers = (S.customers || []).filter(x => x.id !== from.id).map(x => x.id === keep.id ? nk : x); LS.set('customers', S.customers);
+        const m = LS.get('custTx', {}); delete m[from.id]; delete m[keep.id]; LS.set('custTx', m);
+        ['dayOrders', 'recentOrders'].forEach(k => { const L = LS.get(k, null); if (Array.isArray(L) && L.some(o => o && o.customerId === from.id)) LS.set(k, L.map(o => o && o.customerId === from.id ? { ...o, customerId: keep.id, customerName: keep.name } : o)); });
+        // บิลที่เก็บในเครื่อง (รายงาน/ใบเสร็จ) ย้ายชื่อตาม — ทำเบื้องหลังครั้งเดียว
+        if (window.OStore && OStore.allowed()) setTimeout(() => OStore.tx('o', 'readwrite', st => { const q = st.openCursor(); q.onsuccess = () => { const c = q.result; if (!c) return; const v = c.value; if (v && v.customerId === from.id) c.update({ ...v, customerId: keep.id, customerName: keep.name }); c.continue(); }; }).catch(() => { }), 300);
+        busy(0); ov.remove(); document.dispatchEvent(new Event('mm:customers'));
+        toast(`รวม ${from.name} เข้า ${keep.name} แล้ว · ย้าย ${r.orders || 0} บิล`);
+        done && done(nk);
+      } catch (e) { busy(0); toast(/Unknown|ไม่รู้จัก/i.test(e.message) ? 'ต้องอัปเดต Apps Script (Logic.gs/Code.gs) ก่อน จึงรวมรายชื่อได้' : e.message, 1); }
+    };
+  });
+}
 function customerDetail(c0) {
   const id = c0.id, own = isOwner();
   const cur = () => (S.customers || []).find(x => x.id === id) || c0;
   const ov = sheet(esc(c0.name), `<div id="cdb"></div><div id="cinst"></div><div class="card"><h3>ความเคลื่อนไหว <span id="txs" class="tiny muted" style="font-weight:400"></span></h3><div id="tx"></div></div>`,
-    `<button class="btn ghost grow" id="ed">${I(IC.edit, 16)} แก้ไข</button><button class="btn ghost grow" id="pt">± แต้ม</button>${own ? '<button class="btn ghost grow" id="cr">± ยอดค้าง</button>' : ''}<span id="pyw" style="display:contents"></span>${own ? `<button class="btn ghost" id="rm" title="ลบลูกค้า" style="color:var(--red)">${I(IC.trash, 18)}</button>` : ''}`);
+    `<button class="btn ghost grow" id="ed">${I(IC.edit, 16)} แก้ไข</button><button class="btn ghost grow" id="pt">± แต้ม</button>${own ? '<button class="btn ghost grow" id="cr">± ยอดค้าง</button>' : ''}${own ? '<button class="btn ghost grow" id="mg" title="รวมกับรายชื่ออื่น (คนเดียวกัน 2 ชื่อ)">🔗 รวม</button>' : ''}<span id="pyw" style="display:contents"></span>${own ? `<button class="btn ghost" id="rm" title="ลบลูกค้า" style="color:var(--red)">${I(IC.trash, 18)}</button>` : ''}`);
   $('.sheet', ov).classList.add('cdx');
   ov.dataset.re = 'cu:' + id;   // v2.7.12: ย้อนกลับมาเปิดหน้ารายละเอียดลูกค้านี้ได้
   const pend = () => typeof custPending === 'function' ? custPending(id) : 0;
@@ -133,6 +173,7 @@ function customerDetail(c0) {
       CustQ.push('adjustCredit', { id, credit: v, note }); o2.remove(); toast('ยอดค้างชำระ ' + money(v)); drawTx();
     };
   };
+  const mgb = $('#mg', ov); if (mgb) mgb.onclick = () => customerMerge(cur(), keep => { ov.remove(); customerDetail(keep); });
   const rmb = $('#rm', ov); if (rmb) rmb.onclick = async () => {
     const c = cur(), credit = num(c.credit) + pend();
     const ip = window.Inst ? Inst.view(Inst.cache()).filter(p => p.customerId === id && p.status === 'active') : [];
