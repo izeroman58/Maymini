@@ -508,7 +508,7 @@ html.dark .cit .cdebt b,html.dark .cdred,html.dark .csum .cs-debt .v{color:#FF5C
    May MiniMart — แอปจัดการร้าน (ไฟล์เดียว)
    ========================================================= */
 'use strict';
-const APP_VER = '2.7.35';
+const APP_VER = '2.7.36';
 /* โลโก้ร้าน: ตั้งได้ที่ ตั้งค่า › โลโก้ร้าน (เก็บในฐานข้อมูล) · ไม่ตั้ง = ใช้ไฟล์ logo.png / logo-white.png */
 const Brand = {
   color() { return (window.S && S.settings && S.settings.brandLogo) || 'logo.png'; },      // พื้นสว่าง
@@ -865,13 +865,17 @@ function popMenu(anchor, items, side = 'right', orderKey) {
   return close;
 }
 // v2.7.34: แป้นพิมพ์บนจอเปิดอยู่ → ย้ายหน้าต่างขึ้นไปอยู่ในส่วนที่ยังเห็น · รายการ (.kbl) อยู่เหนือช่องพิมพ์ ตัวที่ตรงที่สุดชิดช่องพิมพ์
+// v2.7.36: Chrome บน Android มีแถบเล็ก (🔑 💳 📍) เหนือแป้นพิมพ์ ซึ่งไม่ถูกนับในพื้นที่ที่มองเห็น → เผื่อไว้
+const KBACC = /Android/i.test(navigator.userAgent) ? 56 : 0;
+// แป้นพิมพ์บนจอเปิด/ปิด → body.kbopen + --kbh (ความสูงที่ยังมองเห็น) ให้แต่ละหน้าใช้จัดเลย์เอาต์
+(() => { const vv = window.visualViewport; if (!vv) return; let was = false; const f = () => { const kb = window.innerHeight - vv.height > 120; if (kb) document.documentElement.style.setProperty('--kbh', Math.round(vv.height - KBACC) + 'px'); if (kb !== was) { was = kb; document.body && document.body.classList.toggle('kbopen', kb); document.dispatchEvent(new Event('mm:kb')); } }; vv.addEventListener('resize', f); })();
 function kbFit(ov) {
   const vv = window.visualViewport; if (!vv) return;
   const off = () => { vv.removeEventListener('resize', f); vv.removeEventListener('scroll', f); };
   const f = () => {
     if (!ov.isConnected) return off();
     const kb = window.innerHeight - vv.height > 120;
-    if (kb) { ov.style.setProperty('--vvh', Math.round(vv.height) + 'px'); ov.style.setProperty('--vvt', Math.round(vv.offsetTop) + 'px'); }
+    if (kb) { ov.style.setProperty('--vvh', Math.round(vv.height - KBACC) + 'px'); ov.style.setProperty('--vvt', Math.round(vv.offsetTop) + 'px'); }
     ov.classList.toggle('kbup', kb);
   };
   vv.addEventListener('resize', f); vv.addEventListener('scroll', f); f();
@@ -4189,24 +4193,24 @@ window.addEventListener('hashchange', () => { if (Nav.ready) return; const v = l
 loadScript('https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.6/JsBarcode.all.min.js', 'JsBarcode').catch(() => { });
 </script>
 <!-- ไฟล์ js ใส่ ?v=เวอร์ชัน เพื่อให้เบราว์เซอร์โหลดของใหม่ทันทีที่อัปเดต (ต้องตรงกับ APP_VER) -->
-<script src="qr.js?v=2.7.35"></script>
-<script src="logic.js?v=2.7.35"></script>
-<script src="cache.js?v=2.7.35"></script>
-<script src="offline.js?v=2.7.35"></script>
-<script src="scanner.js?v=2.7.35"></script>
-<script src="printer.js?v=2.7.35"></script>
-<script src="pos.js?v=2.7.35"></script>
-<script src="idle.js?v=2.7.35"></script>
-<script src="display.js?v=2.7.35"></script>
-<script src="reports.js?v=2.7.35"></script>
-<script src="inventory.js?v=2.7.35"></script>
-<script src="people.js?v=2.7.35"></script>
-<script src="quality.js?v=2.7.35"></script>
-<script src="services.js?v=2.7.35"></script>
-<script src="owner.js?v=2.7.35"></script>
-<script src="books.js?v=2.7.35"></script>
-<script src="restock.js?v=2.7.35"></script>
-<script src="asks.js?v=2.7.35"></script>
+<script src="qr.js?v=2.7.36"></script>
+<script src="logic.js?v=2.7.36"></script>
+<script src="cache.js?v=2.7.36"></script>
+<script src="offline.js?v=2.7.36"></script>
+<script src="scanner.js?v=2.7.36"></script>
+<script src="printer.js?v=2.7.36"></script>
+<script src="pos.js?v=2.7.36"></script>
+<script src="idle.js?v=2.7.36"></script>
+<script src="display.js?v=2.7.36"></script>
+<script src="reports.js?v=2.7.36"></script>
+<script src="inventory.js?v=2.7.36"></script>
+<script src="people.js?v=2.7.36"></script>
+<script src="quality.js?v=2.7.36"></script>
+<script src="services.js?v=2.7.36"></script>
+<script src="owner.js?v=2.7.36"></script>
+<script src="books.js?v=2.7.36"></script>
+<script src="restock.js?v=2.7.36"></script>
+<script src="asks.js?v=2.7.36"></script>
 <script>
 boot();
 if ('serviceWorker' in navigator && location.protocol === 'https:') {

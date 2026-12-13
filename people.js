@@ -8,10 +8,11 @@ VIEWS.customers = async el => {
   // v2.7.11: จำแท็บที่เลือกไว้ · รายการล่าสุดอยู่บนสุด · ยอดค้างเด่น (แดง) · ยอดซื้อสะสม (เขียว)
   let q = '', sort = LS.get('custSort', 'recent'), csort = LS.get('custCSort', 'recent');
   if (!['recent', 'spent', 'points', 'credit'].includes(sort)) sort = 'recent';
-  el.innerHTML = vhead('ฐานลูกค้า', `<button class="btn sm" id="nw">${I(IC.userplus, 18)} เพิ่ม</button>`, 'more') + `
+  el.innerHTML = vhead('ฐานลูกค้า', `<button class="btn sm" id="nw">${I(IC.userplus, 18)} เพิ่ม</button>`, 'more').replace('class="vhead"', 'class="vhead cvh"') + `
     <div class="search"><svg class="s" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg><input autocomplete="off" class="in" id="q" placeholder="ค้นหาชื่อ / เบอร์โทร"></div>
-    <div class="chips" style="margin-top:10px">${[['recent', 'มาล่าสุด'], ['credit', 'ค้างชำระ'], ['spent', 'ยอดซื้อสูงสุด'], ['points', 'แต้มมากสุด']].map(([k, n]) => `<button class="chip ${k === sort ? 'on' : ''}" data-s="${k}">${n}</button>`).join('')}</div>
-    <div id="rkb"></div><div class="grid3 csum" id="sm" style="margin-bottom:10px"></div><div id="chd"></div><div class="list" id="cl"><div class="empty"><span class="spin dark"></span></div></div>`;
+    <div class="chips cvh" style="margin-top:10px">${[['recent', 'มาล่าสุด'], ['credit', 'ค้างชำระ'], ['spent', 'ยอดซื้อสูงสุด'], ['points', 'แต้มมากสุด']].map(([k, n]) => `<button class="chip ${k === sort ? 'on' : ''}" data-s="${k}">${n}</button>`).join('')}</div>
+    <style>body.kbopen .cvh{display:none!important}body.kbopen .list.cvl{max-height:var(--cvl,50vh);overflow:auto}</style>
+    <div id="rkb" class="cvh"></div><div class="grid3 csum cvh" id="sm" style="margin-bottom:10px"></div><div id="chd" class="cvh"></div><div class="list cvl" id="cl"><div class="empty"><span class="spin dark"></span></div></div>`;
   const HUES = [350, 18, 38, 145, 172, 198, 222, 258, 285, 318];
   const hue = n => { let h = 0; for (const ch of String(n || '')) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return HUES[h % HUES.length]; };
   const amt = v => money(v, num(v) % 1 ? 2 : 0);
@@ -49,6 +50,11 @@ VIEWS.customers = async el => {
   };
   const setSort = k => { sort = k; LS.set('custSort', k); $$('[data-s]', el).forEach(x => x.classList.toggle('on', x.dataset.s === k)); draw(); };
   $('#q', el).oninput = e => { q = e.target.value; draw(); };
+  // v2.7.36: แท็บเล็ต/มือถือ แป้นพิมพ์เปิด → ซ่อนการ์ดสรุป/ปุ่มอันดับ แล้วเลื่อนช่องค้นหาขึ้นบนสุด ผลค้นหาไม่ถูกแป้นบัง
+  const unx = () => document.removeEventListener('mm:kb', kbh);
+  const fitL = () => { const cl = $('#cl', el); if (!cl) return; const kh = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--kbh')) || innerHeight; cl.style.setProperty('--cvl', Math.max(120, kh - cl.getBoundingClientRect().top - 8) + 'px'); };
+  const kbh = () => { if (!el.isConnected || S.view !== 'customers') return unx(); if (document.body.classList.contains('kbopen') && document.activeElement === $('#q', el)) setTimeout(() => { try { $('.search', el).scrollIntoView({ block: 'start' }); } catch (e) { } fitL(); }, 60); };
+  document.addEventListener('mm:kb', kbh);
   $$('[data-s]', el).forEach(b => b.onclick = () => setSort(b.dataset.s));
   $('#sm', el).onclick = e => { if (e.target.closest('[data-go="credit"]')) setSort('credit'); };
   $('#nw', el).onclick = () => customerForm(null, () => draw());

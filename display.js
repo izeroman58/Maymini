@@ -181,7 +181,8 @@ const AdPlayer = {
     this.fit = (ads && ads.fit) || 'contain'; this.el.dataset.fit = this.fit;
     if (key === this.key) return list.length > 0;
     this.key = key; this.list = list; this.i = -1; this.fails = 0; clearTimeout(this.t);
-    list.forEach(x => AdFiles.url(x.id).catch(() => { })); // โหลดล่วงหน้าทั้งหมด
+    list.forEach(x => { if (x.t !== 'y') AdFiles.url(x.id).catch(() => { }); }); // โหลดล่วงหน้าทั้งหมด (คลิป YouTube เล่นจากเน็ต)
+    this.ytKill();
     if (list.length) this.next(); else this.el.innerHTML = '';
     return list.length > 0;
   },
@@ -189,6 +190,8 @@ const AdPlayer = {
     clearTimeout(this.t); if (!this.list.length) return;
     if (this.fails >= this.list.length) { this.fails = 0; this.t = setTimeout(() => this.next(), 15000); return; }
     this.i = (this.i + 1) % this.list.length; const it = this.list[this.i], key = this.key;
+    this.ytKill();
+    if (it.t === 'y') return this.playYT(it, key);
     let u; try { u = await AdFiles.url(it.id); } catch (e) { this.fails++; return key === this.key && this.next(); }
     if (key !== this.key) return; this.fails = 0;
     if (it.t === 'v') {
@@ -202,7 +205,27 @@ const AdPlayer = {
       if (this.list.length > 1) this.t = setTimeout(() => this.next(), it.s * 1000);
     }
   },
-  mount(slot) { if (!slot || !this.el) return; slot.appendChild(this.el); const v = this.el.querySelector('video'); if (v) { DispSound.apply(v); if (v.paused) v.play().catch(() => { }); } }
+  // v2.7.36: คลิป YouTube / Shorts แนวตั้งในช่องโฆษณาฝั่งขวา — ซ่อนชื่อคลิป/ปุ่ม (ขยายกรอบเกินบน-ล่าง + แผ่นใสกันแตะ) · จบแล้วไปรายการถัดไป
+  ytKill() { if (this.yt) { try { this.yt.destroy(); } catch (e) { } this.yt = null; } },
+  async playYT(it, key) {
+    const skip = () => { if (key !== this.key) return; this.ytKill(); this.fails++; this.next(); };
+    try { await YTApi.load(); } catch (e) { return skip(); }
+    if (key !== this.key) return;
+    const d = document.createElement('div'), sh = document.createElement('div'), w = document.createElement('div');
+    w.className = 'advyt'; sh.className = 'ytsh'; w.append(d, sh); this.el.replaceChildren(w);
+    let started = 0; const one = this.list.length === 1;
+    this.yt = new YT.Player(d, {
+      videoId: it.yt, host: 'https://www.youtube-nocookie.com', width: '100%', height: '100%',
+      playerVars: { autoplay: 1, mute: 1, controls: 0, playsinline: 1, rel: 0, modestbranding: 1, iv_load_policy: 3, disablekb: 1, fs: 0, cc_load_policy: 0 },
+      events: {
+        onReady: e => { try { e.target.mute(); if (DispSound.want()) { e.target.setVolume(Math.round(DispSound.vol() * 100)); e.target.unMute(); } } catch (er) { } e.target.playVideo(); },
+        onStateChange: e => { if (e.data === 1) { started = 1; this.fails = 0; } if (e.data === 2 && this.yt === e.target) { try { e.target.playVideo(); } catch (er) { } } if (e.data === 0) { if (one) { e.target.seekTo(0); e.target.playVideo(); } else this.next(); } },
+        onError: () => skip()
+      }
+    });
+    this.t = setTimeout(() => { if (!started && key === this.key) skip(); else if (key === this.key && !one) this.t = setTimeout(() => this.next(), 5 * 60000); }, 20000);
+  },
+  mount(slot) { if (!slot || !this.el) return; const det = !this.el.isConnected; slot.appendChild(this.el); const ci = this.list[this.i]; if (det && ci && ci.t === 'y' && this.el.querySelector('.advyt')) { clearTimeout(this.t); this.ytKill(); this.playYT(ci, this.key); } /* กลับมาจากหน้า QR/ชำระเงิน → เล่นคลิป YouTube ต่อ */ const v = this.el.querySelector('video'); if (v) { DispSound.apply(v); if (v.paused) v.play().catch(() => { }); } }
 };
 /* ---------- v2.7.16: เสียงบนจอลูกค้า (เจ้าของตั้งครั้งเดียว ใช้กับจอลูกค้าทุกเครื่อง) ----------
    - เปิด/ปิดเสียง · ระดับเสียง · เงียบระหว่างคิดเงิน (ค่าเริ่มต้น) ให้พนักงานคุยกับลูกค้าได้
@@ -460,6 +483,7 @@ VIEWS.display = (root, hash) => {
    .dsp .adv{flex:1;min-width:0;min-height:0;display:flex;align-items:center;justify-content:center;overflow:hidden}
    .dsp .adv img,.dsp .adv video{width:100%;height:100%;object-fit:contain;display:block}
    .dsp .adv[data-fit=cover] img,.dsp .adv[data-fit=cover] video{object-fit:cover}
+   .dsp .adv .advyt{position:relative;width:100%;height:100%;overflow:hidden}.dsp .adv .advyt iframe{position:absolute;left:0;top:-64px;width:100%!important;height:calc(100% + 128px)!important;pointer-events:none;border:0}.dsp .adv .advyt .ytsh{position:absolute;inset:0;z-index:2}
    .dsp .rp.ad .adx{flex:none;display:flex;flex-wrap:wrap;gap:1vmin;justify-content:center;padding:1vmin}
    .dsp .idl{flex:2;min-width:0}
    @media (orientation:portrait){.dsp .rp.ad{flex:0 0 40%}.dsp .bd{flex-direction:column}.dsp .lst{flex:1}.dsp .rp{flex:none;padding:1.5vmin 3vmin}.dsp .qr img{width:min(64vw,40vh)}}
@@ -614,7 +638,13 @@ VIEWS.display = (root, hash) => {
     const extras = `${num(s.disc) ? `<div class="rx">ส่วนลด ${LB(s.disc)}</div>` : ''}${s.customer ? `<div class="rx"><span class="pill">${esc(s.customer)}</span></div>` : ''}${num(s.cashOut) ? `<div class="co">รับเงินสด ${LB(s.cashOut)}</div>` : ''}`;
     // โฆษณา: แสดงตอนสแกนสินค้า · ตอนรับชำระ/โชว์ QR กลับเป็นยอดเงินตัวใหญ่ตามเดิม
     const showAd = s.mode === 'cart' && !qr && s.ads && AdPlayer.set(s.ads);
-    if (showAd) { bd.innerHTML = `<div class="lst" id="lst"><div class="gr" id="gr"></div><div class="gt"></div></div><div class="rp ad"><div class="adslot" id="ads"></div>${extras ? `<div class="adx">${extras}</div>` : ''}</div>`; AdPlayer.mount($('#ads', root)); }
+    // v2.7.36: สแกนชิ้นถัดไปไม่สร้างช่องโฆษณาใหม่ (เดิมคลิปเริ่มใหม่/กระตุกทุกครั้งที่สแกน — คลิป YouTube โหลดใหม่ทั้งคลิป) → เปลี่ยนเฉพาะรายการสินค้า
+    const rpa = showAd && $('.rp.ad', bd), lst0 = rpa && $('#lst', bd);
+    if (rpa && lst0 && AdPlayer.el && rpa.contains(AdPlayer.el)) {
+      lst0.className = 'lst'; lst0.removeAttribute('style'); lst0.innerHTML = '<div class="gr" id="gr"></div><div class="gt"></div>';
+      const ax = $('.adx', rpa); if (extras) { if (ax) ax.innerHTML = extras; else rpa.insertAdjacentHTML('beforeend', `<div class="adx">${extras}</div>`); } else if (ax) ax.remove();
+    }
+    else if (showAd) { bd.innerHTML = `<div class="lst" id="lst"><div class="gr" id="gr"></div><div class="gt"></div></div><div class="rp ad"><div class="adslot" id="ads"></div>${extras ? `<div class="adx">${extras}</div>` : ''}</div>`; AdPlayer.mount($('#ads', root)); }
     else bd.innerHTML = `<div class="lst" id="lst"><div class="gr" id="gr"></div><div class="gt"></div></div><div class="rp${qr ? ' hasqr' : ''}">${qr || `<div class="rlg">${dispLogoHTML(s.logoMode || 'mark', s.logo || '', s.shop || S.settings.shopName, s.brandW, true)}</div>`}<div class="rl">${s.mode === 'pay' ? 'ยอดที่ต้องชำระ' : 'รวมทั้งหมด'}</div><div class="rv" id="rv">${LB(amt)}</div>${extras}</div>`;
     tt.hidden = true;
     const items = s.items || [];
@@ -1170,19 +1200,21 @@ function adSettings(box) {
      <label class="row small" style="margin-bottom:6px"><input type="checkbox" id="a_idle" ${A.idle !== false ? 'checked' : ''}> แสดงตอนจอว่าง (ยังไม่มีลูกค้า) ด้วย</label>
      <div class="row small" style="gap:14px;margin-bottom:10px;flex-wrap:wrap"><label class="row"><input type="radio" name="a_fit" value="contain" ${A.fit !== 'cover' ? 'checked' : ''}> แสดงทั้งภาพ (ไม่ตัดขอบ)</label><label class="row"><input type="radio" name="a_fit" value="cover" ${A.fit === 'cover' ? 'checked' : ''}> เต็มกรอบ (ตัดขอบเกินออก)</label></div>
      <div id="a_list">${A.items.length ? A.items.map((x, i) => `<div class="row" style="gap:8px;padding:6px 0;border-bottom:1px solid var(--line)">
-        <div data-th="${i}" style="width:48px;height:64px;border-radius:6px;background:var(--red);overflow:hidden;flex:none;display:flex;align-items:center;justify-content:center;color:#fff;font-size:20px">${x.t === 'v' ? '▶' : ''}</div>
-        <div class="grow" style="min-width:0"><div style="font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${x.t === 'v' ? '🎬 ' : '🖼 '}${esc(x.name || 'ไฟล์')}</div><div class="tiny muted">${x.kb ? x.kb.toLocaleString() + ' KB' : ''}${x.t === 'v' ? ' · เล่นจนจบแล้วต่อรายการถัดไป' : ''}</div>
-          ${x.t !== 'v' ? `<label class="tiny row" style="gap:4px;margin-top:2px">แสดง <input autocomplete="off" class="in" type="number" min="3" max="60" data-s="${i}" value="${x.s || 8}" style="width:56px;min-height:30px;padding:2px 6px"> วินาที</label>` : ''}</div>
+        <div data-th="${i}" style="width:48px;height:64px;border-radius:6px;background:var(--red);overflow:hidden;flex:none;display:flex;align-items:center;justify-content:center;color:#fff;font-size:20px">${x.t === 'v' ? '▶' : x.t === 'y' ? '▶' : ''}</div>
+        <div class="grow" style="min-width:0"><div style="font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${x.t === 'v' ? '🎬 ' : x.t === 'y' ? '▶️ YouTube · ' : '🖼 '}${esc(x.name || 'ไฟล์')}</div><div class="tiny muted">${x.kb ? x.kb.toLocaleString() + ' KB' : ''}${x.t === 'v' ? ' · เล่นจนจบแล้วต่อรายการถัดไป' : ''}</div>
+          ${x.t !== 'v' && x.t !== 'y' ? `<label class="tiny row" style="gap:4px;margin-top:2px">แสดง <input autocomplete="off" class="in" type="number" min="3" max="60" data-s="${i}" value="${x.s || 8}" style="width:56px;min-height:30px;padding:2px 6px"> วินาที</label>` : ''}</div>
         <button class="btn ghost sm" data-up="${i}" ${i ? '' : 'disabled'}>▲</button><button class="btn ghost sm" data-dn="${i}" ${i < A.items.length - 1 ? '' : 'disabled'}>▼</button>
         <button class="btn ghost sm" data-rm="${i}" style="color:var(--red)">${I(IC.trash, 16)}</button></div>`).join('') : '<div class="small muted center" style="padding:10px">ยังไม่มีรูป/วิดีโอ</div>'}</div>
      <div class="row" style="gap:8px;margin-top:10px"><label class="btn ghost grow" ${A.items.length >= 10 ? 'style="opacity:.5;pointer-events:none"' : ''}>+ เพิ่มรูปภาพ<input type="file" accept="image/*" id="a_img" hidden multiple></label><label class="btn ghost grow" ${A.items.length >= 10 ? 'style="opacity:.5;pointer-events:none"' : ''}>+ เพิ่มวิดีโอ<input type="file" accept="video/mp4,video/webm" id="a_vid" hidden></label></div>
+     <div class="row" style="gap:8px;margin-top:8px"><input autocomplete="off" class="in grow" id="a_yt" placeholder="วางลิงก์ YouTube / Shorts (คลิปแนวตั้ง)" ${A.items.length >= 10 ? 'disabled' : ''}><button class="btn ghost" id="a_ytb" ${A.items.length >= 10 ? 'disabled' : ''}>+ เพิ่มลิงก์</button></div>
+     <div class="tiny muted" style="margin-top:4px">ลิงก์ YouTube เล่นจากเน็ตทุกครั้ง (ไม่มีเน็ต = ข้ามไปรายการถัดไป) · ไม่โชว์ชื่อคลิป/ปุ่ม · ตอนแสดง QR รับเงินยังเป็นยอดเงิน + QR เต็มแถบเหมือนเดิม</div>
      <div style="display:block;margin-top:10px;background:#F4F7FB;border-radius:10px;padding:10px 12px;font-size:13px;line-height:1.55">
       <b>ขนาดที่แนะนำ</b> (จอลูกค้าไม่เกิน 11 นิ้ว)<br>
       • <b>รูปภาพ</b>: แนวตั้ง สัดส่วน 2:3 เช่น <b>800×1200 px</b> (JPG/PNG) — ระบบย่อให้อัตโนมัติ เหลือไฟล์ละประมาณ 100–250 KB<br>
       • <b>วิดีโอ</b>: MP4 (H.264) แนวตั้ง <b>720×1080</b> ยาว 10–30 วินาที <b>ไม่เกิน 10 MB</b> · เสียงตั้งที่การ์ด 🔊 เสียงบนจอลูกค้า<br>
       • สูงสุด 10 รายการ · ช่องโฆษณากว้างประมาณ 1/3 ของจอ สัดส่วนจริงต่างกันไปตามจอ ถ้าเลือก “แสดงทั้งภาพ” จะไม่ถูกตัดขอบ<br>
       • ไฟล์เก็บใน Google Drive (โฟลเดอร์ “โฆษณาจอลูกค้า”) ไม่ได้เก็บใน Google Sheet จึงไม่ทำให้ฐานข้อมูลหนัก · จอลูกค้าโหลดครั้งเดียวแล้วเก็บไว้ในเครื่อง</div>`;
-    A.items.forEach((x, i) => { if (x.t !== 'v') AdFiles.url(x.id).then(u => { const t = $(`[data-th="${i}"]`, box); if (t) t.innerHTML = `<img src="${u}" style="width:100%;height:100%;object-fit:cover">`; }).catch(() => { }); });
+    A.items.forEach((x, i) => { if (x.t === 'y') { const t = $(`[data-th="${i}"]`, box); if (t) t.innerHTML = `<img src="https://i.ytimg.com/vi/${esc(x.yt)}/hqdefault.jpg" style="width:100%;height:100%;object-fit:cover" onerror="this.remove()">`; return; } if (x.t !== 'v') AdFiles.url(x.id).then(u => { const t = $(`[data-th="${i}"]`, box); if (t) t.innerHTML = `<img src="${u}" style="width:100%;height:100%;object-fit:cover">`; }).catch(() => { }); });
     $('#a_on', box).onchange = e => { A.on = e.target.checked; save(A.on ? (A.items.length ? 'เปิดโฆษณาแล้ว' : 'เปิดแล้ว — เพิ่มรูปหรือวิดีโอด้านล่าง') : 'ปิดโฆษณาแล้ว').catch(er => toast(er.message, 1)); };
     $('#a_idle', box).onchange = e => { A.idle = e.target.checked; save().catch(er => toast(er.message, 1)); };
     $$('[name=a_fit]', box).forEach(r => r.onchange = () => { A.fit = r.value; save().catch(er => toast(er.message, 1)); });
@@ -1192,7 +1224,7 @@ function adSettings(box) {
     $$('[data-dn]', box).forEach(b => b.onclick = () => mv(+b.dataset.dn, +b.dataset.dn + 1));
     $$('[data-rm]', box).forEach(b => b.onclick = async () => {
       const i = +b.dataset.rm, x = A.items[i]; if (!(await confirmDlg(`ลบ “${esc(x.name || 'ไฟล์นี้')}” ออกจากโฆษณา?`, 'ลบ', true))) return;
-      try { busy(1); A.items.splice(i, 1); await save(); api('adDelete', { id: x.id }).catch(() => { }); AdFiles.drop(x.id); busy(0); render(); toast('ลบแล้ว'); } catch (e) { busy(0); toast(e.message, 1); }
+      try { busy(1); A.items.splice(i, 1); await save(); if (x.t !== 'y') { api('adDelete', { id: x.id }).catch(() => { }); AdFiles.drop(x.id); } busy(0); render(); toast('ลบแล้ว'); } catch (e) { busy(0); toast(e.message, 1); }
     });
     const add = async (files, kind) => {
       for (const f of files) {
@@ -1216,6 +1248,12 @@ function adSettings(box) {
     };
     $('#a_img', box).onchange = e => add([...e.target.files], 'i');
     $('#a_vid', box).onchange = e => add([...e.target.files], 'v');
+    $('#a_ytb', box).onclick = async () => {
+      const raw = $('#a_yt', box).value.split(/\s+/).filter(Boolean); let n = 0;
+      for (const u of raw) { const id = ytId(u); if (!id) continue; if (A.items.length >= 10) { toast('ใส่ได้สูงสุด 10 รายการ', 1); break; } if (A.items.some(x => x.t === 'y' && x.yt === id)) continue; A.items.push({ id: 'yt_' + id, t: 'y', yt: id, name: /shorts\//.test(u) ? 'Shorts ' + id : id }); n++; }
+      if (!n) return toast('ลิงก์ไม่ถูกต้อง — ใช้ลิงก์ YouTube (youtube.com/shorts/… · youtu.be/… · youtube.com/watch?v=…)', 1);
+      try { await save(A.on ? `เพิ่มคลิป YouTube ${n} รายการแล้ว` : 'เพิ่มแล้ว — ติ๊ก “เปิดแสดงโฆษณา” เพื่อเริ่มแสดง'); render(); } catch (er) { toast(er.message, 1); }
+    };
   };
   render();
 }

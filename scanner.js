@@ -216,7 +216,7 @@ const Scanner = {
     const busyPort = p => window.RP && RP.port === p;   // พอร์ตที่เครื่องพิมพ์ Bluetooth ตรงใช้อยู่ ไม่แย่ง
     let port = null;
     if (silent) { const ps = (await navigator.serial.getPorts()).filter(p => !busyPort(p) && (bt ? isBt(p) : !isBt(p))); port = ps[0]; if (!port) return false; }
-    else port = await navigator.serial.requestPort(bt ? { allowedBluetoothServiceClassIds: [SPPID], filters: [{ bluetoothServiceClassId: SPPID }] } : undefined);
+    else port = await navigator.serial.requestPort(bt ? { allowedBluetoothServiceClassIds: [SPPID] } : undefined);   // v2.7.36: ไม่กรองด้วย SPP (เครื่องยิงบางรุ่นไม่ประกาศบริการ → รายการว่าง) — แสดงอุปกรณ์ Bluetooth ที่จับคู่ทั้งหมดเหมือนเครื่องพิมพ์ Bluetooth ตรง
     try { await port.open({ baudRate: this.cfg.baud || 9600 }); } catch (e) { if (!/already open/i.test(e.message)) throw new Error(bt ? 'ต่อเครื่องยิงไม่ได้ — ตั้งเครื่องยิงเป็น Bluetooth SPP Mode และจับคู่ในการตั้งค่า Bluetooth ของแท็บเล็ตก่อน แล้วลองใหม่' : e.message); }
     this.port = port; this.setCfg({ serial: true, serialBt: !!bt }); this.readLoop();
     if (!port._mmScan) { port._mmScan = 1; port.addEventListener && port.addEventListener('disconnect', () => { if (this.port === port) { this.port = null; document.dispatchEvent(new Event('mm:scanner')); this._reT(); } }); }
@@ -235,6 +235,8 @@ const Scanner = {
         try {
           for (;;) {
             const { value, done } = await this.reader.read(); if (done) break;
+            // v2.7.36: บันทึกข้อมูลดิบที่เข้ามา (ดูในหน้าเครื่องยิงบาร์โค้ด) — ไว้ตรวจว่าเครื่องยิงส่งอะไรมา
+            try { this.raw = (this.raw || []); this.raw.unshift({ at: new Date(), n: value.length, hex: [...value.slice(0, 40)].map(x => x.toString(16).padStart(2, '0')).join(' '), txt: dec.decode(value.slice(0, 40)).replace(/[\x00-\x1F]/g, c => '‹' + c.charCodeAt(0) + '›') }); this.raw.length = Math.min(this.raw.length, 8); this.rawN = (this.rawN || 0) + value.length; document.dispatchEvent(new Event('mm:scanraw')); } catch (er) { }
             buf += dec.decode(value, { stream: true });
             let m; while ((m = buf.match(/[\r\n]+/))) { const line = buf.slice(0, m.index); buf = buf.slice(m.index + m[0].length); const code = this.clean(line); if (code) { this.history.unshift({ code, len: code.length, ms: 0, avg: 0, term: 'CR/LF', src: this.cfg.serialBt ? 'SPP' : 'Serial', thai: false, at: new Date() }); this.dispatch(code, null, 'Enter', null); } }
             clearTimeout(this.st); this.st = setTimeout(() => { const code = this.clean(buf); buf = ''; if (code.length >= this.cfg.minLen) this.dispatch(code, null, 'idle', null); }, 120);
@@ -276,7 +278,8 @@ VIEWS.scannerset = el => {
      <div class="kv"><span><b>Serial / USB-COM</b></span><span class="small muted right">เครื่องรุ่นเก่า/อุตสาหกรรม ที่ไม่พิมพ์เป็นคีย์บอร์ด — ใช้ Chrome บนคอมพิวเตอร์ แล้วกดเชื่อมต่อด้านล่าง</span></div>
      <div class="kv"><span><b>Bluetooth SPP</b> <span class="tag green">แนะนำ (แท็บเล็ต Android)</span></span><span class="small muted right">ส่งรหัสตรง ไม่ผ่านแป้นพิมพ์ → แป้นบนจอเป็นภาษาไทยก็ยิงได้ครบ และแป้นบนจอขึ้นปกติ · Chrome 138 ขึ้นไป</span></div>
      <div class="alert blue small" style="margin:6px 0"><div>วิธีตั้ง: 1) ยิงบาร์โค้ด <b>"Bluetooth SPP Mode"</b> ในคู่มือเครื่องยิง 2) การตั้งค่า Bluetooth ของแท็บเล็ต › ลบเครื่องยิงชื่อเดิม (HID) แล้วจับคู่ใหม่ 3) กดปุ่ม <b>เชื่อมเครื่องยิง Bluetooth SPP</b> ด้านล่าง › เลือกชื่อเครื่องยิง · อยากกลับแบบเดิม: ยิง "Bluetooth HID mode" แล้วกดเลิกเชื่อม</div></div>
-     <div class="row wrap" style="margin-top:10px;gap:8px"><span class="grow small" id="sst"></span><button class="btn sm green" id="sbt">${I(IC.wifi, 16)} เชื่อมเครื่องยิง Bluetooth SPP</button><button class="btn sm ghost" id="scon">${I(IC.wifi, 16)} เชื่อมต่อแบบ Serial</button></div></div>
+     <div class="row wrap" style="margin-top:10px;gap:8px"><span class="grow small" id="sst"></span><button class="btn sm green" id="sbt">${I(IC.wifi, 16)} เชื่อมเครื่องยิง Bluetooth SPP</button><button class="btn sm ghost" id="scon">${I(IC.wifi, 16)} เชื่อมต่อแบบ Serial</button></div>
+     <div id="sraw" class="tiny muted" style="margin-top:8px"></div></div>
    <div class="card"><h3>ตั้งค่า (เฉพาะเครื่องนี้)</h3>
      <label class="f"><span>ช่วงห่างสูงสุดระหว่างตัวอักษร: <b id="gv">${c.maxGap}</b> มิลลิวินาที</span><input type="range" id="gap" min="15" max="150" step="5" value="${c.maxGap}" style="width:100%"><div class="tiny muted">ถ้ายิงแล้วบางครั้งไม่ติด/ได้เลขไม่ครบ ให้เพิ่มค่านี้ (เครื่อง Bluetooth บางรุ่นส่งช้า) · ถ้าพิมพ์มือแล้วระบบเข้าใจผิดว่าเป็นการยิง ให้ลดค่า</div></label>
      <div class="grid2"><label class="f"><span>ความยาวขั้นต่ำของบาร์โค้ด</span><input autocomplete="off" class="in" type="number" id="min" min="2" max="20" value="${c.minLen}"></label><label class="f"><span>Baud rate (Serial)</span><select class="in" id="baud">${[9600, 19200, 38400, 57600, 115200].map(b => `<option ${b == c.baud ? 'selected' : ''}>${b}</option>`).join('')}</select></label></div>
@@ -301,10 +304,12 @@ VIEWS.scannerset = el => {
       if (Scanner.port || Scanner.cfg.serial) { await Scanner.serialDisconnect(); st(); return; }
       if (!Scanner.serialOK) return toast('Chrome เครื่องนี้ยังเชื่อม Bluetooth SPP ไม่ได้ — อัปเดต Chrome ใน Play Store (ต้องเวอร์ชัน 138 ขึ้นไป)', 1);
       await Scanner.serialConnect(false, true); toast('เชื่อมเครื่องยิงแล้ว — ลองยิงบาร์โค้ดได้เลย');
-    } catch (e) { if (e.name !== 'NotFoundError') toast(e.message, 1); }
+    } catch (e) { toast(e.name === 'NotFoundError' ? 'ไม่ได้เลือกเครื่องยิง — ถ้ารายการว่าง: จับคู่ "BarCode Scanner spp" ในการตั้งค่า Bluetooth ให้อยู่ในหัวข้อ "อุปกรณ์ที่จับคู่" ก่อน (ขึ้นว่าไม่สามารถเชื่อมต่อได้ = ปกติ)' : e.message, 1); }
     st();
   };
-  const h = () => st(); document.addEventListener('mm:scanner', h); S.cleanup = () => document.removeEventListener('mm:scanner', h);
+  const rw = () => { const R = Scanner.raw || []; $('#sraw', el).innerHTML = Scanner.port ? `ข้อมูลที่เครื่องยิงส่งมาทาง SPP/Serial: <b>${Scanner.rawN || 0}</b> ไบต์${R.length ? '<br>' + R.slice(0, 4).map(r => `${r.at.toLocaleTimeString('th-TH')} · ${r.n} ไบต์ · ${esc(r.txt)} <span style="opacity:.6">[${r.hex}]</span>`).join('<br>') : ' — ยังไม่มีข้อมูลเข้ามา (ยิงแล้วยังเป็น 0 = เครื่องยิงยังไม่ได้ส่งมาที่แอป)'}` : ''; };
+  const h = () => { st(); rw(); }; document.addEventListener('mm:scanner', h); document.addEventListener('mm:scanraw', rw); rw();
+  S.cleanup = () => { document.removeEventListener('mm:scanner', h); document.removeEventListener('mm:scanraw', rw); };
   const drawHist = () => {
     const H = Scanner.history;
     $('#hist', el).innerHTML = H.length ? `<table class="t"><tr><th>บาร์โค้ด</th><th>สินค้า</th><th class="right">ตัว</th><th class="right">เครื่องยิงส่ง</th><th class="right">ระบบแสดง</th><th>จบด้วย</th></tr>${H.slice(0, 12).map(x => { const f = findByCode(x.code); return `<tr><td class="num">${esc(x.code)}${x.thai ? ' <span class="tag amber">แป้นไทย→แก้แล้ว</span>' : ''}</td><td>${f ? esc(f.p.name) : '<span class="muted">ไม่พบ</span>'}</td><td class="right">${x.len}</td><td class="right">${x.src === 'Serial' ? 'Serial' : x.ms + 'ms'}</td><td class="right">${x.show != null ? x.show + 'ms' : x.ui != null ? x.ui + 'ms' : '—'}</td><td>${x.term === 'idle' ? 'ไม่มี Enter' : x.term}</td></tr>`; }).join('')}</table>` : '<div class="muted small">ยังไม่มีการยิง</div>';
