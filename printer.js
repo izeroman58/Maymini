@@ -171,7 +171,8 @@ const RP = {
       let port = null;
       if (silent) {
         const ps = await navigator.serial.getPorts();
-        port = ps.find(p => { try { return !!p.getInfo().bluetoothServiceClassId; } catch (e) { return false; } }) || ps[0] || null;
+        const free = ps.filter(p => !(window.Scanner && Scanner.port === p));   // v2.7.35: ไม่แย่งพอร์ตของเครื่องยิงโหมด SPP
+        port = free.find(p => { try { return !!p.getInfo().bluetoothServiceClassId; } catch (e) { return false; } }) || free[0] || null;
         if (!port) return false;
       }
       if (!port) port = await navigator.serial.requestPort({ allowedBluetoothServiceClassIds: [SPP] });
