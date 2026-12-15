@@ -692,7 +692,8 @@ var Logic = (function () {
     need(db, u, 'customers');
     var tx = db.read('CustomerTx', {}).filter(function (t) { return t.customerId === id; }), refs = {};
     tx.forEach(function (t) { if (t.ref) refs[t.ref] = 1; });
-    var od = []; try { od = db.read('Orders', { match: ['customerId', id], last: 40 }); } catch (e) { }
+    // v2.7.41: อ่านเฉพาะคอลัมน์ที่ใช้ (ไม่อ่านรายการสินค้า) — เร็วขึ้นมากเมื่อตารางบิลใหญ่
+    var od = []; try { od = db.read('Orders', { match: ['customerId', id], last: 40, cols: ['id', 'date', 'customerId', 'total', 'payments', 'payType', 'pointsEarned', 'pointsUsed', 'status'] }); } catch (e) { }
     od.forEach(function (o) {
       if (!o || refs[o.id] || String(o.customerId) !== String(id)) return;
       var ps = J(o.payments, []), pay = ps.length ? ps.filter(function (p) { return n(p.amount); }).map(function (p) { return p.type; }).join(',') : String(o.payType || '');

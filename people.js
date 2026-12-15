@@ -215,14 +215,18 @@ function customerDetail(c0) {
     }, { min: 0 });
     const h2 = $('.sh h3', ov); if (h2 && h2.textContent !== c.name) h2.textContent = c.name;
   };
+  let locO = null, loading = false;
   const drawTx = () => {
     if (!ov.isConnected) return;
     let tx = (LS.get('custTx', {})[id] || []);
     // v2.7.38: บิลซื้อเงินสด/โอน ที่ยังรอส่ง (ในเครื่อง) ก็แสดงด้วย
+    // v2.7.41: + บิลจากข้อมูลยอดขายในเครื่อง (เครื่องที่ดูรายงานได้ เก็บบิล 13 เดือน) → เห็นประวัติทันทีไม่ต้องรอ Google
     const refs = new Set(tx.map(t => t.ref).filter(Boolean)), J = (v, d) => { try { return typeof v === 'string' ? (v ? JSON.parse(v) : d) : (v || d); } catch (e) { return d; } };
-    const loc = ((window.Sync && Sync.box) || []).filter(o => o.customerId === id && !refs.has(o.id) && !(J(o.payments, []).some(p => p.type === 'credit' && num(p.amount))))
-      .map(o => ({ id: 'o:' + o.id, date: o.date, type: 'buy', total: o.total, pay: J(o.payments, []).filter(p => num(p.amount)).map(p => p.type).join(',') || o.payType, points: o.pointsEarned, used: o.pointsUsed, ref: o.id, _local: 1 }));
-    if (loc.length) tx = loc.concat(tx).sort((a, b) => String(b.date).localeCompare(String(a.date)));
+    const mk = (o, pend) => ({ id: 'o:' + o.id, date: o.date, type: o.status === 'refund' ? 'buy_refund' : 'buy', total: o.total, pay: J(o.payments, []).filter(p => num(p.amount)).map(p => p.type).join(',') || o.payType, points: o.pointsEarned, used: o.pointsUsed, ref: o.id, st: o.status || '', _local: pend ? 1 : 0 });
+    const loc = ((window.Sync && Sync.box) || []).filter(o => o.customerId === id && !refs.has(o.id) && !(J(o.payments, []).some(p => p.type === 'credit' && num(p.amount)))).map(o => mk(o, 1));
+    loc.forEach(t => refs.add(t.ref));
+    const os = (locO || []).filter(o => !refs.has(o.id)).slice(0, 60).map(o => mk(o));
+    tx = loc.concat(os, tx).sort((a, b) => String(b.date).localeCompare(String(a.date)));
     const oref = t => t.ref && !/^Q/.test(t.ref) && !/^PAY-/.test(t.ref) ? t.ref : '';
     const PN = window.PAYN || { cash: 'เงินสด', transfer: 'โอน/สแกนจ่าย', welfare: 'บัตรสวัสดิการ', credit: 'เงินเชื่อ' };
     // v2.7.40: สีเหมือนหน้าใบเสร็จ — เงินสด/โอน/สแกนจ่าย/สวัสดิการ สีเขียว · เงินเชื่อ สีแดง
@@ -231,17 +235,23 @@ function customerDetail(c0) {
       : t.type === 'buy_refund' ? 'คืนสินค้า' : (CTX_T[t.type] || t.type);
     const pts = t => (num(t.points) ? ` · +${num(t.points)} แต้ม` : '') + (num(t.used) ? ` · ใช้ ${num(t.used)} แต้ม` : '');
     const val = t => t.type === 'buy' || t.type === 'buy_refund' ? `<b style="color:${t.type === 'buy_refund' || t.st === 'refunded' ? 'var(--ink3)' : hasCr(t) ? 'var(--red)' : 'var(--green)'}">${money(t.total)}` : `<b style="${num(t.amount) > 0 ? 'color:var(--red)' : num(t.amount) < 0 ? 'color:var(--green)' : ''}">${t.amount ? money(t.amount) : (num(t.points) > 0 ? '+' : '') + t.points + ' แต้ม'}`;
-    $('#tx', ov).innerHTML = tx.length ? tx.slice(0, 60).map(t => `<div class="kv ctx${oref(t) ? ' go' : ''}" ${oref(t) ? `data-o="${esc(t.ref)}" data-d="${esc(t.date)}"` : ''}><span>${lab(t)}${t._local ? ' <span class="tag gray" style="font-size:10px">รอส่ง</span>' : ''}<div class="tiny muted">${esc(String(t.date).replace('T', ' ').slice(0, 16))} ${/^Q/.test(t.ref || '') ? '' : esc(t.ref || '')} ${esc(t.note || '')}${t.type === 'buy' ? pts(t) : ''}</div></span>${val(t)}${oref(t) ? ' <span class="muted" style="font-weight:400">›</span>' : ''}</b></div>`).join('') : '<div class="muted small">ยังไม่มีประวัติ</div>';
+    $('#tx', ov).innerHTML = tx.length ? tx.slice(0, 60).map(t => `<div class="kv ctx${oref(t) ? ' go' : ''}" ${oref(t) ? `data-o="${esc(t.ref)}" data-d="${esc(t.date)}"` : ''}><span>${lab(t)}${t._local ? ' <span class="tag gray" style="font-size:10px">รอส่ง</span>' : ''}<div class="tiny muted">${esc(String(t.date).replace('T', ' ').slice(0, 16))} ${/^Q/.test(t.ref || '') ? '' : esc(t.ref || '')} ${esc(t.note || '')}${t.type === 'buy' ? pts(t) : ''}</div></span>${val(t)}${oref(t) ? ' <span class="muted" style="font-weight:400">›</span>' : ''}</b></div>`).join('') : `<div class="muted small">${loading ? '<span class="spin dark"></span> กำลังโหลดประวัติ…' : 'ยังไม่มีประวัติ'}</div>`;
   };
   // แตะรายการที่มาจากบิล → เปิดใบเสร็จดูว่าซื้ออะไร
   $('#tx', ov).onclick = e => { const r = e.target.closest('[data-o]'); if (r) openOrderById(r.dataset.o, r.dataset.d); };
   paint(); drawTx(); document.addEventListener('mm:customers', paint);
-  // ประวัติ: แสดงที่เก็บไว้ในเครื่องก่อน แล้วดึงเฉพาะของลูกค้าคนนี้เบื้องหลัง
+  // ประวัติ: แสดงที่เก็บไว้ในเครื่องก่อน (ประวัติที่เคยโหลด + บิลในเครื่อง) แล้วดึงเฉพาะของลูกค้าคนนี้เบื้องหลัง
+  if (window.OStore && OStore.allowed()) OStore.byCustomer(id).then(L => { locO = L; if (ov.isConnected) drawTx(); }).catch(() => { });
   $('#txs', ov).textContent = '⟳ กำลังอัปเดต';
-  const pullTx = () => api('customerTx', { id, limit: 60 }).then(r => {
-    const m = LS.get('custTx', {}), loc = CustQ.list.length ? (m[id] || []).filter(t => t._local) : []; m[id] = loc.concat(r.rows || []); LS.set('custTx', m);
+  const pullTx = () => { loading = true; drawTx(); return api('customerTx', { id, limit: 60 }).then(r => {
+    // เก็บไว้ในเครื่อง (สูงสุด 80 คนล่าสุดที่เปิดดู) ครั้งหน้าเปิดแล้วเห็นทันที
+    const m = LS.get('custTx', {}), loc = CustQ.list.length ? (m[id] || []).filter(t => t._local) : []; delete m[id]; m[id] = loc.concat(r.rows || []);
+    const ks = Object.keys(m); if (ks.length > 80) ks.slice(0, ks.length - 80).forEach(k => delete m[k]);
+    LS.set('custTx', m); loading = false;
     if (ov.isConnected) { drawTx(); $('#txs', ov).textContent = ''; }
-  }).catch(e => { if (ov.isConnected) $('#txs', ov).textContent = e.offline ? '(ออฟไลน์ — แสดงข้อมูลในเครื่อง)' : ''; });
+  }).catch(e => { loading = false; if (!ov.isConnected) return; drawTx();
+    const t = $('#txs', ov); t.innerHTML = (navigator.onLine === false ? '(ออฟไลน์ — แสดงข้อมูลในเครื่อง)' : e.offline ? '(Google ตอบช้า — แสดงข้อมูลในเครื่อง)' : '(โหลดไม่สำเร็จ)') + ' <a href="#" style="color:var(--blue,#1565C0)">ลองใหม่</a>';
+    $('a', t).onclick = ev => { ev.preventDefault(); t.textContent = '⟳ กำลังอัปเดต'; pullTx(); }; }); };
   (CustQ.list.length ? CustQ.flush() : Promise.resolve()).then(pullTx);
   const qh = () => { if (!ov.isConnected) return document.removeEventListener('mm:custq', qh); if (!CustQ.list.length) pullTx(); }; document.addEventListener('mm:custq', qh);
   if (window.Inst) Inst.list().then(L => { const mine = L.filter(p => p.customerId === id && p.status === 'active'), b = $('#cinst', ov); if (!b || !mine.length) return;

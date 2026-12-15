@@ -104,8 +104,14 @@ const OStore = {
     if (this.dbp) return this.dbp;
     return this.dbp = new Promise(res => {
       try {
-        const r = indexedDB.open('mm-orders', 1);
-        r.onupgradeneeded = () => { const s = r.result.createObjectStore('o', { keyPath: 'id' }); s.createIndex('date', 'date'); r.result.createObjectStore('m'); };
+        // v2.7.41: รุ่น 2 เพิ่มดัชนีลูกค้า (ดูประวัติซื้อของลูกค้าจากในเครื่องได้ทันที) — ข้อมูลเดิมอยู่ครบ
+        const r = indexedDB.open('mm-orders', 2);
+        r.onupgradeneeded = () => {
+          const d = r.result, s = d.objectStoreNames.contains('o') ? r.transaction.objectStore('o') : d.createObjectStore('o', { keyPath: 'id' });
+          if (!s.indexNames.contains('date')) s.createIndex('date', 'date');
+          if (!s.indexNames.contains('cust')) s.createIndex('cust', 'customerId');
+          if (!d.objectStoreNames.contains('m')) d.createObjectStore('m');
+        };
         r.onsuccess = () => res(r.result); r.onerror = () => res(null);
       } catch (e) { res(null); }
     });
@@ -132,6 +138,13 @@ const OStore = {
     return rows.length;
   },
   async count() { return (await this.tx('o', 'readonly', s => s.count())) || 0; },
+  // v2.7.41: บิลของลูกค้าคนหนึ่ง (จากในเครื่อง · ใหม่สุดก่อน)
+  async byCustomer(id) {
+    if (!id) return [];
+    const m = await this.getMeta(); if (!m.from) return [];
+    const L = await this.db().then(db => db ? new Promise(res => { try { const q = db.transaction('o').objectStore('o').index('cust').getAll(String(id)); q.onsuccess = () => res(q.result || []); q.onerror = () => res([]); } catch (e) { res([]); } }) : []);
+    return L.sort((a, b) => String(b.date).localeCompare(String(a.date)));
+  },
   // ดึงบิลใหม่ (2 วันล่าสุด) — ถ้าเปลี่ยนแจ้งหน้าให้วาดใหม่
   sync(force) {
     if (!this.allowed() || (typeof Net !== 'undefined' && !Net.ok && !force)) return Promise.resolve(false);
