@@ -57,7 +57,8 @@ const SPR = {
 VIEWS.customers = async el => {
   if (!can('customers')) return ownerOnly(el);
   // v2.7.11: จำแท็บที่เลือกไว้ · รายการล่าสุดอยู่บนสุด · ยอดค้างเด่น (แดง) · ยอดซื้อสะสม (เขียว)
-  let q = '', sort = LS.get('custSort', 'recent'), csort = LS.get('custCSort', 'recent');
+  // v2.7.39: กดแท็บ = เรียงตามค่านั้นจากมากไปน้อยทันที (ค้างชำระ → ค้างมากสุดบนสุด) · "ล่าสุดก่อน" ยังสลับได้ในแท็บค้างชำระ
+  let q = '', sort = LS.get('custSort', 'recent'), csort = 'amount';
   let per = SPR.cur(), pmap = null, pkey = '', pbusy = false, perr = '';   // v2.7.38: ช่วงเดือนของ "ยอดซื้อสูงสุด"
   const loadPer = () => { if (per === 'all' || pbusy) return; const k = per; pbusy = true; perr = ''; SPR.get(k).then(m => { pbusy = false; if (k !== per) return loadPer(); pmap = m; pkey = k; if (el.isConnected && S.view === 'customers') draw(); }, e => { pbusy = false; perr = e.offline ? 'ออฟไลน์ — ดูยอดตามเดือนไม่ได้ ตอนนี้แสดงยอดสะสมทั้งหมด' : e.message; if (el.isConnected && S.view === 'customers') draw(); }); };
   if (!['recent', 'spent', 'points', 'credit'].includes(sort)) sort = 'recent';
@@ -99,8 +100,8 @@ VIEWS.customers = async el => {
     const slot = $(wide ? '#perw' : '#perm', el); if (pb.parentNode !== slot) slot.appendChild(pb);
     if (hasPer && !pOK && !perr) loadPer();
     $('#chd', el).innerHTML = (hasPer && perr ? `<div class="small" style="color:var(--red);margin:0 2px 8px">${esc(perr)}</div>` : '') + (sort === 'credit' ? `<div class="row" style="gap:8px;margin:0 2px 8px;align-items:center"><div class="grow small">ค้างชำระ <b>${res.length}</b> คน · รวม <b class="cdred">${baht(res.reduce((s2, c) => s2 + cr(c), 0))}</b></div>
-      <div class="seg" id="csg" style="min-height:0;padding:2px">${[['recent', 'ล่าสุดก่อน'], ['amount', 'ค้างมากสุด']].map(([k, n]) => `<button data-c="${k}" class="${csort === k ? 'on' : ''}" style="min-height:30px;padding:0 12px;white-space:nowrap">${n}</button>`).join('')}</div></div>` : '');
-    $$('#csg [data-c]', el).forEach(b => b.onclick = () => { csort = b.dataset.c; LS.set('custCSort', csort); draw(); });
+      <div class="seg" id="csg" style="min-height:0;padding:2px">${[['amount', 'ค้างมากสุด'], ['recent', 'ล่าสุดก่อน']].map(([k, n]) => `<button data-c="${k}" class="${csort === k ? 'on' : ''}" style="min-height:30px;padding:0 12px;white-space:nowrap">${n}</button>`).join('')}</div></div>` : '');
+    $$('#csg [data-c]', el).forEach(b => b.onclick = () => { csort = b.dataset.c; draw(); toTop(); });
     const sub = c => { const l = la(c); return (sort === 'recent' || sort === 'credit') && l ? `<div class="m cl2">🕒 ${rel(l)}</div>` : ''; };
     const av = c => `<div class="av cav" style="--h:${hue(c.name)}">${esc(Array.from(c.name || '?')[0])}</div>`;
     const dv = d => d > 0 ? `<b class="cr2">${baht(d)}</b>` : `<b class="c0">฿0</b>`;
@@ -130,7 +131,9 @@ VIEWS.customers = async el => {
     $$('#cl .cth [data-s]', el).forEach(x => x.onclick = () => setSort(x.dataset.s));
     $('#rkb', el).innerHTML = sort === 'spent' || sort === 'points' ? `<button class="btn block rkbtn" onclick="go('rank','${sort}')">🏆 ทำภาพอันดับลูกค้า${sort === 'spent' ? 'ยอดซื้อสูงสุด' : 'แต้มสูงสุด'}</button>` : '';
   };
-  const setSort = k => { sort = k; LS.set('custSort', k); $$('.chips [data-s]', el).forEach(x => x.classList.toggle('on', x.dataset.s === k)); draw(); };
+  // เปลี่ยนการเรียง → เลื่อนกลับขึ้นไปให้เห็นอันดับแรกทันที
+  const toTop = () => { const c = $('#cl', el); if (c && c.getBoundingClientRect().top < 60) { try { $('.chips', el).scrollIntoView({ block: 'start' }); } catch (e) { } } };
+  const setSort = k => { sort = k; if (k === 'credit') csort = 'amount'; LS.set('custSort', k); $$('.chips [data-s]', el).forEach(x => x.classList.toggle('on', x.dataset.s === k)); draw(); toTop(); };
   $('#q', el).oninput = e => { q = e.target.value; draw(); };
   // v2.7.36: แท็บเล็ต/มือถือ แป้นพิมพ์เปิด → ซ่อนการ์ดสรุป/ปุ่มอันดับ แล้วเลื่อนช่องค้นหาขึ้นบนสุด ผลค้นหาไม่ถูกแป้นบัง
   const unx = () => document.removeEventListener('mm:kb', kbh);
