@@ -686,9 +686,30 @@ var Logic = (function () {
     return { removed: 1 };
   }
   // ประวัติของลูกค้าคนเดียว (ไม่ต้องส่งทั้งตาราง)
+  // v2.7.38: รวมบิลซื้อทุกแบบ (เงินสด / โอน / สวัสดิการ) ของลูกค้า 40 บิลล่าสุดด้วย — อ่านเฉพาะแถวของลูกค้าคนนี้ ไม่อ่านทั้งตาราง
+  //          บิลที่มีรายการเงินเชื่อ/เพิ่มสมาชิกย้อนหลังอยู่แล้ว (ref = เลขบิล) ไม่แสดงซ้ำ
   function customerTx(db, u, id, limit) {
     need(db, u, 'customers');
-    return db.read('CustomerTx', {}).filter(function (t) { return t.customerId === id; }).sort(function (a, b) { return String(b.date).localeCompare(String(a.date)); }).slice(0, n(limit) || 60);
+    var tx = db.read('CustomerTx', {}).filter(function (t) { return t.customerId === id; }), refs = {};
+    tx.forEach(function (t) { if (t.ref) refs[t.ref] = 1; });
+    var od = []; try { od = db.read('Orders', { match: ['customerId', id], last: 40 }); } catch (e) { }
+    od.forEach(function (o) {
+      if (!o || refs[o.id] || String(o.customerId) !== String(id)) return;
+      var ps = J(o.payments, []), pay = ps.length ? ps.filter(function (p) { return n(p.amount); }).map(function (p) { return p.type; }).join(',') : String(o.payType || '');
+      tx.push({ id: 'o:' + o.id, date: o.date, customerId: id, type: o.status === 'refund' ? 'buy_refund' : 'buy', amount: '', total: String(n(o.total)), pay: pay, points: String(n(o.pointsEarned)), used: String(n(o.pointsUsed)), ref: o.id, st: o.status || '', note: '' });
+    });
+    return tx.sort(function (a, b) { return String(b.date).localeCompare(String(a.date)); }).slice(0, n(limit) || 60);
+  }
+
+  // v2.7.38: ยอดซื้อของลูกค้าแต่ละคนในช่วงวันที่ (จัดอันดับยอดซื้อตามเดือน) — อ่านเฉพาะช่วงวันที่ และเฉพาะ 4 คอลัมน์
+  function custSpend(db, u, from, to) {
+    need(db, u, 'customers');
+    var rows = db.read('Orders', { from: String(from || ''), to: String(to || '\uffff'), cols: ['date', 'customerId', 'total', 'status'] }), m = {};
+    rows.forEach(function (o) {
+      var id = o.customerId; if (!id) return;
+      var r = m[id] || (m[id] = { id: id, spent: 0, visits: 0 }); r.spent += n(o.total); if (o.status !== 'refund') r.visits++;
+    });
+    return Object.keys(m).map(function (k) { var r = m[k]; r.spent = Math.round(r.spent * 100) / 100; return r; }).filter(function (r) { return r.spent > 0; });
   }
 
   // ---------- time clock ----------
@@ -799,6 +820,7 @@ var Logic = (function () {
       case 'adjustCredit': return adjustCredit(db, u, p.id, p.credit, p.note, p.opId);
       case 'customerRemove': return customerRemove(db, u, p.id, p.force);
       case 'customerTx': return { rows: customerTx(db, u, p.id, p.limit) };
+      case 'custSpend': return { rows: custSpend(db, u, p.from, p.to) };
       case 'instCancel': return instCancel(db, u, p.id, p.note);
       case 'adjustPoints': return adjustPoints(db, u, p.id, p.points, p.note, p.opId);
       case 'orderSetCustomer': return orderSetCustomer(db, u, p.id, p.customerId, p.opId);

@@ -3,16 +3,69 @@
    ========================================================= */
 'use strict';
 /* ---------- ฐานลูกค้า ---------- */
+/* v2.7.38: ยอดซื้อลูกค้าตามช่วงเดือน (ใช้ทั้งหน้าฐานลูกค้า › ยอดซื้อสูงสุด และภาพอันดับ)
+   key: 'all' = สะสมทั้งหมด · 'm:YYYY-MM' = เดือน · 'r3'/'r6' = 3/6 เดือนล่าสุด · 'y:YYYY' = ทั้งปี · 'c:YYYY-MM:YYYY-MM' = กำหนดเอง */
+const SPR = {
+  mem: {},
+  ym(d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); },
+  back(n) { const d = new Date(todayISO() + 'T12:00:00'); d.setDate(1); d.setMonth(d.getMonth() - n); return this.ym(d); },
+  mName(ym, full) { const [y, m] = ym.split('-').map(Number); return (full ? TH_MF : TH_M)[m - 1] + ' ' + (y + 543); },
+  range(k) {
+    const cur = this.back(0);
+    if (/^m:/.test(k)) return [k.slice(2), k.slice(2)];
+    if (k === 'r3') return [this.back(2), cur]; if (k === 'r6') return [this.back(5), cur];
+    if (/^y:/.test(k)) return [k.slice(2) + '-01', k.slice(2) + '-12'];
+    if (/^c:/.test(k)) { let [a, b] = k.slice(2).split(':'); if (a > b) [a, b] = [b, a]; return [a, b]; }
+    return null;
+  },
+  label(k, full) {
+    const r = this.range(k); if (!r) return 'สะสมทั้งหมด';
+    if (/^y:/.test(k)) return 'ปี ' + (+k.slice(2) + 543);
+    return r[0] === r[1] ? (full ? 'เดือน' : '') + this.mName(r[0], full) : this.mName(r[0], full) + ' – ' + this.mName(r[1], full);
+  },
+  opts() {
+    const y = +todayISO().slice(0, 4), L = [['all', 'สะสมทั้งหมด']];
+    for (let i = 0; i < 12; i++) { const m = this.back(i); L.push(['m:' + m, (i === 0 ? 'เดือนนี้ · ' : i === 1 ? 'เดือนที่แล้ว · ' : '') + this.mName(m, 1)]); }
+    L.push(['r3', '3 เดือนล่าสุด'], ['r6', '6 เดือนล่าสุด'], ['y:' + y, 'ทั้งปี ' + (y + 543)], ['y:' + (y - 1), 'ทั้งปี ' + (y + 542)], ['c', 'กำหนดเอง (เลือกเดือนเริ่ม–สิ้นสุด)…']);
+    return L;
+  },
+  // ตัวเลือก + ช่องเดือนกำหนดเอง · cb(key) เมื่อเปลี่ยน
+  ui(box, k, cb) {
+    const isC = /^c:/.test(k), cr = isC ? this.range(k) : [this.back(2), this.back(0)];
+    box.innerHTML = `<select class="in spr" style="min-height:38px;padding:4px 10px;font-size:15px">${this.opts().map(([v, n]) => `<option value="${v}"${(isC ? 'c' : k) === v ? ' selected' : ''}>${n}</option>`).join('')}</select>
+      <span class="sprc row" style="gap:6px;align-items:center;${isC ? '' : 'display:none'}"><input type="month" class="in" style="min-height:38px;padding:4px 8px" value="${cr[0]}" max="${this.back(0)}"> ถึง <input type="month" class="in" style="min-height:38px;padding:4px 8px" value="${cr[1]}" max="${this.back(0)}"></span>`;
+    const sel = $('.spr', box), [a, b] = $$('input[type=month]', box), c = $('.sprc', box);
+    const fire = () => { const v = sel.value === 'c' ? 'c:' + (a.value || this.back(2)) + ':' + (b.value || this.back(0)) : sel.value; c.style.display = sel.value === 'c' ? '' : 'none'; LS.set('custPer', v); cb(v); };
+    sel.onchange = fire; a.onchange = b.onchange = fire;
+  },
+  cur() { const k = LS.get('custPer', 'all'); return this.range(k) || k === 'all' ? k : 'all'; },
+  // {id:{spent,visits}} · เก็บไว้ชั่วคราว (เดือนที่ผ่านไปแล้ว 6 ชม. · ช่วงที่รวมเดือนนี้ 3 นาที) + บิลที่ยังรอส่งในเครื่อง
+  async get(k) {
+    const r = this.range(k); if (!r) return null;
+    const from = r[0] + '-01', to = r[1] + '-32', past = r[1] < this.back(0), ttl = past ? 6 * 36e5 : 3 * 6e4;
+    let hit = this.mem[k] || (LS.get('custSpend', {})[k]);
+    if (!hit || Date.now() - hit.at > ttl) {
+      try { const res = await api('custSpend', { from, to }); hit = { at: Date.now(), rows: res.rows || [] }; }
+      catch (e) { if (!hit) throw e; }
+      this.mem[k] = hit; try { const all = LS.get('custSpend', {}); all[k] = hit; Object.keys(all).filter(x => Date.now() - all[x].at > 864e5).forEach(x => delete all[x]); LS.set('custSpend', all); } catch (e) { }
+    }
+    const m = {}; hit.rows.forEach(x => m[x.id] = { spent: num(x.spent), visits: num(x.visits) });
+    ((window.Sync && Sync.box) || []).forEach(o => { if (!o.customerId || String(o.date) < from || String(o.date) > to) return; const x = m[o.customerId] || (m[o.customerId] = { spent: 0, visits: 0 }); x.spent += num(o.total); x.visits++; });
+    return m;
+  }
+};
 VIEWS.customers = async el => {
   if (!can('customers')) return ownerOnly(el);
   // v2.7.11: จำแท็บที่เลือกไว้ · รายการล่าสุดอยู่บนสุด · ยอดค้างเด่น (แดง) · ยอดซื้อสะสม (เขียว)
   let q = '', sort = LS.get('custSort', 'recent'), csort = LS.get('custCSort', 'recent');
+  let per = SPR.cur(), pmap = null, pkey = '', pbusy = false, perr = '';   // v2.7.38: ช่วงเดือนของ "ยอดซื้อสูงสุด"
+  const loadPer = () => { if (per === 'all' || pbusy) return; const k = per; pbusy = true; perr = ''; SPR.get(k).then(m => { pbusy = false; if (k !== per) return loadPer(); pmap = m; pkey = k; if (el.isConnected && S.view === 'customers') draw(); }, e => { pbusy = false; perr = e.offline ? 'ออฟไลน์ — ดูยอดตามเดือนไม่ได้ ตอนนี้แสดงยอดสะสมทั้งหมด' : e.message; if (el.isConnected && S.view === 'customers') draw(); }); };
   if (!['recent', 'spent', 'points', 'credit'].includes(sort)) sort = 'recent';
   el.innerHTML = vhead('ฐานลูกค้า', `<button class="btn sm" id="nw">${I(IC.userplus, 18)} เพิ่ม</button>`, 'more').replace('class="vhead"', 'class="vhead cvh"') + `
-    <div class="search"><svg class="s" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg><input autocomplete="off" class="in" id="q" placeholder="ค้นหาชื่อ / เบอร์โทร"></div>
+    <div class="cstop"><div class="search grow"><svg class="s" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg><input autocomplete="off" class="in" id="q" placeholder="ค้นหาชื่อ / เบอร์โทร"></div><div id="perw" class="cvh"></div></div>
     <div class="chips cvh" style="margin-top:10px">${[['recent', 'มาล่าสุด'], ['credit', 'ค้างชำระ'], ['spent', 'ยอดซื้อสูงสุด'], ['points', 'แต้มมากสุด']].map(([k, n]) => `<button class="chip ${k === sort ? 'on' : ''}" data-s="${k}">${n}</button>`).join('')}</div>
-    <style>body.kbopen .cvh{display:none!important}body.kbopen .list.cvl{max-height:var(--cvl,50vh);overflow:auto}</style>
-    <div id="rkb" class="cvh"></div><div class="grid3 csum cvh" id="sm" style="margin-bottom:10px"></div><div id="chd" class="cvh"></div><div class="list cvl" id="cl"><div class="empty"><span class="spin dark"></span></div></div>`;
+    <style>body.kbopen .cvh{display:none!important}body.kbopen .cvl{max-height:var(--cvl,50vh);overflow:auto}</style>
+    <div id="rkb" class="cvh"></div><div class="csum csum4 cvh" id="sm"></div><div id="perm" class="cvh"></div><div id="chd" class="cvh"></div><div class="cvl" id="cl"><div class="empty"><span class="spin dark"></span></div></div>`;
   const HUES = [350, 18, 38, 145, 172, 198, 222, 258, 285, 318];
   const hue = n => { let h = 0; for (const ch of String(n || '')) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return HUES[h % HUES.length]; };
   const amt = v => money(v, num(v) % 1 ? 2 : 0);
@@ -30,38 +83,68 @@ VIEWS.customers = async el => {
     let res = all.filter(c => !t || norm(c.name + c.phone).includes(t));
     if (sort === 'credit') res = res.filter(c => cr(c) > 0);
     const byRecent = (a, b) => la(b).localeCompare(la(a));
-    res.sort((a, b) => sort === 'spent' ? num(b.totalSpent) - num(a.totalSpent) : sort === 'points' ? num(b.points) - num(a.points) : sort === 'credit' && csort === 'amount' ? cr(b) - cr(a) : byRecent(a, b));
+    // v2.7.38: ช่วงเวลา (ยอดซื้อช่วงนี้) ใช้ได้ทุกแท็บ · ตารางบนจอกว้าง / การ์ดย่อบนมือถือ
+    const hasPer = per !== 'all', pOK = hasPer && pmap && pkey === per, ps = c => pOK ? (pmap[c.id] || {}).spent || 0 : 0, pv = c => pOK ? (pmap[c.id] || {}).visits || 0 : 0;
+    const spentKey = c => pOK ? ps(c) : num(c.totalSpent);
+    if (sort === 'spent' && pOK) res = res.filter(c => ps(c) > 0);
+    res.sort((a, b) => sort === 'spent' ? spentKey(b) - spentKey(a) || num(b.totalSpent) - num(a.totalSpent) : sort === 'points' ? num(b.points) - num(a.points) : sort === 'credit' && csort === 'amount' ? cr(b) - cr(a) : byRecent(a, b));
     const debtors = all.filter(c => cr(c) > 0), dsum = debtors.reduce((s2, c) => s2 + cr(c), 0);
-    $('#sm', el).innerHTML = `<div class="stat center"><div class="k">ลูกค้า</div><div class="v">${all.length}</div></div>
-      <div class="stat center cs-debt" data-go="credit" style="cursor:pointer"><div class="k">ยอดค้างเชื่อรวม</div><div class="v">${money(dsum, 0)}</div><div class="tiny">${debtors.length} คน</div></div>
+    const buyers = pOK ? all.filter(c => ps(c) > 0) : [], psum = pOK ? buyers.reduce((x, c) => x + ps(c), 0) : all.reduce((x, c) => x + num(c.totalSpent), 0);
+    $('#sm', el).innerHTML = `<div class="stat center"><div class="k">${hasPer ? 'ยอดซื้อช่วงนี้' : 'ซื้อสะสมรวม'}</div><div class="v cgv">${hasPer && !pOK ? (perr ? '-' : '<span class="spin dark"></span>') : baht(psum)}</div>${pOK ? `<div class="tiny muted">${buyers.length} คนซื้อ</div>` : ''}</div>
+      <div class="stat center"><div class="k">จำนวนลูกค้า</div><div class="v">${all.length.toLocaleString()} <small>คน</small></div></div>
+      <div class="stat center cs-debt" data-go="credit" style="cursor:pointer"><div class="k">ค้างชำระรวม</div><div class="v">${baht(dsum)}</div><div class="tiny">${debtors.length} คน</div></div>
       <div class="stat center"><div class="k">แต้มคงค้าง</div><div class="v">${all.reduce((s2, c) => s2 + num(c.points), 0).toLocaleString()}</div></div>`;
-    $('#chd', el).innerHTML = sort === 'credit' ? `<div class="row" style="gap:8px;margin:0 2px 8px;align-items:center"><div class="grow small">ค้างชำระ <b>${res.length}</b> คน · รวม <b class="cdred">${baht(res.reduce((s2, c) => s2 + cr(c), 0))}</b></div>
-      <div class="seg" id="csg" style="min-height:0;padding:2px">${[['recent', 'ล่าสุดก่อน'], ['amount', 'ค้างมากสุด']].map(([k, n]) => `<button data-c="${k}" class="${csort === k ? 'on' : ''}" style="min-height:30px;padding:0 12px;white-space:nowrap">${n}</button>`).join('')}</div></div>` : '';
+    // ช่องเลือกช่วงเวลา: จอกว้าง → ข้างช่องค้นหา · มือถือ → ใต้การ์ดสรุป
+    const wide = el.clientWidth >= 700, pb = $('#perb', el) || (() => { const d = document.createElement('div'); d.id = 'perb'; d.className = 'row wrap cperb'; SPR.ui(d, per, v => { per = v; pmap = null; perr = ''; draw(); loadPer(); }); return d; })();
+    const slot = $(wide ? '#perw' : '#perm', el); if (pb.parentNode !== slot) slot.appendChild(pb);
+    if (hasPer && !pOK && !perr) loadPer();
+    $('#chd', el).innerHTML = (hasPer && perr ? `<div class="small" style="color:var(--red);margin:0 2px 8px">${esc(perr)}</div>` : '') + (sort === 'credit' ? `<div class="row" style="gap:8px;margin:0 2px 8px;align-items:center"><div class="grow small">ค้างชำระ <b>${res.length}</b> คน · รวม <b class="cdred">${baht(res.reduce((s2, c) => s2 + cr(c), 0))}</b></div>
+      <div class="seg" id="csg" style="min-height:0;padding:2px">${[['recent', 'ล่าสุดก่อน'], ['amount', 'ค้างมากสุด']].map(([k, n]) => `<button data-c="${k}" class="${csort === k ? 'on' : ''}" style="min-height:30px;padding:0 12px;white-space:nowrap">${n}</button>`).join('')}</div></div>` : '');
     $$('#csg [data-c]', el).forEach(b => b.onclick = () => { csort = b.dataset.c; LS.set('custCSort', csort); draw(); });
-    $('#cl', el).innerHTML = res.slice(0, 200).map(c => {
-      const d = cr(c), sp = num(c.totalSpent), l = la(c), vp = `<div class="cvp">${num(c.visits)} ครั้ง · ${num(c.points).toLocaleString()} แต้ม</div>`;
-      return `<div class="item cit${d > 0 ? ' debt' : ''}" data-id="${esc(c.id)}"><div class="av cav" style="--h:${hue(c.name)}">${esc(Array.from(c.name || '?')[0])}</div>
-        <div class="grow" style="min-width:0"><div class="t">${esc(c.name)}</div>${c.phone ? `<div class="m">📞 ${esc(phone(c.phone))}</div>` : ''}${l ? `<div class="m cl2">🕒 ${rel(l)}</div>` : ''}</div>
-        <div class="cr">${d > 0 ? `<div class="cdebt"><small>ค้างชำระ</small><b>${amt(d)}</b></div><div class="csp">ซื้อสะสม <b>${baht(sp)}</b></div>` : `<div class="csp big"><small>ซื้อสะสม</small><b>${baht(sp)}</b></div>`}${vp}</div></div>`;
-    }).join('') + (res.length > 200 ? `<div class="item small muted center" style="cursor:default">แสดง 200 จาก ${res.length} คน — พิมพ์ค้นหาเพื่อดูคนอื่น</div>` : '') || `<div class="empty">${sort === 'credit' && !t ? '✓ ไม่มีลูกค้าค้างชำระ' : 'ไม่พบลูกค้า'}</div>`;
+    const sub = c => { const l = la(c); return (sort === 'recent' || sort === 'credit') && l ? `<div class="m cl2">🕒 ${rel(l)}</div>` : ''; };
+    const av = c => `<div class="av cav" style="--h:${hue(c.name)}">${esc(Array.from(c.name || '?')[0])}</div>`;
+    const dv = d => d > 0 ? `<b class="cr2">${baht(d)}</b>` : `<b class="c0">฿0</b>`;
+    const pvv = c => pOK ? ps(c) ? `<b class="cg">${baht(ps(c))}</b>` : `<b class="c0">-</b>` : `<b class="c0">${perr ? '-' : '…'}</b>`;
+    let rows;
+    if (wide) {
+      const cols = [['', 'ลูกค้า', 'recent']].concat(hasPer ? [['p', 'ยอดซื้อช่วงนี้', 'spent']] : [], [['s', 'ยอดซื้อสะสม', 'spent'], ['d', 'ค้างชำระ', 'credit'], ['t', 'แต้ม', 'points']]);
+      const on = k => k === sort && (k !== 'spent' || true);
+      rows = `<div class="ctbl" style="--nc:${cols.length - 1}"><div class="cth">${cols.map(([k, n, sk]) => `<span data-s="${sk}" class="${on(sk) && (sk !== 'spent' || (k === 'p') === pOK) ? 'on' : ''}">${n}</span>`).join('')}</div>` +
+        res.slice(0, 300).map(c => { const d = cr(c); return `<div class="ctr cit${d > 0 ? ' debt' : ''}" data-id="${esc(c.id)}"><div class="ctn">${av(c)}<div style="min-width:0"><div class="t">${esc(c.name)}</div>${sub(c)}</div></div>${hasPer ? pvv(c) : ''}<b class="cg">${baht(c.totalSpent)}</b>${dv(d)}<b>${num(c.points).toLocaleString()}</b></div>`; }).join('') + '</div>';
+    } else {
+      rows = res.slice(0, 200).map(c => {
+        const d = cr(c), cell = (k, n, v) => `<div><small>${n}</small>${v}</div>`;
+        const cells = { s: cell('s', 'ยอดซื้อสะสม', `<b class="cg">${baht(c.totalSpent)}</b>`), d: cell('d', 'ค้างชำระ', dv(d)), t: cell('t', 'แต้ม', `<b>${num(c.points).toLocaleString()}</b>`), v: cell('v', pOK ? 'มาในช่วงนี้' : 'มาซื้อ', `<b>${pOK ? pv(c) : num(c.visits)} ครั้ง</b>`) };
+        let hero, keys;
+        if (sort === 'credit') { hero = `<small>ค้างชำระ</small>${dv(d)}`; keys = ['s', 'v', 't']; }
+        else if (sort === 'points') { hero = `<small>แต้ม</small><b>${num(c.points).toLocaleString()}</b>`; keys = ['s', 'd', 'v']; }
+        else if (hasPer) { hero = `<small>ยอดซื้อช่วงนี้</small>${pvv(c)}`; keys = ['s', 'd', 't']; }
+        else { hero = `<small>ยอดซื้อสะสม</small><b class="cg">${baht(c.totalSpent)}</b>`; keys = ['v', 'd', 't']; }
+        return `<div class="item ccd cit${d > 0 ? ' debt' : ''}" data-id="${esc(c.id)}"><div class="cc1">${av(c)}<div class="grow" style="min-width:0"><div class="t">${esc(c.name)}</div>${sub(c)}</div><div class="cch">${hero}</div></div><div class="cc2">${keys.map(k => cells[k]).join('')}</div></div>`;
+      }).join('');
+      rows = rows ? `<div class="list">${rows}</div>` : '';
+    }
+    const lim = wide ? 300 : 200;
+    $('#cl', el).innerHTML = rows + (res.length > lim ? `<div class="small muted center" style="padding:10px">แสดง ${lim} จาก ${res.length} คน — พิมพ์ค้นหาเพื่อดูคนอื่น</div>` : '') || `<div class="list"><div class="empty">${sort === 'credit' && !t ? '✓ ไม่มีลูกค้าค้างชำระ' : sort === 'spent' && pOK && !t ? 'ไม่มีลูกค้าสมาชิกซื้อในช่วงนี้' : 'ไม่พบลูกค้า'}</div></div>`;
     $$('#cl [data-id]', el).forEach(x => x.onclick = () => customerDetail(all.find(c => c.id === x.dataset.id)));
-    // หน้า ยอดซื้อสูงสุด / แต้มมากสุด → ปุ่มทำภาพอันดับ
+    $$('#cl .cth [data-s]', el).forEach(x => x.onclick = () => setSort(x.dataset.s));
     $('#rkb', el).innerHTML = sort === 'spent' || sort === 'points' ? `<button class="btn block rkbtn" onclick="go('rank','${sort}')">🏆 ทำภาพอันดับลูกค้า${sort === 'spent' ? 'ยอดซื้อสูงสุด' : 'แต้มสูงสุด'}</button>` : '';
   };
-  const setSort = k => { sort = k; LS.set('custSort', k); $$('[data-s]', el).forEach(x => x.classList.toggle('on', x.dataset.s === k)); draw(); };
+  const setSort = k => { sort = k; LS.set('custSort', k); $$('.chips [data-s]', el).forEach(x => x.classList.toggle('on', x.dataset.s === k)); draw(); };
   $('#q', el).oninput = e => { q = e.target.value; draw(); };
   // v2.7.36: แท็บเล็ต/มือถือ แป้นพิมพ์เปิด → ซ่อนการ์ดสรุป/ปุ่มอันดับ แล้วเลื่อนช่องค้นหาขึ้นบนสุด ผลค้นหาไม่ถูกแป้นบัง
   const unx = () => document.removeEventListener('mm:kb', kbh);
   const fitL = () => { const cl = $('#cl', el); if (!cl) return; const kh = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--kbh')) || innerHeight; cl.style.setProperty('--cvl', Math.max(120, kh - cl.getBoundingClientRect().top - 8) + 'px'); };
   const kbh = () => { if (!el.isConnected || S.view !== 'customers') return unx(); if (document.body.classList.contains('kbopen') && document.activeElement === $('#q', el)) setTimeout(() => { try { $('.search', el).scrollIntoView({ block: 'start' }); } catch (e) { } fitL(); }, 60); };
   document.addEventListener('mm:kb', kbh);
-  $$('[data-s]', el).forEach(b => b.onclick = () => setSort(b.dataset.s));
+  $$('.chips [data-s]', el).forEach(b => b.onclick = () => setSort(b.dataset.s));
   $('#sm', el).onclick = e => { if (e.target.closest('[data-go="credit"]')) setSort('credit'); };
+  let wasW = null; const rz = () => { if (!el.isConnected || S.view !== 'customers') return removeEventListener('resize', rz); const w = el.clientWidth >= 700; if (wasW !== null && w !== wasW) draw(); wasW = w; }; addEventListener('resize', rz); rz();
   $('#nw', el).onclick = () => customerForm(null, () => draw());
   // แสดงจากข้อมูลในเครื่องทันที → อัปเดตจาก Google เบื้องหลัง แล้ววาดใหม่ให้เอง
   if (!S.customers) S.customers = LS.get('customers', null);
   if (S.customers) draw();
-  const h = () => { if (!el.isConnected) return document.removeEventListener('mm:customers', h); draw(); }; document.addEventListener('mm:customers', h);
+  const h = () => { if (!el.isConnected || S.view !== 'customers') return document.removeEventListener('mm:customers', h); draw(); }; document.addEventListener('mm:customers', h);
   loadCustomers(!S.customers).then(() => { if (el.isConnected) draw(); });
 };
 const CTX_T = { order_link: 'ซื้อ · เพิ่มสมาชิกย้อนหลัง', merge: 'รวมรายชื่อ', credit_sale: 'ซื้อเงินเชื่อ', credit_pay: 'ชำระหนี้', credit_pay_void: 'ยกเลิกการชำระหนี้ (คืนเงินบิล)', credit_refund: 'คืนเงิน (เชื่อ)', credit_adjust: 'ปรับยอดค้างชำระ', points_adjust: 'ปรับแต้ม' };
@@ -131,9 +214,19 @@ function customerDetail(c0) {
   };
   const drawTx = () => {
     if (!ov.isConnected) return;
-    const tx = (LS.get('custTx', {})[id] || []);
+    let tx = (LS.get('custTx', {})[id] || []);
+    // v2.7.38: บิลซื้อเงินสด/โอน ที่ยังรอส่ง (ในเครื่อง) ก็แสดงด้วย
+    const refs = new Set(tx.map(t => t.ref).filter(Boolean)), J = (v, d) => { try { return typeof v === 'string' ? (v ? JSON.parse(v) : d) : (v || d); } catch (e) { return d; } };
+    const loc = ((window.Sync && Sync.box) || []).filter(o => o.customerId === id && !refs.has(o.id) && !(J(o.payments, []).some(p => p.type === 'credit' && num(p.amount))))
+      .map(o => ({ id: 'o:' + o.id, date: o.date, type: 'buy', total: o.total, pay: J(o.payments, []).filter(p => num(p.amount)).map(p => p.type).join(',') || o.payType, points: o.pointsEarned, used: o.pointsUsed, ref: o.id, _local: 1 }));
+    if (loc.length) tx = loc.concat(tx).sort((a, b) => String(b.date).localeCompare(String(a.date)));
     const oref = t => t.ref && !/^Q/.test(t.ref) && !/^PAY-/.test(t.ref) ? t.ref : '';
-    $('#tx', ov).innerHTML = tx.length ? tx.slice(0, 40).map(t => `<div class="kv ctx${oref(t) ? ' go' : ''}" ${oref(t) ? `data-o="${esc(t.ref)}" data-d="${esc(t.date)}"` : ''}><span>${CTX_T[t.type] || t.type}${t._local ? ' <span class="tag gray" style="font-size:10px">รอส่ง</span>' : ''}<div class="tiny muted">${esc(String(t.date).replace('T', ' ').slice(0, 16))} ${/^Q/.test(t.ref || '') ? '' : esc(t.ref || '')} ${esc(t.note || '')}</div></span><b style="${num(t.amount) > 0 ? 'color:var(--red)' : num(t.amount) < 0 ? 'color:var(--green)' : ''}">${t.amount ? money(t.amount) : (num(t.points) > 0 ? '+' : '') + t.points + ' แต้ม'}${oref(t) ? ' <span class="muted" style="font-weight:400">›</span>' : ''}</b></div>`).join('') : '<div class="muted small">ยังไม่มีรายการเงินเชื่อ/แต้ม — ประวัติการซื้อดูได้ที่ใบเสร็จรับเงิน (ค้นหาชื่อลูกค้า)</div>';
+    const PN = window.PAYN || { cash: 'เงินสด', transfer: 'โอน/สแกนจ่าย', welfare: 'บัตรสวัสดิการ', credit: 'เงินเชื่อ' };
+    const lab = t => t.type === 'buy' ? 'ซื้อ' + (t.pay ? ' · ' + [...new Set(String(t.pay).split(','))].map(k => PN[k] || k).join(' + ') : '') + (t.st === 'refunded' ? ' <span class="tag gray" style="font-size:10px">คืนแล้ว</span>' : '')
+      : t.type === 'buy_refund' ? 'คืนสินค้า' : (CTX_T[t.type] || t.type);
+    const pts = t => (num(t.points) ? ` · +${num(t.points)} แต้ม` : '') + (num(t.used) ? ` · ใช้ ${num(t.used)} แต้ม` : '');
+    const val = t => t.type === 'buy' || t.type === 'buy_refund' ? `<b style="${t.type === 'buy_refund' || t.st === 'refunded' ? 'color:var(--muted);' : ''}">${money(t.total)}` : `<b style="${num(t.amount) > 0 ? 'color:var(--red)' : num(t.amount) < 0 ? 'color:var(--green)' : ''}">${t.amount ? money(t.amount) : (num(t.points) > 0 ? '+' : '') + t.points + ' แต้ม'}`;
+    $('#tx', ov).innerHTML = tx.length ? tx.slice(0, 60).map(t => `<div class="kv ctx${oref(t) ? ' go' : ''}" ${oref(t) ? `data-o="${esc(t.ref)}" data-d="${esc(t.date)}"` : ''}><span>${lab(t)}${t._local ? ' <span class="tag gray" style="font-size:10px">รอส่ง</span>' : ''}<div class="tiny muted">${esc(String(t.date).replace('T', ' ').slice(0, 16))} ${/^Q/.test(t.ref || '') ? '' : esc(t.ref || '')} ${esc(t.note || '')}${t.type === 'buy' ? pts(t) : ''}</div></span>${val(t)}${oref(t) ? ' <span class="muted" style="font-weight:400">›</span>' : ''}</b></div>`).join('') : '<div class="muted small">ยังไม่มีประวัติ</div>';
   };
   // แตะรายการที่มาจากบิล → เปิดใบเสร็จดูว่าซื้ออะไร
   $('#tx', ov).onclick = e => { const r = e.target.closest('[data-o]'); if (r) openOrderById(r.dataset.o, r.dataset.d); };
@@ -383,7 +476,8 @@ async function rankDraw(cv, list, o) {
   // หัวข้อ
   const N = list.length, unit = o.type === 'spent' ? 'บาท' : 'แต้ม';
   const title = (o.title || `{n} อันดับลูกค้า${o.type === 'spent' ? 'ยอดซื้อสูงสุด' : 'แต้มสูงสุด'}`).replace(/\{n\}/g, N && N < o.n ? N : o.n);
-  const sub = o.sub || (o.type === 'spent' ? 'ขอบคุณที่อุดหนุนร้านเมย์เสมอมา' : 'สะสมแต้มทุกการช้อป');
+  const pl = o.type === 'spent' && o.perLabel ? o.perLabel : '';   // v2.7.38: ช่วงเดือน เช่น "ประจำเดือนธันวาคม 2569"
+  const sub = (pl && !/\{period\}/.test(o.sub || '') ? pl : o.sub || (o.type === 'spent' ? 'ขอบคุณที่อุดหนุนร้านเมย์เสมอมา' : 'สะสมแต้มทุกการช้อป')).replace(/\{period\}/g, pl);
   x.textAlign = 'center'; x.textBaseline = 'alphabetic'; x.fillStyle = GREEN;
   fit(title, 940, 84, 800); x.fillText(title, W / 2, 302);
   const ss = fit(sub, 600, 42, 600); x.fillStyle = '#1B6B3A'; x.fillText(sub, W / 2, 356);
@@ -442,10 +536,11 @@ VIEWS.rank = async (el, type) => {
   const own = isOwner(); const o = rankCfg(); if (type === 'spent' || type === 'points') o.type = type;
   el.innerHTML = vhead('อันดับลูกค้า (ภาพ)', '', 'customers') + `<div class="rkw"><div class="rkpv"><canvas id="rkc"></canvas><div class="center small muted" id="rkst" style="margin-top:6px"></div></div>
     <div class="card rkset"><div class="seg" id="rkt" style="margin-bottom:10px"><button data-t="points">⭐ แต้มสูงสุด</button><button data-t="spent">💰 ยอดซื้อสูงสุด</button></div>
+      <div id="rkpw" style="margin-bottom:10px"><div class="small" style="font-weight:600;margin-bottom:4px">ช่วงเวลา (ยอดซื้อ)</div><div id="rkpb" class="row wrap" style="gap:6px;align-items:center"></div><div class="tiny muted" id="rkps" style="margin-top:4px"></div></div>
       <div class="grid2"><label class="f"><span>จำนวนอันดับ</span><select class="in" id="rkn">${[3, 5, 10, 15, 20, 25, 30].map(n => `<option value="${n}">${n} อันดับ</option>`).join('')}</select></label>
       <label class="f"><span>ฟอนต์</span><select class="in" id="rkf"><option value="kanit">Kanit</option><option value="prompt">Prompt</option><option value="mitr">Mitr</option></select></label></div>
       <label class="f"><span>หัวข้อ ({n} = จำนวนอันดับ · เว้นว่าง = อัตโนมัติ)</span><input autocomplete="off" class="in" id="rkh" placeholder="{n} อันดับลูกค้าแต้มสูงสุด"></label>
-      <label class="f"><span>ข้อความรอง</span><input autocomplete="off" class="in" id="rks" placeholder="สะสมแต้มทุกการช้อป"></label>
+      <label class="f"><span>ข้อความรอง (เลือกช่วงเวลา → แสดงช่วงเวลาแทน · ใส่ {period} เพื่อวางช่วงเวลาเอง)</span><input autocomplete="off" class="in" id="rks" placeholder="สะสมแต้มทุกการช้อป"></label>
       <label class="f"><span>ข้อความท้ายภาพ ({date} = วันที่วันนี้)</span><input autocomplete="off" class="in" id="rkft" placeholder="ข้อมูล ณ วันที่ {date}"></label>
       <label class="row small" style="gap:8px;margin:4px 0"><input type="checkbox" id="rkp"> เติม “คุณ” หน้าชื่อ</label>
       <label class="row small" style="gap:8px;margin:4px 0 10px"><input type="checkbox" id="rk1"> แสดงเฉพาะชื่อต้น (ไม่แสดงนามสกุล)</label>
@@ -455,13 +550,22 @@ VIEWS.rank = async (el, type) => {
       <div class="grid2"><button class="btn green" id="rkdl">⬇ ดาวน์โหลด JPG</button><button class="btn" id="rksh" style="background:#1877F2">📤 แชร์ (Facebook/LINE)</button><button class="btn ghost" id="rkfs">⛶ เต็มจอ (แคปหน้าจอ)</button><button class="btn ghost" id="rkpng">⬇ PNG</button><button class="btn ghost" id="rkpr">🖨 พิมพ์</button><button class="btn ghost" id="rksv">${own ? '💾 บันทึกการตั้งค่า' : '💾 จำการตั้งค่าในเครื่องนี้'}</button></div>
       <div class="tiny muted" style="margin-top:8px">โพสต์ Facebook: กด “ดาวน์โหลด JPG” หรือ “แชร์” (มือถือเลือกแอป Facebook ได้เลย) · หรือกด “เต็มจอ” แล้วแคปหน้าจอ (แตะ 1 ครั้งเพื่อปิด)</div></div></div>`;
   const cv = $('#rkc', el);
-  const pick = () => { const all = (S.customers || []).filter(c => num(o.type === 'spent' ? c.totalSpent : c.points) > 0); all.sort((a, b) => num(o.type === 'spent' ? b.totalSpent : b.points) - num(o.type === 'spent' ? a.totalSpent : a.points)); return all.slice(0, o.n); };
+  // v2.7.38: ยอดซื้อตามช่วงเดือน (ช่วงเวลาเดียวกับหน้าฐานลูกค้า)
+  let per = SPR.cur(), pmap = null, perr = '';
+  const perL = () => { const r = SPR.range(per); return !r ? '' : /^y:/.test(per) ? 'ประจำปี ' + (+per.slice(2) + 543) : r[0] === r[1] ? 'ประจำเดือน' + SPR.mName(r[0], 1) : 'ช่วง ' + SPR.label(per, 1); };
+  const pick = () => {
+    const byPer = o.type === 'spent' && per !== 'all' && pmap, v = c => byPer ? (pmap[c.id] || {}).spent || 0 : num(o.type === 'spent' ? c.totalSpent : c.points);
+    o.perLabel = byPer ? perL() : '';
+    const all = (S.customers || []).filter(c => v(c) > 0).map(c => byPer ? { ...c, totalSpent: v(c) } : c);
+    all.sort((a, b) => num(o.type === 'spent' ? b.totalSpent : b.points) - num(o.type === 'spent' ? a.totalSpent : a.points)); return all.slice(0, o.n); };
+  const loadPer = async () => { pmap = null; perr = ''; if (per === 'all') return; const k = per; $('#rkps', el).textContent = '⟳ กำลังคำนวณยอดซื้อ…'; try { const m = await SPR.get(k); if (k === per) pmap = m; } catch (e) { perr = e.offline ? 'ออฟไลน์ — ดูยอดตามเดือนไม่ได้ (ใช้ยอดสะสมทั้งหมด)' : e.message; } if (el.isConnected && $('#rkps', el)) $('#rkps', el).innerHTML = perr ? `<span style="color:var(--red)">${esc(perr)}</span>` : ''; };
   let tm = 0, busyDraw = false, again = false;
-  const draw = async () => { if (busyDraw) { again = true; return; } busyDraw = true; const L = pick(); await rankDraw(cv, L, o); busyDraw = false; $('#rkst', el).textContent = `${L.length} คน${L.length < o.n ? ` (มีลูกค้าที่มี${o.type === 'spent' ? 'ยอดซื้อ' : 'แต้ม'}แค่ ${L.length} คน)` : ''}`; if (again) { again = false; draw(); } };
+  const draw = async () => { if (busyDraw) { again = true; return; } busyDraw = true; const L = pick(); await rankDraw(cv, L, o); busyDraw = false; const st = $('#rkst', el); if (st) st.textContent = `${L.length} คน${L.length < o.n ? ` (มีลูกค้าที่มี${o.type === 'spent' ? 'ยอดซื้อ' : 'แต้ม'}${o.perLabel ? 'ในช่วงนี้' : ''}แค่ ${L.length} คน)` : ''}`; if (again) { again = false; draw(); } };
   const soon = () => { clearTimeout(tm); tm = setTimeout(draw, 250); };
-  const sync = () => { $$('#rkt button', el).forEach(b => b.classList.toggle('on', b.dataset.t === o.type)); $('#rkh', el).placeholder = `{n} อันดับลูกค้า${o.type === 'spent' ? 'ยอดซื้อสูงสุด' : 'แต้มสูงสุด'}`; $('#rks', el).placeholder = o.type === 'spent' ? 'ขอบคุณที่อุดหนุนร้านเมย์เสมอมา' : 'สะสมแต้มทุกการช้อป'; };
+  const sync = () => { $('#rkpw', el).style.display = o.type === 'spent' ? '' : 'none'; $$('#rkt button', el).forEach(b => b.classList.toggle('on', b.dataset.t === o.type)); $('#rkh', el).placeholder = `{n} อันดับลูกค้า${o.type === 'spent' ? 'ยอดซื้อสูงสุด' : 'แต้มสูงสุด'}`; $('#rks', el).placeholder = o.type === 'spent' ? 'ขอบคุณที่อุดหนุนร้านเมย์เสมอมา' : 'สะสมแต้มทุกการช้อป'; };
   $('#rkn', el).value = String(o.n); $('#rkf', el).value = o.font; $('#rkh', el).value = o.title; $('#rks', el).value = o.sub; $('#rkft', el).value = o.foot; $('#rkp', el).checked = o.prefix; $('#rk1', el).checked = o.first; sync();
   $$('#rkt button', el).forEach(b => b.onclick = () => { o.type = b.dataset.t; sync(); draw(); });
+  SPR.ui($('#rkpb', el), per, async v => { per = v; await loadPer(); if (S.view === 'rank') draw(); });
   $('#rkn', el).onchange = e => { o.n = +e.target.value; draw(); };
   $('#rkf', el).onchange = e => { o.font = e.target.value; draw(); };
   [['rkh', 'title'], ['rks', 'sub'], ['rkft', 'foot']].forEach(([id, k]) => $('#' + id, el).oninput = e => { o[k] = e.target.value.trim(); soon(); });
@@ -479,7 +583,7 @@ VIEWS.rank = async (el, type) => {
     } catch (er) { busy(0); toast(er.message, 1); }
   };
   $('#rkbd', el).onclick = () => { o.bgId = ''; draw(); };
-  const fname = ext => `อันดับลูกค้า_${o.type === 'spent' ? 'ยอดซื้อ' : 'แต้ม'}_${todayISO()}.${ext}`;
+  const fname = ext => `อันดับลูกค้า_${o.type === 'spent' ? 'ยอดซื้อ' + (o.perLabel ? '_' + SPR.label(per).replace(/[\s.–]+/g, '') : '') : 'แต้ม'}_${todayISO()}.${ext}`;
   const jpg = () => new Promise(r => cv.toBlob(r, 'image/jpeg', .92));
   $('#rkdl', el).onclick = async () => { download(fname('jpg'), await jpg()); toast('ดาวน์โหลดภาพ JPG แล้ว — โพสต์ Facebook ได้เลย'); };
   $('#rkpng', el).onclick = () => cv.toBlob(b => download(fname('png'), b), 'image/png');
@@ -499,6 +603,7 @@ VIEWS.rank = async (el, type) => {
     try { busy(1); LS.del('rankCfgLocal'); await saveSetting('rankCfg', keep); busy(0); toast('บันทึกแล้ว — ใช้ได้ทุกเครื่อง'); } catch (er) { busy(0); toast(er.message, 1); }
   };
   await loadCustomers(true).catch(() => { }); if (el.isConnected) draw();
+  if (per !== 'all') { await loadPer(); if (el.isConnected && S.view === 'rank') draw(); }
 };
 
 
