@@ -293,17 +293,20 @@ const XL = (() => {
   }
   const x = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '');
   const col = i => { let s = ''; i++; while (i) { const m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = Math.floor((i - 1) / 26); } return s; };
-  const SID = { '': 0, h: 1, n: 2, t: 3, T: 4, tn: 5, tl: 6, b: 7, i: 8, c: 9, sub: 10, d: 11 };
+  // v2.7.42: สไตล์เพิ่ม (ต่อท้าย ไม่กระทบรายงานเดิม) — H หัวตารางแดงตัวขาว · S บรรทัดรองสีเทา · rc อันดับกลางตัวหนา · ic จำนวนเต็มกลาง
+  //          g1/g2/g3 + t/n/i/c = แถวอันดับ 1–3 พื้นทอง/เงิน/ทองแดง (ข้อความ/เงิน/จำนวนเต็ม/กลาง)
+  const SID = { '': 0, h: 1, n: 2, t: 3, T: 4, tn: 5, tl: 6, b: 7, i: 8, c: 9, sub: 10, d: 11, H: 12, S: 13, rc: 14, ic: 15,
+    g1t: 16, g1n: 17, g1i: 18, g1c: 19, g2t: 20, g2n: 21, g2i: 22, g2c: 23, g3t: 24, g3n: 25, g3i: 26, g3c: 27 };
   function styles(font, size) {
     const f = (b, sz) => `<font>${b ? '<b/>' : ''}<sz val="${sz}"/><name val="${x(font)}"/><family val="2"/><charset val="222"/></font>`;
     const xf = (fo, fi, bo, nf, al) => `<xf numFmtId="${nf}" fontId="${fo}" fillId="${fi}" borderId="${bo}" xfId="0"${nf ? ' applyNumberFormat="1"' : ''}${fo ? ' applyFont="1"' : ''}${fi ? ' applyFill="1"' : ''}${bo ? ' applyBorder="1"' : ''}${al ? ` applyAlignment="1"><alignment ${al}/></xf>` : '/>'}`;
     return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
 <numFmts count="1"><numFmt numFmtId="164" formatCode="#,##0.00"/></numFmts>
-<fonts count="4">${f(0, size)}${f(1, size)}${f(1, size + 4)}${f(0, size - 2)}</fonts>
-<fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFEDEDED"/><bgColor indexed="64"/></patternFill></fill></fills>
+<fonts count="6">${f(0, size)}${f(1, size)}${f(1, size + 4)}${f(0, size - 2)}<font><b/><sz val="${size}"/><color rgb="FFFFFFFF"/><name val="${x(font)}"/><family val="2"/><charset val="222"/></font><font><sz val="${size - 2}"/><color rgb="FF666666"/><name val="${x(font)}"/><family val="2"/><charset val="222"/></font></fonts>
+<fills count="7"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFEDEDED"/><bgColor indexed="64"/></patternFill></fill>${['FFD6001C', 'FFFFF1C2', 'FFEDF0F4', 'FFFBE3CF'].map(c => `<fill><patternFill patternType="solid"><fgColor rgb="${c}"/><bgColor indexed="64"/></patternFill></fill>`).join('')}</fills>
 <borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border><left style="thin"><color rgb="FF7F7F7F"/></left><right style="thin"><color rgb="FF7F7F7F"/></right><top style="thin"><color rgb="FF7F7F7F"/></top><bottom style="thin"><color rgb="FF7F7F7F"/></bottom><diagonal/></border></borders>
 <cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
-<cellXfs count="12">${xf(0, 0, 0, 0)}${xf(1, 2, 1, 0, 'horizontal="center" vertical="center" wrapText="1"')}${xf(0, 0, 1, 164, 'vertical="top"')}${xf(0, 0, 1, 0, 'vertical="top" wrapText="1"')}${xf(2, 0, 0, 0, 'horizontal="center"')}${xf(1, 2, 1, 164)}${xf(1, 2, 1, 0, 'horizontal="center"')}${xf(1, 0, 0, 0)}${xf(0, 0, 1, 3, 'vertical="top"')}${xf(0, 0, 0, 0, 'horizontal="center"')}${xf(3, 0, 0, 0, 'horizontal="center"')}${xf(0, 0, 1, 0, 'horizontal="center" vertical="top"')}</cellXfs>
+<cellXfs count="28">${xf(0, 0, 0, 0)}${xf(1, 2, 1, 0, 'horizontal="center" vertical="center" wrapText="1"')}${xf(0, 0, 1, 164, 'vertical="top"')}${xf(0, 0, 1, 0, 'vertical="top" wrapText="1"')}${xf(2, 0, 0, 0, 'horizontal="center"')}${xf(1, 2, 1, 164)}${xf(1, 2, 1, 0, 'horizontal="center"')}${xf(1, 0, 0, 0)}${xf(0, 0, 1, 3, 'vertical="top"')}${xf(0, 0, 0, 0, 'horizontal="center"')}${xf(3, 0, 0, 0, 'horizontal="center"')}${xf(0, 0, 1, 0, 'horizontal="center" vertical="top"')}${xf(4, 3, 1, 0, 'horizontal="center" vertical="center" wrapText="1"')}${xf(5, 0, 0, 0)}${xf(1, 0, 1, 0, 'horizontal="center" vertical="center"')}${xf(0, 0, 1, 3, 'horizontal="center" vertical="center"')}${[4, 5, 6].map(fi => xf(1, fi, 1, 0, 'vertical="center"') + xf(1, fi, 1, 164, 'vertical="center"') + xf(1, fi, 1, 3, 'horizontal="center" vertical="center"') + xf(1, fi, 1, 0, 'horizontal="center" vertical="center"')).join('')}</cellXfs>
 <cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
   }
   function sheetXml(sh) {

@@ -40,17 +40,20 @@ const SPR = {
   },
   cur() { const k = LS.get('custPer', 'all'); return this.range(k) || k === 'all' ? k : 'all'; },
   // {id:{spent,visits}} · เก็บไว้ชั่วคราว (เดือนที่ผ่านไปแล้ว 6 ชม. · ช่วงที่รวมเดือนนี้ 3 นาที) + บิลที่ยังรอส่งในเครื่อง
+  // v2.7.42: k = 'all' ได้ด้วย (สะสมทั้งหมด — ใช้เมื่อเลือก "ไม่รวมเงินเชื่อ") · แคช v2 มียอดเงินสด/โอน (cash)
   async get(k) {
-    const r = this.range(k); if (!r) return null;
-    const from = r[0] + '-01', to = r[1] + '-32', past = r[1] < this.back(0), ttl = past ? 6 * 36e5 : 3 * 6e4;
-    let hit = this.mem[k] || (LS.get('custSpend', {})[k]);
+    const r = k === 'all' ? ['0000-01', '9999-12'] : this.range(k); if (!r) return null;
+    const from = k === 'all' ? '' : r[0] + '-01', to = k === 'all' ? '9999' : r[1] + '-32', past = r[1] < this.back(0), ttl = past ? 6 * 36e5 : k === 'all' ? 30 * 6e4 : 3 * 6e4;
+    let hit = this.mem[k] || (LS.get('custSpend', {})[k]); if (hit && hit.v !== 2) hit = null;
     if (!hit || Date.now() - hit.at > ttl) {
-      try { const res = await api('custSpend', { from, to }); hit = { at: Date.now(), rows: res.rows || [] }; }
+      try { const res = await api('custSpend', { from, to }); hit = { v: 2, at: Date.now(), rows: res.rows || [] }; }
       catch (e) { if (!hit) throw e; }
       this.mem[k] = hit; try { const all = LS.get('custSpend', {}); all[k] = hit; Object.keys(all).filter(x => Date.now() - all[x].at > 864e5).forEach(x => delete all[x]); LS.set('custSpend', all); } catch (e) { }
     }
-    const m = {}; hit.rows.forEach(x => m[x.id] = { spent: num(x.spent), visits: num(x.visits) });
-    ((window.Sync && Sync.box) || []).forEach(o => { if (!o.customerId || String(o.date) < from || String(o.date) > to) return; const x = m[o.customerId] || (m[o.customerId] = { spent: 0, visits: 0 }); x.spent += num(o.total); x.visits++; });
+    const m = {}; hit.rows.forEach(x => m[x.id] = { spent: num(x.spent), visits: num(x.visits), cash: num(x.cash), cv: num(x.cv) });
+    const J = v => { try { return typeof v === 'string' ? JSON.parse(v || '[]') : v || []; } catch (e) { return []; } };
+    ((window.Sync && Sync.box) || []).forEach(o => { if (!o.customerId || String(o.date) < from || String(o.date) > to) return; const x = m[o.customerId] || (m[o.customerId] = { spent: 0, visits: 0, cash: 0, cv: 0 });
+      const t = num(o.total), cr = Math.min(t, J(o.payments).reduce((a, p) => a + (p && p.type === 'credit' ? num(p.amount) : 0), 0)); x.spent += t; x.cash += t - cr; x.visits++; if (t - cr > 0) x.cv++; });
     return m;
   }
 };
@@ -59,8 +62,54 @@ VIEWS.customers = async el => {
   // v2.7.11: จำแท็บที่เลือกไว้ · รายการล่าสุดอยู่บนสุด · ยอดค้างเด่น (แดง) · ยอดซื้อสะสม (เขียว)
   // v2.7.39: กดแท็บ = เรียงตามค่านั้นจากมากไปน้อยทันที (ค้างชำระ → ค้างมากสุดบนสุด) · "ล่าสุดก่อน" ยังสลับได้ในแท็บค้างชำระ
   let q = '', sort = LS.get('custSort', 'recent'), csort = 'amount';
-  let per = SPR.cur(), pmap = null, pkey = '', pbusy = false, perr = '';   // v2.7.38: ช่วงเดือนของ "ยอดซื้อสูงสุด"
-  const loadPer = () => { if (per === 'all' || pbusy) return; const k = per; pbusy = true; perr = ''; SPR.get(k).then(m => { pbusy = false; if (k !== per) return loadPer(); pmap = m; pkey = k; if (el.isConnected && S.view === 'customers') draw(); }, e => { pbusy = false; perr = e.offline ? 'ออฟไลน์ — ดูยอดตามเดือนไม่ได้ ตอนนี้แสดงยอดสะสมทั้งหมด' : e.message; if (el.isConnected && S.view === 'customers') draw(); }); };
+  let per = SPR.cur(), pmap = null, pkey = '', pbusy = false, perr = '';
+  let lastRank = null, noCr = !!LS.get('custNoCr', false);   // v2.7.42: ยอดซื้อสูงสุดแบบไม่รวมเงินเชื่อ (เงินสด/โอน/สแกนจ่าย/สวัสดิการ)
+  // v2.7.42: ส่งออกอันดับ (ทั้งหมด ไม่ใช่เฉพาะผลค้นหา) — Excel (.xlsx สร้างในเครื่อง) / Google Sheets (สร้างไฟล์ในโฟลเดอร์ร้าน)
+  const rankExport = async (kind, el) => {
+    const R = lastRank; if (!R || !R.list.length) return toast('ยังไม่มีข้อมูลอันดับ', 1);
+    const isP = R.sort === 'points', perOn = !isP && R.per !== 'all' && R.pOK, pl = perOn ? SPR.label(R.per, 1) : '';
+    const ncOn = !isP && R.nc;
+    const title = (isP ? 'อันดับลูกค้าแต้มสะสมสูงสุด' : ncOn ? 'อันดับลูกค้ายอดซื้อสูงสุด (จ่ายเงินสด/โอน ไม่รวมเงินเชื่อ)' : 'อันดับลูกค้ายอดซื้อสูงสุด') + (perOn ? ' · ' + (/^y:/.test(R.per) ? 'ประจำปี ' + (+R.per.slice(2) + 543) : 'ประจำ' + pl) : isP ? '' : ' · สะสมทั้งหมด');
+    const now = new Date(), shop = cfg('shopName', 'ร้านเมย์ มินิมาร์ท');
+    const sub = `${shop} · ข้อมูล ณ ${now.getDate()} ${TH_M[now.getMonth()]} ${now.getFullYear() + 543} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')} น. · ${R.list.length} คน`;
+    const C = [['อันดับ', 'c', 8, 60], ['ชื่อลูกค้า', 't', 28, 200], ['เบอร์โทร', 'p', 15, 115]]
+      .concat(ncOn ? [['ยอดจ่ายเงินสด/โอน' + (perOn ? ' ' + SPR.label(R.per) : ' สะสม') + ' (บาท)', 'n', 21, 165]] : [])
+      .concat(isP ? [['แต้มคงเหลือ', 'i', 13, 100], ['ยอดซื้อสะสม (บาท)', 'n', 17, 130]] : perOn ? [['ยอดซื้อ ' + SPR.label(R.per) + ' (บาท)', 'n', 19, 150], ['ยอดซื้อสะสมทั้งหมด (บาท)', 'n', 19, 150]] : [['ยอดซื้อสะสม (บาท)', 'n', 18, 140]])
+      .concat([[perOn ? 'มาซื้อในช่วงนี้ (ครั้ง)' : 'มาซื้อ (ครั้ง)', 'i', 14, 110]], isP ? [] : [['แต้มคงเหลือ', 'i', 12, 95]], [['ค้างชำระ (บาท)', 'n', 14, 110], ['รับรางวัลแล้ว', 'x', 12, 95], ['หมายเหตุ / ลายมือชื่อ', 't', 26, 190]]);
+    const val = (c, h) => {
+      switch (h) {
+        case 'อันดับ': return R.rank[c.id]; case 'ชื่อลูกค้า': return c.name || ''; case 'เบอร์โทร': return c.phone || '';
+        case 'แต้มคงเหลือ': return num(c.points); case 'ยอดซื้อสะสม (บาท)': case 'ยอดซื้อสะสมทั้งหมด (บาท)': return num(c.totalSpent);
+        case 'ค้างชำระ (บาท)': return num(c.credit); case 'รับรางวัลแล้ว': case 'หมายเหตุ / ลายมือชื่อ': return '';
+        default: return /^ยอดจ่ายเงินสด/.test(h) ? R.cs(c) : /^ยอดซื้อ /.test(h) ? R.ps(c) : /^มาซื้อในช่วง/.test(h) ? R.pv(c) : num(c.visits);
+      }
+    };
+    const rows = R.list.map(c => C.map(([h]) => val(c, h)));
+    const fname = (isP ? 'อันดับลูกค้า_แต้ม' : 'อันดับลูกค้า_ยอดซื้อ' + (ncOn ? '_ไม่รวมเชื่อ' : '') + (perOn ? '_' + SPR.label(R.per).replace(/[\s.–]+/g, '') : '_สะสม')) + '_' + todayISO();
+    if (kind === 'xlsx') {
+      try {
+        const st = (k, r) => { const g = r <= 3 ? 'g' + r : ''; return g ? g + ({ n: 'n', i: 'i', c: 'c', x: 'c', p: 'c' }[k] || 't') : ({ c: 'rc', n: 'n', i: 'ic', x: 'd', p: 'd' }[k] || 't'); };
+        const out = [[{ v: title, s: 'T' }], [{ v: sub, s: 'S' }], [], C.map(([h]) => ({ v: h, s: 'H' }))]
+          .concat(rows.map((r, j) => r.map((v, i) => ({ v: C[i][1] === 'x' ? '☐' : v, s: st(C[i][1], R.rank[R.list[j].id]) }))));
+        const L = XL.col(C.length - 1);
+        XL.save(fname + '.xlsx', [{ name: isP ? 'อันดับแต้ม' : 'อันดับยอดซื้อ', rows: out, cols: C.map(x => x[2]), merges: ['A1:' + L + '1', 'A2:' + L + '2'], freeze: 4 }], { title });
+        toast('ดาวน์โหลด Excel แล้ว — เปิดด้วย Excel หรืออัปโหลดเข้า Google Drive ได้');
+      } catch (e) { toast(e.message, 1); }
+      return;
+    }
+    if (navigator.onLine === false) return toast('ต้องต่อเน็ตก่อนสร้าง Google Sheets', 1);
+    const w = window.open('', '_blank');
+    try {
+      busy(1, 'กำลังสร้าง Google Sheets…');
+      const r = await api('exportSheet', { title, sub, sheet: isP ? 'อันดับแต้ม' : 'อันดับยอดซื้อ', head: C.map(x => x[0]), kinds: C.map(x => x[1]), widths: C.map(x => x[3]), rows, top: Math.max(0, ...R.list.filter(c => R.rank[c.id] <= 3).map((c, i) => i + 1)) });
+      busy(0);
+      if (w) { try { w.location.href = r.url; } catch (e) { } } 
+      const g = $('#xgl', el); if (g) g.innerHTML = `✓ <a href="${esc(r.url)}" target="_blank" rel="noopener">เปิดไฟล์ Google Sheets</a> <span class="muted">(โฟลเดอร์ร้าน › ส่งออก)</span>`;
+      toast('สร้าง Google Sheets แล้ว');
+    } catch (e) { busy(0); try { w && w.close(); } catch (er) { } toast(/Unknown|ไม่รู้จัก/i.test(e.message) ? 'ต้องอัปเดต Apps Script (Code.gs) ก่อน' : e.message, 1); }
+  };   // v2.7.38: ช่วงเดือนของ "ยอดซื้อสูงสุด"
+  const pk = () => per === 'all' && noCr && sort === 'spent' ? 'all' : per;
+  const loadPer = () => { if (pk() === 'all' && per === 'all' && !(noCr && sort === 'spent')) return; if (pbusy) return; const k = pk(); pbusy = true; perr = ''; SPR.get(k).then(m => { pbusy = false; if (k !== pk()) return loadPer(); pmap = m; pkey = k; if (el.isConnected && S.view === 'customers') draw(); }, e => { pbusy = false; perr = e.offline ? 'ออฟไลน์ — ดูยอดตามเดือนไม่ได้ ตอนนี้แสดงยอดสะสมทั้งหมด' : e.message; if (el.isConnected && S.view === 'customers') draw(); }); };
   if (!['recent', 'spent', 'points', 'credit'].includes(sort)) sort = 'recent';
   el.innerHTML = vhead('ฐานลูกค้า', `<button class="btn sm" id="nw">${I(IC.userplus, 18)} เพิ่ม</button>`, 'more').replace('class="vhead"', 'class="vhead cvh"') + `
     <div class="cstop"><div class="search grow"><svg class="s" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg><input autocomplete="off" class="in" id="q" placeholder="ค้นหาชื่อ / เบอร์โทร"></div><div id="perw" class="cvh"></div></div>
@@ -85,33 +134,49 @@ VIEWS.customers = async el => {
     if (sort === 'credit') res = res.filter(c => cr(c) > 0);
     const byRecent = (a, b) => la(b).localeCompare(la(a));
     // v2.7.38: ช่วงเวลา (ยอดซื้อช่วงนี้) ใช้ได้ทุกแท็บ · ตารางบนจอกว้าง / การ์ดย่อบนมือถือ
-    const hasPer = per !== 'all', pOK = hasPer && pmap && pkey === per, ps = c => pOK ? (pmap[c.id] || {}).spent || 0 : 0, pv = c => pOK ? (pmap[c.id] || {}).visits || 0 : 0;
-    const spentKey = c => pOK ? ps(c) : num(c.totalSpent);
-    if (sort === 'spent' && pOK) res = res.filter(c => ps(c) > 0);
+    const hasPer = per !== 'all', mOK = !!pmap && pkey === pk(), pOK = hasPer && mOK, ps = c => pOK ? (pmap[c.id] || {}).spent || 0 : 0, pv = c => pOK ? (pmap[c.id] || {}).visits || 0 : 0;
+    // v2.7.42: ไม่รวมเงินเชื่อ → จัดอันดับจากยอดที่จ่ายเงินสด/โอน/สแกนจ่าย/สวัสดิการ (ในช่วงที่เลือก หรือสะสมทั้งหมด)
+    const nc = sort === 'spent' && noCr, cOK = nc && mOK, cs = c => cOK ? (pmap[c.id] || {}).cash || 0 : 0, cvn = c => cOK ? (pmap[c.id] || {}).cv || 0 : 0;
+    const spentKey = c => nc ? cs(c) : pOK ? ps(c) : num(c.totalSpent);
+    if (sort === 'spent' && (nc ? cOK : pOK)) res = res.filter(c => spentKey(c) > 0);
+    // v2.7.42: เลขอันดับ (ยอดซื้อ/แต้ม) — นับจากรายชื่อทั้งหมด ไม่ใช่ผลค้นหา · ค่าเท่ากัน = อันดับเท่ากัน
+    const ranked = sort === 'spent' || sort === 'points', rkv = c => sort === 'points' ? num(c.points) : spentKey(c);
+    const rkList = ranked ? all.filter(c => rkv(c) > 0).sort((a, b) => rkv(b) - rkv(a) || String(a.name).localeCompare(String(b.name), 'th')) : [];
+    const rank = {}; rkList.forEach((c, i) => { rank[c.id] = i && rkv(c) === rkv(rkList[i - 1]) ? rank[rkList[i - 1].id] : i + 1; });
+    lastRank = { list: nc && !cOK ? [] : rkList, rank, sort, per, pOK, ps, pv, nc, cs, cvn };
+    const rb = c => ranked && rank[c.id] ? `<span class="crk${rank[c.id] <= 3 ? ' r' + rank[c.id] : ''}">${rank[c.id]}</span>` : '';
     res.sort((a, b) => sort === 'spent' ? spentKey(b) - spentKey(a) || num(b.totalSpent) - num(a.totalSpent) : sort === 'points' ? num(b.points) - num(a.points) : sort === 'credit' && csort === 'amount' ? cr(b) - cr(a) : byRecent(a, b));
     const debtors = all.filter(c => cr(c) > 0), dsum = debtors.reduce((s2, c) => s2 + cr(c), 0);
-    const buyers = pOK ? all.filter(c => ps(c) > 0) : [], psum = pOK ? buyers.reduce((x, c) => x + ps(c), 0) : all.reduce((x, c) => x + num(c.totalSpent), 0);
-    $('#sm', el).innerHTML = `<div class="stat center"><div class="k">${hasPer ? 'ยอดซื้อช่วงนี้' : 'ซื้อสะสมรวม'}</div><div class="v cgv">${hasPer && !pOK ? (perr ? '-' : '<span class="spin dark"></span>') : baht(psum)}</div>${pOK ? `<div class="tiny muted">${buyers.length} คนซื้อ</div>` : ''}</div>
+    const buyers = nc ? (cOK ? all.filter(c => cs(c) > 0) : []) : pOK ? all.filter(c => ps(c) > 0) : [], psum = nc ? buyers.reduce((x, c) => x + cs(c), 0) : pOK ? buyers.reduce((x, c) => x + ps(c), 0) : all.reduce((x, c) => x + num(c.totalSpent), 0);
+    const sOK = nc ? cOK : !hasPer || pOK;
+    $('#sm', el).innerHTML = `<div class="stat center"><div class="k">${nc ? 'เงินสด/โอน' + (hasPer ? 'ช่วงนี้' : 'สะสม') : hasPer ? 'ยอดซื้อช่วงนี้' : 'ซื้อสะสมรวม'}</div><div class="v cgv">${!sOK ? (perr ? '-' : '<span class="spin dark"></span>') : baht(psum)}</div>${sOK && (nc || pOK) ? `<div class="tiny muted">${buyers.length} คนซื้อ</div>` : ''}</div>
       <div class="stat center"><div class="k">จำนวนลูกค้า</div><div class="v">${all.length.toLocaleString()} <small>คน</small></div></div>
       <div class="stat center cs-debt" data-go="credit" style="cursor:pointer"><div class="k">ค้างชำระรวม</div><div class="v">${baht(dsum)}</div><div class="tiny">${debtors.length} คน</div></div>
       <div class="stat center"><div class="k">แต้มคงค้าง</div><div class="v">${all.reduce((s2, c) => s2 + num(c.points), 0).toLocaleString()}</div></div>`;
     // ช่องเลือกช่วงเวลา: จอกว้าง → ข้างช่องค้นหา · มือถือ → ใต้การ์ดสรุป
     const wide = el.clientWidth >= 700, pb = $('#perb', el) || (() => { const d = document.createElement('div'); d.id = 'perb'; d.className = 'row wrap cperb'; SPR.ui(d, per, v => { per = v; pmap = null; perr = ''; draw(); loadPer(); }); return d; })();
     const slot = $(wide ? '#perw' : '#perm', el); if (pb.parentNode !== slot) slot.appendChild(pb);
-    if (hasPer && !pOK && !perr) loadPer();
+    if ((hasPer || nc) && !mOK && !perr) loadPer();
     $('#chd', el).innerHTML = (hasPer && perr ? `<div class="small" style="color:var(--red);margin:0 2px 8px">${esc(perr)}</div>` : '') + (sort === 'credit' ? `<div class="row" style="gap:8px;margin:0 2px 8px;align-items:center"><div class="grow small">ค้างชำระ <b>${res.length}</b> คน · รวม <b class="cdred">${baht(res.reduce((s2, c) => s2 + cr(c), 0))}</b></div>
-      <div class="seg" id="csg" style="min-height:0;padding:2px">${[['amount', 'ค้างมากสุด'], ['recent', 'ล่าสุดก่อน']].map(([k, n]) => `<button data-c="${k}" class="${csort === k ? 'on' : ''}" style="min-height:30px;padding:0 12px;white-space:nowrap">${n}</button>`).join('')}</div></div>` : '');
+      <div class="seg" id="csg" style="min-height:0;padding:2px">${[['amount', 'ค้างมากสุด'], ['recent', 'ล่าสุดก่อน']].map(([k, n]) => `<button data-c="${k}" class="${csort === k ? 'on' : ''}" style="min-height:30px;padding:0 12px;white-space:nowrap">${n}</button>`).join('')}</div></div>` : '')
+      + (sort === 'spent' ? `<div class="row wrap" style="gap:8px;margin:0 2px 8px;align-items:center"><span class="small" style="font-weight:600">นับยอด</span><div class="seg" id="ncs" style="min-height:0;padding:2px">${[[0, 'รวมเงินเชื่อ'], [1, 'ไม่รวมเงินเชื่อ (จ่ายเงินสด/โอน)']].map(([k, n]) => `<button data-n="${k}" class="${+noCr === k ? 'on' : ''}" style="min-height:30px;padding:0 12px;white-space:nowrap">${n}</button>`).join('')}</div>${nc && !cOK && !perr ? '<span class="small muted">⟳ กำลังคำนวณ…</span>' : ''}</div>` : '')
+      + (ranked && (sort === 'points' || (nc ? cOK : !hasPer || pOK)) ? `<div class="row wrap cexp" style="gap:8px;margin:0 2px 10px;align-items:center"><div class="grow small">อันดับ${sort === 'points' ? 'แต้ม' : nc ? 'ยอดเงินสด/โอน' : 'ยอดซื้อ'} <b>${rkList.length}</b> คน${sort === 'spent' && hasPer ? ' · ' + esc(SPR.label(per, 1)) : ''} · ส่งออกไว้เช็คแจกของรางวัล</div>
+        <button class="btn sm ghost" id="xxl" style="white-space:nowrap">${I(IC.file, 16)} Excel</button>${S.apiUrl ? `<button class="btn sm ghost" id="xgs" style="white-space:nowrap">${I(IC.file, 16)} Google Sheets</button>` : ''}<span id="xgl" class="small"></span></div>` : '');
     $$('#csg [data-c]', el).forEach(b => b.onclick = () => { csort = b.dataset.c; draw(); toTop(); });
+    $$('#ncs [data-n]', el).forEach(b => b.onclick = () => { noCr = b.dataset.n === '1'; LS.set('custNoCr', noCr); pmap = null; perr = ''; draw(); loadPer(); toTop(); });
+    if ($('#xxl', el)) $('#xxl', el).onclick = () => rankExport('xlsx', el);
+    if ($('#xgs', el)) $('#xgs', el).onclick = () => rankExport('gs', el);
     const sub = c => { const l = la(c); return (sort === 'recent' || sort === 'credit') && l ? `<div class="m cl2">🕒 ${rel(l)}</div>` : ''; };
     const av = c => `<div class="av cav" style="--h:${hue(c.name)}">${esc(Array.from(c.name || '?')[0])}</div>`;
     const dv = d => d > 0 ? `<b class="cr2">${baht(d)}</b>` : `<b class="c0">฿0</b>`;
     const pvv = c => pOK ? ps(c) ? `<b class="cg">${baht(ps(c))}</b>` : `<b class="c0">-</b>` : `<b class="c0">${perr ? '-' : '…'}</b>`;
+    const cvv = c => cOK ? cs(c) ? `<b class="cg">${baht(cs(c))}</b>` : `<b class="c0">-</b>` : `<b class="c0">${perr ? '-' : '…'}</b>`;
     let rows;
     if (wide) {
-      const cols = [['', 'ลูกค้า', 'recent']].concat(hasPer ? [['p', 'ยอดซื้อช่วงนี้', 'spent']] : [], [['s', 'ยอดซื้อสะสม', 'spent'], ['d', 'ค้างชำระ', 'credit'], ['t', 'แต้ม', 'points']]);
+      const cols = [['', ranked ? 'อันดับ · ลูกค้า' : 'ลูกค้า', 'recent']].concat(nc ? [['c', hasPer ? 'เงินสด/โอน ช่วงนี้' : 'เงินสด/โอน สะสม', 'spent']] : [], hasPer ? [['p', 'ยอดซื้อช่วงนี้', 'spent']] : [], [['s', 'ยอดซื้อสะสม', 'spent'], ['d', 'ค้างชำระ', 'credit'], ['t', 'แต้ม', 'points']]);
       const on = k => k === sort && (k !== 'spent' || true);
-      rows = `<div class="ctbl" style="--nc:${cols.length - 1}"><div class="cth">${cols.map(([k, n, sk]) => `<span data-s="${sk}" class="${on(sk) && (sk !== 'spent' || (k === 'p') === pOK) ? 'on' : ''}">${n}</span>`).join('')}</div>` +
-        res.slice(0, 300).map(c => { const d = cr(c); return `<div class="ctr cit${d > 0 ? ' debt' : ''}" data-id="${esc(c.id)}"><div class="ctn">${av(c)}<div style="min-width:0"><div class="t">${esc(c.name)}</div>${sub(c)}</div></div>${hasPer ? pvv(c) : ''}<b class="cg">${baht(c.totalSpent)}</b>${dv(d)}<b>${num(c.points).toLocaleString()}</b></div>`; }).join('') + '</div>';
+      rows = `<div class="ctbl" style="--nc:${cols.length - 1}"><div class="cth">${cols.map(([k, n, sk]) => `<span data-s="${sk}" class="${on(sk) && (sk !== 'spent' || (nc ? k === 'c' : (k === 'p') === pOK)) ? 'on' : ''}">${n}</span>`).join('')}</div>` +
+        res.slice(0, 300).map(c => { const d = cr(c); return `<div class="ctr cit${d > 0 ? ' debt' : ''}" data-id="${esc(c.id)}"><div class="ctn">${rb(c)}${av(c)}<div style="min-width:0"><div class="t">${esc(c.name)}</div>${sub(c)}</div></div>${nc ? cvv(c) : ''}${hasPer ? pvv(c) : ''}<b class="cg">${baht(c.totalSpent)}</b>${dv(d)}<b>${num(c.points).toLocaleString()}</b></div>`; }).join('') + '</div>';
     } else {
       rows = res.slice(0, 200).map(c => {
         const d = cr(c), cell = (k, n, v) => `<div><small>${n}</small>${v}</div>`;
@@ -119,9 +184,10 @@ VIEWS.customers = async el => {
         let hero, keys;
         if (sort === 'credit') { hero = `<small>ค้างชำระ</small>${dv(d)}`; keys = ['s', 'v', 't']; }
         else if (sort === 'points') { hero = `<small>แต้ม</small><b>${num(c.points).toLocaleString()}</b>`; keys = ['s', 'd', 'v']; }
+        else if (nc) { hero = `<small>เงินสด/โอน${hasPer ? 'ช่วงนี้' : 'สะสม'}</small>${cvv(c)}`; keys = ['s', 'd', 't']; if (hasPer) cells.s = cell('p', 'ยอดซื้อช่วงนี้', pvv(c)); }
         else if (hasPer) { hero = `<small>ยอดซื้อช่วงนี้</small>${pvv(c)}`; keys = ['s', 'd', 't']; }
         else { hero = `<small>ยอดซื้อสะสม</small><b class="cg">${baht(c.totalSpent)}</b>`; keys = ['v', 'd', 't']; }
-        return `<div class="item ccd cit${d > 0 ? ' debt' : ''}" data-id="${esc(c.id)}"><div class="cc1">${av(c)}<div class="grow" style="min-width:0"><div class="t">${esc(c.name)}</div>${sub(c)}</div><div class="cch">${hero}</div></div><div class="cc2">${keys.map(k => cells[k]).join('')}</div></div>`;
+        return `<div class="item ccd cit${d > 0 ? ' debt' : ''}" data-id="${esc(c.id)}"><div class="cc1">${rb(c)}${av(c)}<div class="grow" style="min-width:0"><div class="t">${esc(c.name)}</div>${sub(c)}</div><div class="cch">${hero}</div></div><div class="cc2">${keys.map(k => cells[k]).join('')}</div></div>`;
       }).join('');
       rows = rows ? `<div class="list">${rows}</div>` : '';
     }
@@ -187,7 +253,19 @@ function customerMerge(a, done) {
         busy(0); ov.remove(); document.dispatchEvent(new Event('mm:customers'));
         toast(`รวม ${from.name} เข้า ${keep.name} แล้ว · ย้าย ${r.orders || 0} บิล`);
         done && done(nk);
-      } catch (e) { busy(0); toast(/Unknown|ไม่รู้จัก/i.test(e.message) ? 'ต้องอัปเดต Apps Script (Logic.gs/Code.gs) ก่อน จึงรวมรายชื่อได้' : e.message, 1); }
+      } catch (e) {
+        busy(0);
+        // v2.7.42: หมดเวลารอ แต่ Google อาจรวมเสร็จแล้ว → ตรวจรายชื่อจริงก่อน ไม่ให้กดซ้ำจนรวมซ้อน
+        if (e.offline && navigator.onLine !== false) {
+          toast('Google ตอบช้า — กำลังตรวจว่ารวมเสร็จหรือยัง…');
+          setTimeout(async () => { try { await loadCustomers(true); } catch (er) { } const gone = !(S.customers || []).some(x => x.id === from.id);
+            document.dispatchEvent(new Event('mm:customers'));
+            toast(gone ? `รวม ${from.name} เข้า ${keep.name} แล้ว` : 'ยังไม่ได้รวม — ลองใหม่อีกครั้ง', !gone);
+            if (gone) { ov.remove(); done && done((S.customers || []).find(x => x.id === keep.id) || keep); } }, 8000);
+          return;
+        }
+        toast(/Unknown|ไม่รู้จัก/i.test(e.message) ? 'ต้องอัปเดต Apps Script (Logic.gs/Code.gs) ก่อน จึงรวมรายชื่อได้' : e.message, 1);
+      }
     };
   });
 }
@@ -551,7 +629,7 @@ VIEWS.rank = async (el, type) => {
   const own = isOwner(); const o = rankCfg(); if (type === 'spent' || type === 'points') o.type = type;
   el.innerHTML = vhead('อันดับลูกค้า (ภาพ)', '', 'customers') + `<div class="rkw"><div class="rkpv"><canvas id="rkc"></canvas><div class="center small muted" id="rkst" style="margin-top:6px"></div></div>
     <div class="card rkset"><div class="seg" id="rkt" style="margin-bottom:10px"><button data-t="points">⭐ แต้มสูงสุด</button><button data-t="spent">💰 ยอดซื้อสูงสุด</button></div>
-      <div id="rkpw" style="margin-bottom:10px"><div class="small" style="font-weight:600;margin-bottom:4px">ช่วงเวลา (ยอดซื้อ)</div><div id="rkpb" class="row wrap" style="gap:6px;align-items:center"></div><div class="tiny muted" id="rkps" style="margin-top:4px"></div></div>
+      <div id="rkpw" style="margin-bottom:10px"><div class="small" style="font-weight:600;margin-bottom:4px">ช่วงเวลา (ยอดซื้อ)</div><div id="rkpb" class="row wrap" style="gap:6px;align-items:center"></div><div class="seg" id="rknc" style="min-height:0;padding:2px;margin-top:6px">${[[0, 'รวมเงินเชื่อ'], [1, 'ไม่รวมเงินเชื่อ (จ่ายเงินสด/โอน)']].map(([k, n]) => `<button data-n="${k}" style="min-height:32px;padding:0 10px;white-space:nowrap">${n}</button>`).join('')}</div><div class="tiny muted" id="rkps" style="margin-top:4px"></div></div>
       <div class="grid2"><label class="f"><span>จำนวนอันดับ</span><select class="in" id="rkn">${[3, 5, 10, 15, 20, 25, 30].map(n => `<option value="${n}">${n} อันดับ</option>`).join('')}</select></label>
       <label class="f"><span>ฟอนต์</span><select class="in" id="rkf"><option value="kanit">Kanit</option><option value="prompt">Prompt</option><option value="mitr">Mitr</option></select></label></div>
       <label class="f"><span>หัวข้อ ({n} = จำนวนอันดับ · เว้นว่าง = อัตโนมัติ)</span><input autocomplete="off" class="in" id="rkh" placeholder="{n} อันดับลูกค้าแต้มสูงสุด"></label>
@@ -566,21 +644,23 @@ VIEWS.rank = async (el, type) => {
       <div class="tiny muted" style="margin-top:8px">โพสต์ Facebook: กด “ดาวน์โหลด JPG” หรือ “แชร์” (มือถือเลือกแอป Facebook ได้เลย) · หรือกด “เต็มจอ” แล้วแคปหน้าจอ (แตะ 1 ครั้งเพื่อปิด)</div></div></div>`;
   const cv = $('#rkc', el);
   // v2.7.38: ยอดซื้อตามช่วงเดือน (ช่วงเวลาเดียวกับหน้าฐานลูกค้า)
-  let per = SPR.cur(), pmap = null, perr = '';
+  let per = SPR.cur(), pmap = null, perr = '', noCr = !!LS.get('custNoCr', false);   // v2.7.42: ไม่รวมเงินเชื่อ (ใช้ค่าเดียวกับหน้าฐานลูกค้า)
   const perL = () => { const r = SPR.range(per); return !r ? '' : /^y:/.test(per) ? 'ประจำปี ' + (+per.slice(2) + 543) : r[0] === r[1] ? 'ประจำเดือน' + SPR.mName(r[0], 1) : 'ช่วง ' + SPR.label(per, 1); };
   const pick = () => {
-    const byPer = o.type === 'spent' && per !== 'all' && pmap, v = c => byPer ? (pmap[c.id] || {}).spent || 0 : num(o.type === 'spent' ? c.totalSpent : c.points);
-    o.perLabel = byPer ? perL() : '';
+    const nc = o.type === 'spent' && noCr && pmap, byPer = o.type === 'spent' && (per !== 'all' || nc) && pmap, v = c => nc ? (pmap[c.id] || {}).cash || 0 : byPer ? (pmap[c.id] || {}).spent || 0 : num(o.type === 'spent' ? c.totalSpent : c.points);
+    o.perLabel = byPer ? [per !== 'all' ? perL() : '', nc ? 'นับเฉพาะที่จ่ายเงินสด/โอน' : ''].filter(Boolean).join(' · ') : '';
     const all = (S.customers || []).filter(c => v(c) > 0).map(c => byPer ? { ...c, totalSpent: v(c) } : c);
     all.sort((a, b) => num(o.type === 'spent' ? b.totalSpent : b.points) - num(o.type === 'spent' ? a.totalSpent : a.points)); return all.slice(0, o.n); };
-  const loadPer = async () => { pmap = null; perr = ''; if (per === 'all') return; const k = per; $('#rkps', el).textContent = '⟳ กำลังคำนวณยอดซื้อ…'; try { const m = await SPR.get(k); if (k === per) pmap = m; } catch (e) { perr = e.offline ? 'ออฟไลน์ — ดูยอดตามเดือนไม่ได้ (ใช้ยอดสะสมทั้งหมด)' : e.message; } if (el.isConnected && $('#rkps', el)) $('#rkps', el).innerHTML = perr ? `<span style="color:var(--red)">${esc(perr)}</span>` : ''; };
+  const loadPer = async () => { pmap = null; perr = ''; if (per === 'all' && !(noCr && o.type === 'spent')) return; const k = per; $('#rkps', el).textContent = '⟳ กำลังคำนวณยอดซื้อ…'; try { const m = await SPR.get(k); if (k === per) pmap = m; } catch (e) { perr = e.offline ? 'ออฟไลน์ — ดูยอดตามเดือนไม่ได้ (ใช้ยอดสะสมทั้งหมด)' : e.message; } if (el.isConnected && $('#rkps', el)) $('#rkps', el).innerHTML = perr ? `<span style="color:var(--red)">${esc(perr)}</span>` : ''; };
   let tm = 0, busyDraw = false, again = false;
   const draw = async () => { if (busyDraw) { again = true; return; } busyDraw = true; const L = pick(); await rankDraw(cv, L, o); busyDraw = false; const st = $('#rkst', el); if (st) st.textContent = `${L.length} คน${L.length < o.n ? ` (มีลูกค้าที่มี${o.type === 'spent' ? 'ยอดซื้อ' : 'แต้ม'}${o.perLabel ? 'ในช่วงนี้' : ''}แค่ ${L.length} คน)` : ''}`; if (again) { again = false; draw(); } };
   const soon = () => { clearTimeout(tm); tm = setTimeout(draw, 250); };
   const sync = () => { $('#rkpw', el).style.display = o.type === 'spent' ? '' : 'none'; $$('#rkt button', el).forEach(b => b.classList.toggle('on', b.dataset.t === o.type)); $('#rkh', el).placeholder = `{n} อันดับลูกค้า${o.type === 'spent' ? 'ยอดซื้อสูงสุด' : 'แต้มสูงสุด'}`; $('#rks', el).placeholder = o.type === 'spent' ? 'ขอบคุณที่อุดหนุนร้านเมย์เสมอมา' : 'สะสมแต้มทุกการช้อป'; };
   $('#rkn', el).value = String(o.n); $('#rkf', el).value = o.font; $('#rkh', el).value = o.title; $('#rks', el).value = o.sub; $('#rkft', el).value = o.foot; $('#rkp', el).checked = o.prefix; $('#rk1', el).checked = o.first; sync();
-  $$('#rkt button', el).forEach(b => b.onclick = () => { o.type = b.dataset.t; sync(); draw(); });
+  $$('#rkt button', el).forEach(b => b.onclick = async () => { o.type = b.dataset.t; sync(); if (o.type === 'spent' && !pmap && (per !== 'all' || noCr)) await loadPer(); draw(); });
   SPR.ui($('#rkpb', el), per, async v => { per = v; await loadPer(); if (S.view === 'rank') draw(); });
+  const ncSync = () => $$('#rknc [data-n]', el).forEach(b => b.classList.toggle('on', +b.dataset.n === +noCr)); ncSync();
+  $$('#rknc [data-n]', el).forEach(b => b.onclick = async () => { noCr = b.dataset.n === '1'; LS.set('custNoCr', noCr); ncSync(); await loadPer(); if (S.view === 'rank') draw(); });
   $('#rkn', el).onchange = e => { o.n = +e.target.value; draw(); };
   $('#rkf', el).onchange = e => { o.font = e.target.value; draw(); };
   [['rkh', 'title'], ['rks', 'sub'], ['rkft', 'foot']].forEach(([id, k]) => $('#' + id, el).oninput = e => { o[k] = e.target.value.trim(); soon(); });
@@ -618,7 +698,7 @@ VIEWS.rank = async (el, type) => {
     try { busy(1); LS.del('rankCfgLocal'); await saveSetting('rankCfg', keep); busy(0); toast('บันทึกแล้ว — ใช้ได้ทุกเครื่อง'); } catch (er) { busy(0); toast(er.message, 1); }
   };
   await loadCustomers(true).catch(() => { }); if (el.isConnected) draw();
-  if (per !== 'all') { await loadPer(); if (el.isConnected && S.view === 'rank') draw(); }
+  if (per !== 'all' || (noCr && o.type === 'spent')) { await loadPer(); if (el.isConnected && S.view === 'rank') draw(); }
 };
 
 

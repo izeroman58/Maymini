@@ -656,12 +656,20 @@ var Logic = (function () {
     var cs = db.read('Customers', {}), k = cs.filter(function (x) { return x.id === keepId; })[0], f = cs.filter(function (x) { return x.id === fromId; })[0];
     if (!k) err('ไม่พบรายชื่อที่จะเก็บไว้');
     if (!f) return { customer: k, removed: fromId, dup: true };
-    var orders = db.read('Orders', { match: ['customerId', fromId] }).filter(function (o) { return o.customerId === fromId; });
-    if (orders.length) db.upsert('Orders', orders.map(function (o) { return { id: o.id, customerId: k.id, customerName: k.name }; }));
-    var tx = db.read('CustomerTx', {}).filter(function (t) { return t.customerId === fromId; });
-    if (tx.length) db.upsert('CustomerTx', tx.map(function (t) { return { id: t.id, customerId: k.id }; }));
-    var ins = db.read('Installments', {}).filter(function (p) { return p.customerId === fromId; });
-    if (ins.length) db.upsert('Installments', ins.map(function (p) { return { id: p.id, customerId: k.id, customerName: k.name }; }));
+    // v2.7.42: ย้ายบิล/ประวัติ/สัญญาผ่อนด้วย setWhere (แก้เฉพาะเซลล์ลูกค้า ทุกแถวพร้อมกัน) — เดิมอ่าน+เขียนทั้งแถวทีละบิล ช้าจนหมดเวลา
+    var orders, tx, ins;
+    if (db.setWhere) {
+      orders = { length: db.setWhere('Orders', 'customerId', fromId, { customerId: k.id, customerName: k.name }) };
+      tx = { length: db.setWhere('CustomerTx', 'customerId', fromId, { customerId: k.id }) };
+      ins = { length: db.setWhere('Installments', 'customerId', fromId, { customerId: k.id, customerName: k.name }) };
+    } else {
+      orders = db.read('Orders', { match: ['customerId', fromId] }).filter(function (o) { return o.customerId === fromId; });
+      if (orders.length) db.upsert('Orders', orders.map(function (o) { return { id: o.id, customerId: k.id, customerName: k.name }; }));
+      tx = db.read('CustomerTx', {}).filter(function (t) { return t.customerId === fromId; });
+      if (tx.length) db.upsert('CustomerTx', tx.map(function (t) { return { id: t.id, customerId: k.id }; }));
+      ins = db.read('Installments', {}).filter(function (p) { return p.customerId === fromId; });
+      if (ins.length) db.upsert('Installments', ins.map(function (p) { return { id: p.id, customerId: k.id, customerName: k.name }; }));
+    }
     var lv = [String(k.lastVisit || ''), String(f.lastVisit || '')].sort().pop();
     var nk = { id: k.id, points: String(n(k.points) + n(f.points)), credit: String(r2(n(k.credit) + n(f.credit))), totalSpent: String(r2(n(k.totalSpent) + n(f.totalSpent))),
       visits: String(n(k.visits) + n(f.visits)), lastVisit: lv, phone: k.phone || f.phone || '', creditLimit: k.creditLimit || f.creditLimit || '',
@@ -705,12 +713,17 @@ var Logic = (function () {
   // v2.7.38: ยอดซื้อของลูกค้าแต่ละคนในช่วงวันที่ (จัดอันดับยอดซื้อตามเดือน) — อ่านเฉพาะช่วงวันที่ และเฉพาะ 4 คอลัมน์
   function custSpend(db, u, from, to) {
     need(db, u, 'customers');
-    var rows = db.read('Orders', { from: String(from || ''), to: String(to || '\uffff'), cols: ['date', 'customerId', 'total', 'status'] }), m = {};
+    // v2.7.42: + cash = ยอดที่จ่ายจริงตอนซื้อ (เงินสด/โอน/สแกนจ่าย/สวัสดิการ) ไม่รวมส่วนที่ซื้อเชื่อ · cv = จำนวนบิลที่มีจ่ายจริง
+    var rows = db.read('Orders', { from: String(from || ''), to: String(to || '\uffff'), cols: ['date', 'customerId', 'total', 'status', 'payments', 'payType'] }), m = {};
     rows.forEach(function (o) {
       var id = o.customerId; if (!id) return;
-      var r = m[id] || (m[id] = { id: id, spent: 0, visits: 0 }); r.spent += n(o.total); if (o.status !== 'refund') r.visits++;
+      var r = m[id] || (m[id] = { id: id, spent: 0, visits: 0, cash: 0, cv: 0 }), t = n(o.total), ps = J(o.payments, []), cr = 0;
+      if (ps.length) ps.forEach(function (p) { if (p && p.type === 'credit') cr += n(p.amount); }); else if (o.payType === 'credit') cr = t;
+      if (Math.abs(cr) > Math.abs(t)) cr = t;
+      r.spent += t; r.cash += t - cr;
+      if (o.status !== 'refund') { r.visits++; if (t - cr > 0) r.cv++; }
     });
-    return Object.keys(m).map(function (k) { var r = m[k]; r.spent = Math.round(r.spent * 100) / 100; return r; }).filter(function (r) { return r.spent > 0; });
+    return Object.keys(m).map(function (k) { var r = m[k]; r.spent = Math.round(r.spent * 100) / 100; r.cash = Math.round(r.cash * 100) / 100; return r; }).filter(function (r) { return r.spent > 0 || r.cash > 0; });
   }
 
   // ---------- time clock ----------
