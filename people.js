@@ -225,10 +225,12 @@ function customerDetail(c0) {
     if (loc.length) tx = loc.concat(tx).sort((a, b) => String(b.date).localeCompare(String(a.date)));
     const oref = t => t.ref && !/^Q/.test(t.ref) && !/^PAY-/.test(t.ref) ? t.ref : '';
     const PN = window.PAYN || { cash: 'เงินสด', transfer: 'โอน/สแกนจ่าย', welfare: 'บัตรสวัสดิการ', credit: 'เงินเชื่อ' };
-    const lab = t => t.type === 'buy' ? 'ซื้อ' + (t.pay ? ' · ' + [...new Set(String(t.pay).split(','))].map(k => PN[k] || k).join(' + ') : '') + (t.st === 'refunded' ? ' <span class="tag gray" style="font-size:10px">คืนแล้ว</span>' : '')
+    // v2.7.40: สีเหมือนหน้าใบเสร็จ — เงินสด/โอน/สแกนจ่าย/สวัสดิการ สีเขียว · เงินเชื่อ สีแดง
+    const hasCr = t => String(t.pay || '').split(',').includes('credit');
+    const lab = t => t.type === 'buy' ? 'ซื้อ' + (t.pay ? ' · ' + [...new Set(String(t.pay).split(','))].map(k => `<span class="${k === 'credit' ? 'rpc' : 'rpg'}">${esc(PN[k] || k)}</span>`).join(' + ') : '') + (t.st === 'refunded' ? ' <span class="tag gray" style="font-size:10px">คืนแล้ว</span>' : '')
       : t.type === 'buy_refund' ? 'คืนสินค้า' : (CTX_T[t.type] || t.type);
     const pts = t => (num(t.points) ? ` · +${num(t.points)} แต้ม` : '') + (num(t.used) ? ` · ใช้ ${num(t.used)} แต้ม` : '');
-    const val = t => t.type === 'buy' || t.type === 'buy_refund' ? `<b style="${t.type === 'buy_refund' || t.st === 'refunded' ? 'color:var(--muted);' : ''}">${money(t.total)}` : `<b style="${num(t.amount) > 0 ? 'color:var(--red)' : num(t.amount) < 0 ? 'color:var(--green)' : ''}">${t.amount ? money(t.amount) : (num(t.points) > 0 ? '+' : '') + t.points + ' แต้ม'}`;
+    const val = t => t.type === 'buy' || t.type === 'buy_refund' ? `<b style="color:${t.type === 'buy_refund' || t.st === 'refunded' ? 'var(--ink3)' : hasCr(t) ? 'var(--red)' : 'var(--green)'}">${money(t.total)}` : `<b style="${num(t.amount) > 0 ? 'color:var(--red)' : num(t.amount) < 0 ? 'color:var(--green)' : ''}">${t.amount ? money(t.amount) : (num(t.points) > 0 ? '+' : '') + t.points + ' แต้ม'}`;
     $('#tx', ov).innerHTML = tx.length ? tx.slice(0, 60).map(t => `<div class="kv ctx${oref(t) ? ' go' : ''}" ${oref(t) ? `data-o="${esc(t.ref)}" data-d="${esc(t.date)}"` : ''}><span>${lab(t)}${t._local ? ' <span class="tag gray" style="font-size:10px">รอส่ง</span>' : ''}<div class="tiny muted">${esc(String(t.date).replace('T', ' ').slice(0, 16))} ${/^Q/.test(t.ref || '') ? '' : esc(t.ref || '')} ${esc(t.note || '')}${t.type === 'buy' ? pts(t) : ''}</div></span>${val(t)}${oref(t) ? ' <span class="muted" style="font-weight:400">›</span>' : ''}</b></div>`).join('') : '<div class="muted small">ยังไม่มีประวัติ</div>';
   };
   // แตะรายการที่มาจากบิล → เปิดใบเสร็จดูว่าซื้ออะไร
